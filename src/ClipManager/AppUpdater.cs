@@ -16,14 +16,32 @@ internal static class AppUpdater
     public static Version CurrentVersion =>
         Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0, 0);
 
-    public static string CurrentVersionText => CurrentVersion.ToString(3);
+    public static string CurrentVersionText => CurrentVersion.ToString(3) + (IsBetaBuild ? " Beta" : "");
+
+    /// <summary>Beta-Build aus einem PR (der Workflow setzt dann die InformationalVersion auf "…-beta").</summary>
+    public static bool IsBetaBuild =>
+        Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            .Split('+')[0].EndsWith("-beta", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>Alle Releases von GitHub (leer, wenn offline).</summary>
+    public static async Task<IReadOnlyList<ReleaseInfo>> GetReleasesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await new UpdateChecker(Http).GetReleasesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            return Array.Empty<ReleaseInfo>();
+        }
+    }
 
     /// <summary>Gibt ein neueres Release zurück, oder null (auch wenn offline).</summary>
     public static async Task<ReleaseInfo?> CheckAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            var release = await new UpdateChecker(Http).GetLatestAsync(cancellationToken);
+            var release = await new UpdateChecker(Http).GetLatestAsync(App.Settings.BetaUpdates, cancellationToken);
             return release != null && UpdateChecker.IsNewer(release.Version, CurrentVersion) ? release : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)

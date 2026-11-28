@@ -14,6 +14,8 @@ jobs:
     runs-on: windows-latest
     env:
       APP_VERSION: 0.${{ github.run_number }}.0
+      # PR-Builds sind Beta-Versionen (InformationalVersion endet auf -beta, das Programm zeigt "Beta")
+      INFO_VERSION: 0.${{ github.run_number }}.0${{ github.event_name == 'pull_request' && '-beta' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +42,8 @@ jobs:
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:Version=${{ env.APP_VERSION }}
+          -p:InformationalVersion=${{ env.INFO_VERSION }}
+          -p:IncludeSourceRevisionInInformationalVersion=false
           -o publish
 
       - name: FFmpeg dazulegen
@@ -61,13 +65,57 @@ jobs:
           path: publish/
           retention-days: 30
 
+      # Changelog-Text: Abschnitt "## Changelog" aus der PR-Beschreibung (bis zur nächsten ##-Überschrift),
+      # sonst der PR-Titel. Landet als Text im Release, das Programm zeigt ihn nach dem Update an.
+
       # Nur auf main: Release anlegen, das der Update-Knopf im Programm findet.
       - name: Release erstellen
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTES: ${{ github.event.head_commit.message }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          $repo = "${{ github.repository }}"
+          $notes = $env:COMMIT_MESSAGE
+          $pr = gh api "repos/$repo/commits/${{ github.sha }}/pulls" | ConvertFrom-Json | Select-Object -First 1
+          if ($pr) {
+            $notes = $pr.title
+            if ($pr.body -match '(?ms)^##\s*Changelog\s*$(.*?)(?=^##\s|\z)' -and $Matches[1].Trim()) { $notes = $Matches[1].Trim() }
+          }
           Compress-Archive -Path publish/* -DestinationPath ClipManager-win-x64.zip
-          gh release create "v$env:APP_VERSION" ClipManager-win-x64.zip --title "Clippy $env:APP_VERSION" --notes "$env:NOTES"
+          gh release create "v$env:APP_VERSION" ClipManager-win-x64.zip --title "Clippy $env:APP_VERSION" --notes "$notes"
+
+          # Beta-Versionen von PRs, die schon gemergt oder geschlossen sind, aufräumen
+          $releases = gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json
+          foreach ($r in $releases | Where-Object { $_.prerelease -and $_.name -match '\(PR #(\d+)\)' }) {
+            $number = [regex]::Match($r.name, '\(PR #(\d+)\)').Groups[1].Value
+            $state = gh api "repos/$repo/pulls/$number" --jq .state
+            if ($state -eq 'closed') { gh release delete $r.tag_name --cleanup-tag --yes }
+          }
+          exit 0
+
+      # PRs aus diesem Repository: Beta-Version zum Testen (nur wer "Beta-Versionen bekommen" an hat, sieht sie).
+      - name: Beta-Version erstellen
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: |
+          $repo = "${{ github.repository }}"
+          $notes = $env:PR_TITLE
+          if ("$env:PR_BODY" -match '(?ms)^##\s*Changelog\s*$(.*?)(?=^##\s|\z)' -and $Matches[1].Trim()) { $notes = $Matches[1].Trim() }
+
+          # Ältere Beta-Versionen desselben PRs ersetzen
+          $releases = gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json
+          foreach ($r in $releases | Where-Object { $_.prerelease -and $_.name -like "*(PR #$env:PR_NUMBER)" }) {
+            gh release delete $r.tag_name --cleanup-tag --yes
+          }
+
+          Compress-Archive -Path publish/* -DestinationPath ClipManager-win-x64.zip
+          gh release create "v$env:INFO_VERSION" ClipManager-win-x64.zip --prerelease --target "$env:PR_BRANCH" `
+            --title "Clippy $env:APP_VERSION Beta (PR #$env:PR_NUMBER)" --notes "$notes"

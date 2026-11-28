@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ClipManager.Core.Updates;
 using UiMessageBox = Wpf.Ui.Controls.MessageBox;
 using UiMessageBoxResult = Wpf.Ui.Controls.MessageBoxResult;
 
@@ -57,5 +58,61 @@ internal static class Dialogs
             IsSecondaryButtonEnabled = false,
         };
         return await box.ShowDialogAsync() == UiMessageBoxResult.Primary ? input.Text : null;
+    }
+
+    /// <summary>Zeigt Changelog-Einträge (neueste zuerst) in einem scrollbaren Dialog.</summary>
+    public static async Task ShowChangelogAsync(string title, IReadOnlyList<ChangelogEntry> entries)
+    {
+        var panel = new StackPanel { Width = 480 };
+        if (entries.Count == 0)
+        {
+            panel.Children.Add(new TextBlock { Text = "Keine Einträge gefunden. Bist du online?", TextWrapping = TextWrapping.Wrap });
+        }
+
+        foreach (var entry in entries)
+        {
+            var header = $"Version {entry.Version.ToString(3)}{(entry.IsBeta ? " (Beta)" : "")}";
+            if (entry.Date is { } date)
+            {
+                header += $"  ·  {date.ToLocalTime():dd.MM.yyyy}";
+            }
+
+            panel.Children.Add(new TextBlock
+            {
+                Text = header,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 18, 0, 6),
+            });
+
+            var lines = entry.Lines.Count > 0 ? entry.Lines : new[] { "Kleine Verbesserungen." };
+            foreach (var line in lines)
+            {
+                var bullet = line.StartsWith("• ", StringComparison.Ordinal);
+                panel.Children.Add(new TextBlock
+                {
+                    Text = line,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(bullet ? 8 : 0, 2, 0, 2),
+                    Opacity = bullet ? 0.9 : 1,
+                });
+            }
+        }
+
+        var box = new UiMessageBox
+        {
+            Title = title,
+            Content = new ScrollViewer
+            {
+                Content = panel,
+                MaxHeight = 460,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Padding = new Thickness(0, 0, 12, 0),
+            },
+            CloseButtonText = "Schließen",
+            IsPrimaryButtonEnabled = false,
+            IsSecondaryButtonEnabled = false,
+        };
+        await box.ShowDialogAsync();
     }
 }

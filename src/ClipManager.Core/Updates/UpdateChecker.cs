@@ -3,7 +3,14 @@ using System.Text.Json;
 
 namespace ClipManager.Core.Updates;
 
-public sealed record ReleaseInfo(Version Version, string Tag, string DownloadUrl, string? Notes, long SizeBytes);
+public sealed record ReleaseInfo(
+    Version Version,
+    string Tag,
+    string DownloadUrl,
+    string? Notes,
+    long SizeBytes,
+    bool IsBeta = false,
+    DateTimeOffset? PublishedAt = null);
 
 /// <summary>
 /// Fragt bei GitHub nach dem neuesten Release. Jedes Release enthält die Datei
@@ -24,10 +31,43 @@ public sealed class UpdateChecker
 
     public static string LatestReleaseUrl => $"https://api.github.com/repos/{Owner}/{Repository}/releases/latest";
 
-    /// <summary>Gibt das neueste Release zurück oder null, wenn es keins gibt oder GitHub nicht erreichbar ist.</summary>
-    public async Task<ReleaseInfo?> GetLatestAsync(CancellationToken cancellationToken = default)
+    public static string ReleasesUrl => $"https://api.github.com/repos/{Owner}/{Repository}/releases?per_page=100";
+
+    /// <summary>Seite des Projekts auf GitHub (für den Link in den Einstellungen).</summary>
+    public static string RepositoryPage => $"https://github.com/{Owner}/{Repository}";
+
+    /// <summary>
+    /// Gibt das neueste Release zurück oder null, wenn es keins gibt oder GitHub nicht erreichbar ist.
+    /// Mit <paramref name="includeBeta"/> zählen auch Beta-Versionen (Vorabversionen aus offenen PRs).
+    /// </summary>
+    public async Task<ReleaseInfo?> GetLatestAsync(bool includeBeta = false, CancellationToken cancellationToken = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseUrl);
+        if (includeBeta)
+        {
+            return Newest(await GetReleasesAsync(cancellationToken).ConfigureAwait(false), includeBeta: true);
+        }
+
+        var json = await GetJsonAsync(LatestReleaseUrl, cancellationToken).ConfigureAwait(false);
+        return json == null ? null : ParseRelease(json);
+    }
+
+    /// <summary>Alle Releases (neueste zuerst, höchstens 100). Leer, wenn GitHub nicht erreichbar ist.</summary>
+    public async Task<IReadOnlyList<ReleaseInfo>> GetReleasesAsync(CancellationToken cancellationToken = default)
+    {
+        var json = await GetJsonAsync(ReleasesUrl, cancellationToken).ConfigureAwait(false);
+        return json == null ? Array.Empty<ReleaseInfo>() : ParseReleases(json);
+    }
+
+    /// <summary>Höchste Version aus der Liste (Beta nur, wenn gewünscht).</summary>
+    public static ReleaseInfo? Newest(IEnumerable<ReleaseInfo> releases, bool includeBeta) =>
+        releases.Where(r => includeBeta || !r.IsBeta)
+            .OrderByDescending(r => Normalize(r.Version))
+            .ThenBy(r => r.IsBeta) // gleiche Nummer: fertige Version vor Beta
+            .FirstOrDefault();
+
+    private async Task<string?> GetJsonAsync(string url, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("ClipManager", "1.0"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
@@ -37,8 +77,30 @@ public sealed class UpdateChecker
             return null;
         }
 
-        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return ParseRelease(json);
+        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Liest die Antwort von /releases (Liste).</summary>
+    public static IReadOnlyList<ReleaseInfo> ParseReleases(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return Array.Empty<ReleaseInfo>();
+            }
+
+            return doc.RootElement.EnumerateArray()
+                .Select(Parse)
+                .OfType<ReleaseInfo>()
+                .OrderByDescending(r => Normalize(r.Version))
+                .ToList();
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<ReleaseInfo>();
+        }
     }
 
     public static ReleaseInfo? ParseRelease(string json)
@@ -46,7 +108,22 @@ public sealed class UpdateChecker
         try
         {
             using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
+            return Parse(doc.RootElement);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static ReleaseInfo? Parse(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        {
             if (root.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True)
             {
                 return null;
@@ -70,14 +147,13 @@ public sealed class UpdateChecker
                 {
                     var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
                     var size = asset.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;
-                    return new ReleaseInfo(version, tag, downloadUrl, notes, size);
+                    var beta = root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True;
+                    DateTimeOffset? published = root.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String
+                        && DateTimeOffset.TryParse(p.GetString(), out var date) ? date : null;
+                    return new ReleaseInfo(version, tag, downloadUrl, notes, size, beta, published);
                 }
             }
 
-            return null;
-        }
-        catch (JsonException)
-        {
             return null;
         }
     }
@@ -103,6 +179,6 @@ public sealed class UpdateChecker
     public static bool IsNewer(Version available, Version current) => Normalize(available) > Normalize(current);
 
     // Version(0,12) und Version(0,12,0) sollen gleich sein.
-    private static Version Normalize(Version v) =>
+    public static Version Normalize(Version v) =>
         new(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
 }
