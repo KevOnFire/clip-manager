@@ -343,8 +343,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
     /// <summary>Pfeil-Knöpfe nur anbieten, wenn es in die Richtung noch einen Clip gibt.</summary>
     public void SetNeighbors(bool hasPrevious, bool hasNext)
     {
-        PrevClipButton.IsEnabled = hasPrevious;
-        NextClipButton.IsEnabled = hasNext;
+        VideoPrevButton.IsEnabled = hasPrevious;
+        VideoNextButton.IsEnabled = hasNext;
     }
 
     private void PrevClip_Click(object sender, RoutedEventArgs e) => NeighborRequested?.Invoke(this, -1);

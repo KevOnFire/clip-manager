@@ -6,7 +6,7 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}">
     <UserControl.Resources>
-        <!-- Runde Pfeil-Knöpfe im Video (Clip wechseln) -->
+        <!-- Pfeil-Knöpfe im Video (Clip wechseln): Viereck mit stark runden Ecken in den Design-Farben -->
         <Style x:Key="VideoNavButton" TargetType="Button">
             <Setter Property="Width" Value="52" />
             <Setter Property="Height" Value="52" />
@@ -17,21 +17,27 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border
-                            x:Name="Bg"
-                            Background="#99000000"
-                            BorderBrush="#50FFFFFF"
-                            BorderThickness="1"
-                            CornerRadius="26">
+                        <Grid>
+                            <!-- Fläche in den Farben des eigenen Designs (VideoNavBrush, gesetzt in MainWindow.ApplyTheme) -->
+                            <Border
+                                x:Name="Bg"
+                                Background="{DynamicResource VideoNavBrush}"
+                                CornerRadius="16"
+                                Opacity="0.8" />
+                            <Border
+                                x:Name="Edge"
+                                BorderBrush="#40FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="16" />
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#CC000000" />
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="#A0FFFFFF" />
+                                <Setter TargetName="Bg" Property="Opacity" Value="1" />
+                                <Setter TargetName="Edge" Property="BorderBrush" Value="#A0FFFFFF" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#E6000000" />
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.65" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -134,19 +140,6 @@
                     ToolTip="Favorit (Stern)">
                     <ui:SymbolIcon x:Name="FavoriteIcon" Symbol="Star24" />
                 </ui:Button>
-                <ui:Button
-                    x:Name="PrevClipButton"
-                    Margin="0,0,6,0"
-                    Click="PrevClip_Click"
-                    Focusable="False"
-                    Icon="{ui:SymbolIcon ChevronLeft24}"
-                    ToolTip="Vorheriger Clip (Strg+←)" />
-                <ui:Button
-                    x:Name="NextClipButton"
-                    Click="NextClip_Click"
-                    Focusable="False"
-                    Icon="{ui:SymbolIcon ChevronRight24}"
-                    ToolTip="Nächster Clip (Strg+→)" />
             </StackPanel>
             <TextBlock
                 x:Name="ClipTitle"
@@ -164,7 +157,8 @@
             Background="Black"
             CornerRadius="8"
             MouseLeftButtonDown="Video_MouseLeftButtonDown">
-            <Grid x:Name="VideoArea" ClipToBounds="True" SizeChanged="VideoArea_SizeChanged">
+            <!-- Durchsichtiger Hintergrund, damit die Maus auch auf den schwarzen Rändern neben dem Bild "übers Video" zählt (Pfeile) -->
+            <Grid x:Name="VideoArea" Background="Transparent" ClipToBounds="True" SizeChanged="VideoArea_SizeChanged">
                 <!-- Genau so groß wie das Bild (ohne schwarze Ränder), damit Objekte an der richtigen Stelle liegen -->
                 <Grid
                     x:Name="VideoFrame"
@@ -285,13 +279,12 @@
                     </Button>
                 </StackPanel>
 
-                <!-- Pfeile links/rechts: vorheriger/nächster Clip, erscheinen, wenn die Maus übers Video geht -->
+                <!-- Pfeile links/rechts: vorheriger/nächster Clip, erscheinen, wenn die Maus übers Video (samt Rändern) geht -->
                 <Button
                     x:Name="VideoPrevButton"
                     Margin="14,0,0,0"
                     HorizontalAlignment="Left"
                     Click="PrevClip_Click"
-                    IsEnabled="{Binding IsEnabled, ElementName=PrevClipButton}"
                     Style="{StaticResource VideoNavButton}"
                     ToolTip="Vorheriger Clip (Strg+←)">
                     <Path Width="24" Height="24" Stroke="White" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14,5 L7,12 L14,19" />
@@ -301,7 +294,6 @@
                     Margin="0,0,14,0"
                     HorizontalAlignment="Right"
                     Click="NextClip_Click"
-                    IsEnabled="{Binding IsEnabled, ElementName=NextClipButton}"
                     Style="{StaticResource VideoNavButton}"
                     ToolTip="Nächster Clip (Strg+→)">
                     <Path Width="24" Height="24" Stroke="White" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10,5 L17,12 L10,19" />

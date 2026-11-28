@@ -367,6 +367,7 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     public void ApplyTheme()
     {
+        UpdateThemeBrushes();
         if (AppTitleBar.Visibility != Visibility.Visible)
         {
             // Im Vollbild bleibt es schwarz; beim Verlassen wird das hier erneut aufgerufen.
@@ -387,6 +388,25 @@ public partial class MainWindow : FluentWindow
             ThemeLayer.Visibility = Visibility.Collapsed;
             ClearValue(BackgroundProperty);
             WindowBackdropType = WindowBackdropType.Mica;
+        }
+    }
+
+    /// <summary>
+    /// Pinsel, die zum Design passen sollen (z.B. Pfeile im Video): mit eigenem Design dessen Farbverlauf,
+    /// sonst die Akzentfarbe von Windows.
+    /// </summary>
+    private static void UpdateThemeBrushes()
+    {
+        var theme = App.Settings.Theme;
+        var resources = System.Windows.Application.Current.Resources;
+        if (theme.Enabled)
+        {
+            resources["VideoNavBrush"] = Views.ThemeBrush.Create(theme);
+        }
+        else
+        {
+            resources["VideoNavBrush"] = System.Windows.Application.Current.TryFindResource("AccentFillColorDefaultBrush")
+                ?? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x60, 0x5C, 0xFF));
         }
     }
 

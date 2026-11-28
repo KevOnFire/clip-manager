@@ -71,7 +71,8 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           speichert Schnitte automatisch in der DB. Oben „Löschen“ (Datei freigeben → Papierkorb → nächster Clip, sonst vorheriger, sonst Bibliothek),
                           Spuren einklappbar (`TracksCollapsed` in settings.json): nur Filmstreifen + rechts An/Aus-Knöpfe pro Spur, mit Animation,
                           unten „Speichern unter …“ und „Original überschreiben“ (Schnellspeichern) mit Text statt nur Icons
-                          Runde Pfeile links/rechts im Video (Clip wechseln, Stil `VideoNavButton`), blenden bei Maus über dem Video ein
+                          Pfeile links/rechts im Video (Clip wechseln, Stil `VideoNavButton`, Viereck mit runden Ecken in Design-Farben `VideoNavBrush`),
+                          blenden bei Maus über dem Video samt schwarzen Rändern ein; oben keine Pfeile mehr
   Editor/TimelineControl  Selbst gezeichnete Zeitleiste (Filmstreifen, Griffe, Schnitte, Abspielkopf, Spur-Zeilen).
                           Zwei Ebenen: alles außer Abspielkopf als zwischengespeichertes Bild (`BitmapCache`), Abspielkopf extra –
                           Position ändern zeichnet nur den Abspielkopf (sonst ruckelte das Video bei Ultrawide/maximiert)
