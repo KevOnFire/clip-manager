@@ -63,7 +63,7 @@ internal static class Dialogs
     /// <summary>Zeigt Changelog-Einträge (neueste zuerst) in einem scrollbaren Dialog.</summary>
     public static async Task ShowChangelogAsync(string title, IReadOnlyList<ChangelogEntry> entries)
     {
-        var panel = new StackPanel { Width = 480 };
+        var panel = new StackPanel();
         if (entries.Count == 0)
         {
             panel.Children.Add(new TextBlock { Text = "Keine Einträge gefunden. Bist du online?", TextWrapping = TextWrapping.Wrap });
@@ -106,6 +106,10 @@ internal static class Dialogs
             {
                 Content = panel,
                 MaxHeight = 460,
+                // Feste Breite, die sicher in den Dialog passt (480 wurde rechts abgeschnitten)
+                Width = 440,
+                // Ohne waagerechtes Scrollen bekommen die Zeilen die echte Breite und brechen um, statt abgeschnitten zu werden
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Padding = new Thickness(0, 0, 12, 0),
             },
