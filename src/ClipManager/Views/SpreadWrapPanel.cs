@@ -16,10 +16,16 @@ public sealed class SpreadWrapPanel : Panel
     /// <summary>Sichtbare Breite einer Kachel (ohne Rand).</summary>
     public double TileWidth { get; set; } = 296;
 
+    /// <summary>Freier Rand rechts, damit die Bildlaufleiste (liegt über dem Inhalt) keine Kachel verdeckt.</summary>
+    public double RightGutter { get; set; } = 18;
+
+    /// <summary>Breite, die für Kacheln genutzt wird (ohne den Rand für die Bildlaufleiste).</summary>
+    public static double UsableWidth(double width, double gutter) => Math.Max(0, width - gutter);
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var width = double.IsInfinity(availableSize.Width) ? SlotWidth * Math.Max(1, InternalChildren.Count) : availableSize.Width;
-        var (columns, _) = LibraryQuery.SpreadColumns(width, SlotWidth, TileWidth);
+        var (columns, _) = LibraryQuery.SpreadColumns(UsableWidth(width, RightGutter), SlotWidth, TileWidth);
         double height = 0, rowHeight = 0;
         for (var i = 0; i < InternalChildren.Count; i++)
         {
@@ -38,7 +44,7 @@ public sealed class SpreadWrapPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var (columns, step) = LibraryQuery.SpreadColumns(finalSize.Width, SlotWidth, TileWidth);
+        var (columns, step) = LibraryQuery.SpreadColumns(UsableWidth(finalSize.Width, RightGutter), SlotWidth, TileWidth);
         double y = 0;
         for (var rowStart = 0; rowStart < InternalChildren.Count; rowStart += columns)
         {

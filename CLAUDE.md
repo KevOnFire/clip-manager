@@ -65,7 +65,7 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           Hover-Vorschau (stummes MediaElement in der Kachel), eigener Name im Programm (Tabelle display_names),
                           Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Massen-Löschen (Papierkorb).
                           Auswahlrahmen liegt genau auf dem Kachelrand, Inhalt per `Views/RoundClip` rund abgeschnitten.
-                          Kacheln per `Views/SpreadWrapPanel`: freier Platz rechts geht stufenlos in die Abstände (`LibraryQuery.SpreadColumns`)
+                          Kacheln per `Views/SpreadWrapPanel`: freier Platz rechts geht stufenlos in die Abstände (`LibraryQuery.SpreadColumns`), 18 px rechts frei für die Bildlaufleiste
                           Neue Clips (gespeichert nach `NewClipsSince`, noch nie im Editor geöffnet, Tabelle `seen`): „NEU“ + kurzes Aufleuchten
                           Zurück aus dem Editor: Seite mit dem zuletzt offenen Clip (`FocusClip` + `LibraryQuery.PageOf`), Kachel leuchtet kurz (`IsFlashing`)
   Editor/EditorView       Editor als Seite im Hauptfenster: Player, Vollbild, Tastenkürzel (kommen über MainWindow.PreviewKeyDown),
