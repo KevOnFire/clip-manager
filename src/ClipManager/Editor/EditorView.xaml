@@ -6,6 +6,62 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}">
     <UserControl.Resources>
+        <!-- Runde Pfeil-Knöpfe im Video (Clip wechseln) -->
+        <Style x:Key="VideoNavButton" TargetType="Button">
+            <Setter Property="Width" Value="52" />
+            <Setter Property="Height" Value="52" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bg"
+                            Background="#99000000"
+                            BorderBrush="#50FFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="26">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#CC000000" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#A0FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#E6000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- Kein Clip in diese Richtung: Pfeil ganz weg -->
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+                <!-- Sanft einblenden, solange die Maus über dem Video ist -->
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=VideoArea}" Value="True">
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Runde Knöpfe für die Zeichen-Werkzeuge unten links im Video -->
         <Style x:Key="RoundToolButton" TargetType="Button">
             <Setter Property="Width" Value="32" />
@@ -228,6 +284,28 @@
                             Style="{StaticResource ToolIcon}" />
                     </Button>
                 </StackPanel>
+
+                <!-- Pfeile links/rechts: vorheriger/nächster Clip, erscheinen, wenn die Maus übers Video geht -->
+                <Button
+                    x:Name="VideoPrevButton"
+                    Margin="14,0,0,0"
+                    HorizontalAlignment="Left"
+                    Click="PrevClip_Click"
+                    IsEnabled="{Binding IsEnabled, ElementName=PrevClipButton}"
+                    Style="{StaticResource VideoNavButton}"
+                    ToolTip="Vorheriger Clip (Strg+←)">
+                    <Path Width="24" Height="24" Stroke="White" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14,5 L7,12 L14,19" />
+                </Button>
+                <Button
+                    x:Name="VideoNextButton"
+                    Margin="0,0,14,0"
+                    HorizontalAlignment="Right"
+                    Click="NextClip_Click"
+                    IsEnabled="{Binding IsEnabled, ElementName=NextClipButton}"
+                    Style="{StaticResource VideoNavButton}"
+                    ToolTip="Nächster Clip (Strg+→)">
+                    <Path Width="24" Height="24" Stroke="White" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10,5 L17,12 L10,19" />
+                </Button>
             </Grid>
         </Border>
 
