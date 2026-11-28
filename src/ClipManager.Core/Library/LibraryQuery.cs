@@ -148,4 +148,21 @@ public static class LibraryQuery
 
         return null;
     }
+
+    /// <summary>
+    /// Kacheln gleichmäßig über die Breite verteilen: so viele Spalten wie passen (wie <see cref="PageSizeFor"/>),
+    /// der übrige Platz geht in die Abstände dazwischen, damit rechts keine Lücke bleibt. Step = Abstand von
+    /// Kachelanfang zu Kachelanfang; die letzte Kachel schließt rechts bündig ab.
+    /// </summary>
+    public static (int Columns, double Step) SpreadColumns(double availableWidth, double tileSlotWidth, double tileWidth)
+    {
+        var columns = tileSlotWidth > 0 && availableWidth > 0 ? Math.Max(1, (int)Math.Floor(availableWidth / tileSlotWidth)) : 1;
+        if (columns == 1)
+        {
+            return (1, tileSlotWidth);
+        }
+
+        var step = (availableWidth - tileWidth) / (columns - 1);
+        return (columns, Math.Max(tileSlotWidth, step));
+    }
 }
