@@ -16,6 +16,7 @@ public partial class LibraryView : UserControl
     // damit die letzte Reihe voll ist.
     private const double TileSlotWidth = 312;
     private const int RowsPerPage = 5;
+    private const double TileGutter = 18;
     private int _pageSize = 25;
     private readonly DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
@@ -183,7 +184,8 @@ public partial class LibraryView : UserControl
     {
         // Breite für die Kacheln: Steuerelement minus Bildlaufleiste.
         var width = TileList.ActualWidth > 0 ? TileList.ActualWidth : ActualWidth - SystemParameters.VerticalScrollBarWidth;
-        var size = LibraryQuery.PageSizeFor(width, TileSlotWidth, RowsPerPage);
+        // Gleiche Spaltenzahl wie SpreadWrapPanel (rechts bleibt Platz für die Bildlaufleiste).
+        var size = LibraryQuery.PageSizeFor(SpreadWrapPanel.UsableWidth(width, TileGutter), TileSlotWidth, RowsPerPage);
         if (size == _pageSize)
         {
             return;
