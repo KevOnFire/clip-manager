@@ -65,11 +65,12 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           Hover-Vorschau (stummes MediaElement in der Kachel), eigener Name im Programm (Tabelle display_names),
                           Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Massen-Löschen (Papierkorb).
                           Auswahlrahmen liegt genau auf dem Kachelrand, Inhalt per `Views/RoundClip` rund abgeschnitten.
+                          Kacheln per `Views/SpreadWrapPanel`: freier Platz rechts geht stufenlos in die Abstände (`LibraryQuery.SpreadColumns`)
                           Neue Clips (gespeichert nach `NewClipsSince`, noch nie im Editor geöffnet, Tabelle `seen`): „NEU“ + kurzes Aufleuchten
                           Zurück aus dem Editor: Seite mit dem zuletzt offenen Clip (`FocusClip` + `LibraryQuery.PageOf`), Kachel leuchtet kurz (`IsFlashing`)
   Editor/EditorView       Editor als Seite im Hauptfenster: Player, Vollbild, Tastenkürzel (kommen über MainWindow.PreviewKeyDown),
                           speichert Schnitte automatisch in der DB. Oben „Löschen“ (Datei freigeben → Papierkorb → nächster Clip, sonst vorheriger, sonst Bibliothek),
-                          Spuren einklappbar (`TracksCollapsed` in settings.json): nur Filmstreifen + rechts An/Aus-Knöpfe pro Spur, mit Animation,
+                          Spuren einklappbar (`TracksCollapsed` in settings.json): nur Filmstreifen + links An/Aus-Knöpfe pro Spur (Kev: bleiben links), mit Animation,
                           unten „Speichern unter …“ und „Original überschreiben“ (Schnellspeichern) mit Text statt nur Icons
                           Pfeile links/rechts im Video (Clip wechseln, Stil `VideoNavButton`, Viereck mit runden Ecken in Design-Farben `VideoNavBrush`),
                           blenden bei Maus über dem Video samt schwarzen Rändern ein; oben keine Pfeile mehr

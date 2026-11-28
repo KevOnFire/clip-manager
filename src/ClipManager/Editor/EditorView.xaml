@@ -380,17 +380,17 @@
         </DockPanel>
 
         <!-- Zeitleiste, darunter eine Zeile pro Tonspur (links die Spur-Köpfe) -->
-        <!-- Spuren lassen sich einklappen: dann bleibt nur der Filmstreifen, rechts kleine An/Aus-Knöpfe pro Spur -->
+        <!-- Spuren lassen sich einklappen: dann bleibt nur der Filmstreifen, links kleine An/Aus-Knöpfe pro Spur -->
         <Grid x:Name="TracksArea" Grid.Row="3" Margin="16,0,16,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <StackPanel
                 x:Name="TrackHeaderPanel"
-                Grid.Column="0"
+                Grid.Column="1"
                 Width="258"
                 ClipToBounds="True">
                 <DockPanel Width="250" Height="92" HorizontalAlignment="Left">
@@ -402,7 +402,7 @@
                             DockPanel.Dock="Left"
                             FontSize="12"
                             Focusable="False"
-                            Icon="{ui:SymbolIcon ChevronDoubleRight20}"
+                            Icon="{ui:SymbolIcon ChevronDoubleLeft20}"
                             ToolTip="Spuren einklappen, damit das Video mehr Platz hat" />
                         <!-- Umschalter: unter dem Filmstreifen Tonspuren oder Objekte zeigen -->
                         <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
@@ -506,26 +506,26 @@
 
             <Border
                 x:Name="TimelineHost"
-                Grid.Column="1"
+                Grid.Column="2"
                 VerticalAlignment="Top"
                 CornerRadius="6"
                 ClipToBounds="True">
                 <editor:TimelineControl x:Name="TimelineView" VerticalAlignment="Top" />
             </Border>
 
-            <!-- Eingeklappt: rechts pro Spur ein kleiner An/Aus-Knopf -->
+            <!-- Eingeklappt: links (wo vorher die Spur-Köpfe waren) pro Spur ein kleiner An/Aus-Knopf -->
             <Grid
                 x:Name="CompactTracks"
-                Grid.Column="2"
+                Grid.Column="0"
                 Width="0"
                 Height="88"
                 VerticalAlignment="Top"
                 ClipToBounds="True"
                 Opacity="0">
                 <Grid.RenderTransform>
-                    <TranslateTransform x:Name="CompactTracksShift" X="40" />
+                    <TranslateTransform x:Name="CompactTracksShift" X="-40" />
                 </Grid.RenderTransform>
-                <DockPanel Width="262" Margin="8,0,0,0" HorizontalAlignment="Left">
+                <DockPanel Width="262" Margin="0,0,8,0" HorizontalAlignment="Left">
                     <ui:Button
                         Width="30"
                         Margin="0,0,6,0"
@@ -534,7 +534,7 @@
                         Click="ExpandTracks_Click"
                         DockPanel.Dock="Left"
                         Focusable="False"
-                        Icon="{ui:SymbolIcon ChevronDoubleLeft20}"
+                        Icon="{ui:SymbolIcon ChevronDoubleRight20}"
                         ToolTip="Tonspuren wieder ausklappen" />
                     <ItemsControl x:Name="CompactTrackList" VerticalAlignment="Center">
                         <ItemsControl.ItemsPanel>

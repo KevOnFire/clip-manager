@@ -148,7 +148,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         Animate(TrackHeaderPanel, OpacityProperty, collapsed ? 0 : 1);
         Animate(CompactTracks, WidthProperty, collapsed ? 270 : 0);
         Animate(CompactTracks, OpacityProperty, collapsed ? 1 : 0);
-        Animate(CompactTracksShift, System.Windows.Media.TranslateTransform.XProperty, collapsed ? 0 : 40);
+        Animate(CompactTracksShift, System.Windows.Media.TranslateTransform.XProperty, collapsed ? 0 : -40);
         CompactTracks.IsHitTestVisible = collapsed;
 
         // Höhe der Zeitleiste: eingeklappt nur Filmstreifen + Zeitachse.

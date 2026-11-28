@@ -512,7 +512,8 @@
             <ItemsControl x:Name="TileList" ItemTemplate="{StaticResource TileTemplate}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <WrapPanel />
+                        <!-- Freier Platz rechts wird gleichmäßig auf die Abstände zwischen den Kacheln verteilt -->
+                        <local:SpreadWrapPanel SlotWidth="312" TileWidth="296" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
             </ItemsControl>
