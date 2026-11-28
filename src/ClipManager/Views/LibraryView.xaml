@@ -50,6 +50,22 @@
                 </MenuItem.Icon>
             </MenuItem>
             <Separator />
+            <MenuItem
+                Click="MenuHide_Click"
+                Header="Verstecken"
+                Visibility="{Binding IsNotHidden, Converter={StaticResource BoolToVis}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="EyeOff24" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem
+                Click="MenuHide_Click"
+                Header="Wieder anzeigen"
+                Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="Eye24" />
+                </MenuItem.Icon>
+            </MenuItem>
             <MenuItem Click="MenuDelete_Click" Header="Löschen (Papierkorb)">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Delete24" />
@@ -443,6 +459,13 @@
                         Content="Aus Kategorie entfernen"
                         Icon="{ui:SymbolIcon TagDismiss24}"
                         Visibility="Collapsed" />
+                    <ui:Button
+                        x:Name="HideSelectedButton"
+                        Margin="0,0,8,0"
+                        Click="HideSelected_Click"
+                        Content="Verstecken"
+                        Icon="{ui:SymbolIcon EyeOff24}"
+                        ToolTip="Ausgewählte Clips verstecken (Filter „Versteckt“ zeigt sie wieder)" />
                     <ui:Button
                         x:Name="DeleteSelectedButton"
                         Margin="0,0,8,0"

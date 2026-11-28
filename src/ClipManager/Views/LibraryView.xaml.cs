@@ -34,6 +34,7 @@ public partial class LibraryView : UserControl
     private HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _edited = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _hidden = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, TimeSpan> _durations = new(StringComparer.OrdinalIgnoreCase);
     private List<ClipCategory> _categories = new();
@@ -99,8 +100,9 @@ public partial class LibraryView : UserControl
 
         var exportFolder = App.ExportFolder;
         var subfolders = App.Settings.ScanSubfolders;
-        var (clips, favorites, durations, edited, names, seen) = await Task.Run(() =>
-            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEditedPaths(), App.Db.GetDisplayNames(), App.Db.GetSeen()));
+        var (clips, favorites, durations, edited, names, seen, hidden) = await Task.Run(() =>
+            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEditedPaths(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden()));
+        _hidden = hidden;
         LoadCategories();
 
         if (version != _refreshVersion)
@@ -130,11 +132,15 @@ public partial class LibraryView : UserControl
 
     private object? ShowTag => (ShowCombo.SelectedItem as ComboBoxItem)?.Tag;
 
+    /// <summary>Filter "Versteckt" ist gewählt.</summary>
+    private bool ShowingHidden => ShowTag is "hidden";
+
     /// <summary>Gewählte eigene Kategorie (oder null).</summary>
     private ClipCategory? CurrentCategory => ShowTag is long id ? _categories.FirstOrDefault(c => c.Id == id) : null;
 
     private LibraryFilter CurrentFilter() => new(
         FavoritesOnly: ShowTag is "fav",
+        HiddenOnly: ShowingHidden,
         Edited: ShowTag switch
         {
             "edited" => EditedFilter.Edited,
@@ -164,7 +170,7 @@ public partial class LibraryView : UserControl
 
     private void ApplyFilter(bool resetPage)
     {
-        _filtered = LibraryQuery.Apply(_allClips, CurrentFilter(), _favorites, _durations, _edited, _names);
+        _filtered = LibraryQuery.Apply(_allClips, CurrentFilter(), _favorites, _durations, _edited, _names, _hidden);
         if (resetPage)
         {
             _page = 0;
@@ -217,6 +223,12 @@ public partial class LibraryView : UserControl
             return;
         }
 
+        if (_filtered.Count == 0 && ShowingHidden && _hidden.Count == 0)
+        {
+            ShowEmpty("Keine versteckten Clips", "Versteck einen Clip per Rechtsklick → „Verstecken“, dann taucht er hier auf.");
+            return;
+        }
+
         if (_filtered.Count == 0)
         {
             ShowEmpty("Nichts gefunden", "Kein Clip passt zu deinem Filter.");
@@ -229,6 +241,7 @@ public partial class LibraryView : UserControl
                 SelectionMode = _selecting,
                 IsSelected = _selected.Contains(c.Path),
                 IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
+                IsHidden = _hidden.Contains(c.Path),
             })
             .ToList();
 
@@ -869,6 +882,62 @@ public partial class LibraryView : UserControl
         await RefreshAsync();
     }
 
+    /// <summary>Einen Clip verstecken bzw. (in der Ansicht "Versteckt") wieder anzeigen.</summary>
+    private void MenuHide_Click(object sender, RoutedEventArgs e)
+    {
+        if (TileOf(sender) is { } tile)
+        {
+            SetHidden(new[] { tile.Clip.Path }, !tile.IsHidden);
+        }
+    }
+
+    /// <summary>Ausgewählte Clips verstecken bzw. in der Ansicht "Versteckt" wieder anzeigen.</summary>
+    private void HideSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var paths = _selected.ToList();
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        SetHidden(paths, !ShowingHidden);
+        _selected.Clear();
+        UpdateSelectionText();
+    }
+
+    /// <summary>
+    /// Verstecken wird nur gemerkt (Tabelle hidden), die Datei bleibt, wo sie ist.
+    /// Wieder angezeigte Clips stehen deshalb automatisch an ihrem alten Platz in der Liste.
+    /// </summary>
+    private void SetHidden(IReadOnlyCollection<string> paths, bool hidden)
+    {
+        StopPreviews();
+        try
+        {
+            App.Db.SetHidden(paths, hidden);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Verstecken fehlgeschlagen", ex);
+            return;
+        }
+
+        foreach (var path in paths)
+        {
+            if (hidden)
+            {
+                _hidden.Add(path);
+            }
+            else
+            {
+                _hidden.Remove(path);
+            }
+        }
+
+        FillShowCombo(ShowTag);
+        ApplyFilter(resetPage: false);
+    }
+
     /// <summary>Alle ausgewählten Clips (auch auf anderen Seiten) in den Papierkorb verschieben.</summary>
     private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
     {
@@ -945,6 +1014,7 @@ public partial class LibraryView : UserControl
             ShowCombo.Items.Add(new ComboBoxItem { Content = "★ Favoriten", Tag = "fav" });
             ShowCombo.Items.Add(new ComboBoxItem { Content = "✂ Geschnitten", Tag = "edited" });
             ShowCombo.Items.Add(new ComboBoxItem { Content = "Ungeschnitten", Tag = "unedited" });
+            ShowCombo.Items.Add(new ComboBoxItem { Content = _hidden.Count > 0 ? $"👁 Versteckt  ({_hidden.Count})" : "👁 Versteckt", Tag = "hidden" });
             ShowCombo.Items.Add(new Separator());
             ShowCombo.Items.Add(new ComboBoxItem
             {
@@ -1125,6 +1195,9 @@ public partial class LibraryView : UserControl
         AddToCategoryButton.IsEnabled = _selected.Count > 0;
         RemoveFromCategoryButton.IsEnabled = _selected.Count > 0;
         DeleteSelectedButton.IsEnabled = _selected.Count > 0;
+        HideSelectedButton.IsEnabled = _selected.Count > 0;
+        HideSelectedButton.Content = ShowingHidden ? "Wieder anzeigen" : "Verstecken";
+        HideSelectedButton.Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = ShowingHidden ? Wpf.Ui.Controls.SymbolRegular.Eye24 : Wpf.Ui.Controls.SymbolRegular.EyeOff24 };
         UpdateCategoryButtons();
     }
 

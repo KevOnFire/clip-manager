@@ -100,6 +100,11 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Clip ist versteckt (nur in der Ansicht "Versteckt" zu sehen). Steuert "Verstecken"/"Wieder anzeigen" im Menü.</summary>
+    public bool IsHidden { get; init; }
+
+    public bool IsNotHidden => !IsHidden;
+
     private bool _isNew;
 
     /// <summary>Neuer Clip, der noch nicht im Editor geöffnet wurde ("NEU" + kurzes Aufleuchten).</summary>

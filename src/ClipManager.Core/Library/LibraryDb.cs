@@ -59,7 +59,45 @@ public sealed class LibraryDb
             CREATE TABLE IF NOT EXISTS seen (
                 path TEXT PRIMARY KEY COLLATE NOCASE
             );
+            CREATE TABLE IF NOT EXISTS hidden (
+                path TEXT PRIMARY KEY COLLATE NOCASE
+            );
             """);
+    }
+
+    /// <summary>Versteckte Clips (nur gemerkt, die Datei bleibt, wo sie ist).</summary>
+    public HashSet<string> GetHidden()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT path FROM hidden";
+        using var reader = command.ExecuteReader();
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            result.Add(reader.GetString(0));
+        }
+
+        return result;
+    }
+
+    /// <summary>Clips verstecken oder wieder anzeigen.</summary>
+    public void SetHidden(IEnumerable<string> paths, bool hidden)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var path in paths)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = hidden
+                ? "INSERT OR IGNORE INTO hidden (path) VALUES ($path)"
+                : "DELETE FROM hidden WHERE path = $path";
+            command.Parameters.AddWithValue("$path", path);
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     /// <summary>Clips, die schon mal im Editor geöffnet (oder als gesehen markiert) wurden.</summary>
@@ -386,6 +424,8 @@ public sealed class LibraryDb
             DELETE FROM edits WHERE path = $new;
             DELETE FROM display_names WHERE path = $new;
             DELETE FROM clip_categories WHERE path = $new;
+            DELETE FROM hidden WHERE path = $new;
+            UPDATE hidden SET path = $new WHERE path = $old;
             DELETE FROM seen WHERE path = $old;
             INSERT OR IGNORE INTO seen (path) VALUES ($new);
             UPDATE clip_categories SET path = $new WHERE path = $old;
@@ -400,7 +440,7 @@ public sealed class LibraryDb
     /// <summary>Nach dem Löschen: Einträge entfernen.</summary>
     public void RemovePath(string path) =>
         Execute(
-            "DELETE FROM favorites WHERE path = $path; DELETE FROM media_info WHERE path = $path; DELETE FROM edits WHERE path = $path; DELETE FROM display_names WHERE path = $path; DELETE FROM clip_categories WHERE path = $path; DELETE FROM seen WHERE path = $path;",
+            "DELETE FROM favorites WHERE path = $path; DELETE FROM media_info WHERE path = $path; DELETE FROM edits WHERE path = $path; DELETE FROM display_names WHERE path = $path; DELETE FROM clip_categories WHERE path = $path; DELETE FROM seen WHERE path = $path; DELETE FROM hidden WHERE path = $path;",
             ("$path", path));
 
     private SqliteConnection Open()
