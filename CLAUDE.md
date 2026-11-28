@@ -63,7 +63,9 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           (ohne Mica, schwarzer Hintergrund, sonst wirkt das Video blass)
   Views/LibraryView       Kacheln, Seiten, Filter (Favoriten/geschnitten/ungeschnitten), Menü, Ordner-Überwachung,
                           Hover-Vorschau (stummes MediaElement in der Kachel), eigener Name im Programm (Tabelle display_names),
-                          Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Massen-Löschen (Papierkorb).
+                          Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Verstecken, Massen-Löschen (Papierkorb).
+                          Verstecken (Rechtsklick oder Auswahl): nur gemerkt in Tabelle `hidden`, Datei bleibt liegen; normal ausgeblendet,
+                          Filter „Versteckt“ (`LibraryFilter.HiddenOnly`) zeigt nur diese, „Wieder anzeigen“ = alter Platz in der Liste
                           Auswahlrahmen liegt genau auf dem Kachelrand, Inhalt per `Views/RoundClip` rund abgeschnitten.
                           Kacheln per `Views/SpreadWrapPanel`: freier Platz rechts geht stufenlos in die Abstände (`LibraryQuery.SpreadColumns`), 18 px rechts frei für die Bildlaufleiste
                           Neue Clips (gespeichert nach `NewClipsSince`, noch nie im Editor geöffnet, Tabelle `seen`): „NEU“ + kurzes Aufleuchten
@@ -118,7 +120,7 @@ Grundregel: Alles, was sich ohne Fenster testen lässt, gehört nach `ClipManage
 | Was | Wo |
 | --- | --- |
 | Einstellungen (auch Fenstergröße, Vorschau-Lautstärke, Design) | `%AppData%\ClipManager\settings.json` |
-| Favoriten, Clip-Infos, Schnitte (Tabelle `edits`), eigene Namen (`display_names`), Kategorien (`categories`, `clip_categories`), angeschaute Clips (`seen`) | `%AppData%\ClipManager\library.db` |
+| Favoriten, Clip-Infos, Schnitte (Tabelle `edits`), eigene Namen (`display_names`), Kategorien (`categories`, `clip_categories`), angeschaute Clips (`seen`), versteckte Clips (`hidden`) | `%AppData%\ClipManager\library.db` |
 | Eingefügte Bilder für Objekte (Kopie, Name = Prüfsumme) | `%AppData%\ClipManager\Objekt-Bilder\` |
 | Vorschaubilder, Filmstreifen | `%LocalAppData%\ClipManager\thumbs\` (oder eigener Ordner `CacheFolder`) |
 | Tonspuren als WAV (Cache, 3 Tage seit letzter Nutzung, höchstens `AudioCacheMaxGb`, Standard 5 GB) | `%LocalAppData%\ClipManager\audio\` (oder eigener Ordner `CacheFolder`) |

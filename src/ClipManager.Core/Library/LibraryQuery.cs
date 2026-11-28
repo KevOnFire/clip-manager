@@ -24,7 +24,8 @@ public sealed record LibraryFilter(
     string? Search = null,
     ClipSort Sort = ClipSort.Newest,
     EditedFilter Edited = EditedFilter.All,
-    IReadOnlySet<string>? OnlyPaths = null);
+    IReadOnlySet<string>? OnlyPaths = null,
+    bool HiddenOnly = false);
 
 /// <summary>Filtern, Sortieren und Seiten für die Bibliothek.</summary>
 public static class LibraryQuery
@@ -35,9 +36,21 @@ public static class LibraryQuery
         IReadOnlySet<string> favorites,
         IReadOnlyDictionary<string, TimeSpan> durations,
         IReadOnlySet<string>? edited = null,
-        IReadOnlyDictionary<string, string>? displayNames = null)
+        IReadOnlyDictionary<string, string>? displayNames = null,
+        IReadOnlySet<string>? hidden = null)
     {
         var query = clips;
+
+        // Versteckte Clips: normal ausgeblendet, im Filter "Versteckt" nur diese.
+        if (filter.HiddenOnly)
+        {
+            query = query.Where(c => hidden?.Contains(c.Path) == true);
+        }
+        else if (hidden is { Count: > 0 })
+        {
+            query = query.Where(c => !hidden.Contains(c.Path));
+        }
+
         bool IsEdited(ClipFile c) => edited?.Contains(c.Path) == true;
         string Title(ClipFile c) => displayNames != null && displayNames.TryGetValue(c.Path, out var n) ? n : c.Name;
 
