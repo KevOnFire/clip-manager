@@ -27,7 +27,11 @@ public partial class MainWindow : FluentWindow
         FirstLoad = ShowLibrary();
         ApplySavedBounds();
         ApplyTheme();
-        Loaded += async (_, _) => ShowUpdate(await AppUpdater.CheckAsync());
+        Loaded += async (_, _) =>
+        {
+            await ShowWhatsNewAsync();
+            ShowUpdate(await AppUpdater.CheckAsync());
+        };
         Loaded += (_, _) => RefreshDisk();
         _diskTimer.Tick += (_, _) => RefreshDisk();
         _diskTimer.Start();
@@ -169,6 +173,43 @@ public partial class MainWindow : FluentWindow
         }
     }
 
+    /// <summary>
+    /// Nach einem Update einmal "Was ist neu" zeigen – mit allen Versionen seit dem letzten Start
+    /// (auch übersprungene). Lokale Builds (0.0.0) zeigen nichts.
+    /// </summary>
+    private async Task ShowWhatsNewAsync()
+    {
+        try
+        {
+            var current = AppUpdater.CurrentVersion;
+            if (current.Major == 0 && current.Minor == 0)
+            {
+                return;
+            }
+
+            var last = UpdateChecker.ParseVersion(App.Settings.LastRunVersion);
+            if (last != null && !UpdateChecker.IsNewer(current, last))
+            {
+                return;
+            }
+
+            // Zuerst merken, damit der Dialog nicht bei jedem Start kommt
+            App.Settings.LastRunVersion = current.ToString(3);
+            App.SaveSettings();
+
+            var releases = await AppUpdater.GetReleasesAsync();
+            var entries = Changelog.Between(releases, last, current, App.Settings.BetaUpdates);
+            if (entries.Count > 0)
+            {
+                await Dialogs.ShowChangelogAsync($"Was ist neu in Clippy {AppUpdater.CurrentVersionText}", entries);
+            }
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("Changelog konnte nicht angezeigt werden", ex);
+        }
+    }
+
     /// <summary>Zeigt den Update-Knopf an (oder versteckt ihn bei null).</summary>
     public void ShowUpdate(ReleaseInfo? release)
     {
@@ -176,7 +217,7 @@ public partial class MainWindow : FluentWindow
         UpdateButton.Visibility = release == null ? Visibility.Collapsed : Visibility.Visible;
         if (release != null && !_installing)
         {
-            UpdateButton.Content = $"Update auf {release.Version.ToString(3)}";
+            UpdateButton.Content = $"Update auf {release.Version.ToString(3)}{(release.IsBeta ? " (Beta)" : "")}";
         }
     }
 

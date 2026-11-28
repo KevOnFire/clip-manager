@@ -153,6 +153,12 @@ public sealed class AppSettings
     /// </summary>
     public DateTime? NewClipsSince { get; set; }
 
+    /// <summary>Auch Beta-Versionen (Vorabversionen aus offenen PRs) als Update anbieten.</summary>
+    public bool BetaUpdates { get; set; }
+
+    /// <summary>Version beim letzten Start. Ist die jetzige neuer, zeigt das Programm einmal "Was ist neu".</summary>
+    public string? LastRunVersion { get; set; }
+
     /// <summary>Ist die Platte so voll, dass gewarnt werden soll?</summary>
     public bool ShouldWarn(Storage.DiskUsage usage) =>
         DiskWarningEnabled && usage.UsedPercent >= Math.Clamp(DiskWarningPercent, 50, 99);

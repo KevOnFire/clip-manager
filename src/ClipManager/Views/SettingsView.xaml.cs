@@ -52,6 +52,7 @@ public partial class SettingsView : UserControl
             FolderList.ItemsSource = null;
             FolderList.ItemsSource = s.ClipFolders.ToList();
             SubfoldersSwitch.IsChecked = s.ScanSubfolders;
+            BetaSwitch.IsChecked = s.BetaUpdates;
             VideoColorsSwitch.IsChecked = s.CorrectVideoColors;
             AudioCacheLimitSlider.Value = Math.Clamp(s.AudioCacheMaxGb, 1, 50);
             AudioCacheLimitText.Text = $"{AudioCacheLimitSlider.Value:0} GB";
@@ -417,6 +418,35 @@ public partial class SettingsView : UserControl
             CheckUpdateButton.IsEnabled = true;
         }
     }
+
+    private void BetaSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        App.Settings.BetaUpdates = BetaSwitch.IsChecked == true;
+        App.SaveSettings();
+        CheckUpdate_Click(sender, e);
+    }
+
+    private async void Changelog_Click(object sender, RoutedEventArgs e)
+    {
+        ChangelogButton.IsEnabled = false;
+        try
+        {
+            var releases = await AppUpdater.GetReleasesAsync();
+            await Dialogs.ShowChangelogAsync("Changelog", Changelog.All(releases, App.Settings.BetaUpdates || AppUpdater.IsBetaBuild));
+        }
+        finally
+        {
+            ChangelogButton.IsEnabled = true;
+        }
+    }
+
+    private void GitHub_Click(object sender, RoutedEventArgs e) =>
+        ShellFiles.OpenWithDefaultApp(UpdateChecker.RepositoryPage);
 
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
     {

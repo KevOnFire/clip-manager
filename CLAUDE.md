@@ -34,6 +34,7 @@ Aufnehmen macht OBS (Replay-Puffer), nicht dieses Programm.
 | Export-Format | H.264 + AAC in MP4 | Spielt in Discord überall direkt ab |
 | Export-Ablage | Export landet erst in `%TEMP%\ClipManager\Export` (für Reinziehen/Kopieren), wird erst per Knopf gespeichert | Kev wollte keine doppelten Dateien |
 | Updates | GitHub Releases, Update-Knopf im Programm | Kev soll nichts manuell runterladen |
+| Beta + Changelog | Jeder PR-Build (aus diesem Repo) wird eine Vorabversion `v0.N.0-beta` „Clippy 0.N.0 Beta (PR #x)“ (ältere Beta desselben PRs wird ersetzt, Betas gemergter/geschlossener PRs räumt der main-Lauf weg). Wer in den Einstellungen „Beta-Versionen bekommen“ (`BetaUpdates`) an hat, bekommt sie per Update-Knopf. Kev testet so vor dem Merge; Merge = Version für alle. Release-Text = Abschnitt `## Changelog` der PR-Beschreibung (sonst PR-Titel). Nach einem Update zeigt das Programm einmal „Was ist neu“ mit allen Versionen seit `LastRunVersion` (auch übersprungene, `Core/Updates/Changelog`), in den Einstellungen jederzeit über „Changelog“. GitHub-Link bei den Credits | Kev (28.11.2026) |
 | Lautstärke ändern (Stellen) | In einer Spur Bereich ziehen → „Lautstärke ändern …“ öffnet `Editor/VolumeDialog` (dB −40…+12, Übergang am Anfang/Ende je 0–3 s, Standard 0,3 s). Gespeichert als `DuckRange(Range, Db, FadeIn, FadeOut)` in `TrackEdit.Ducked` (JSON `[Start, Ende, dB, rein, raus]`, alte 3er-Einträge bekommen 0,3 s). Übergänge passen sie nicht in den Bereich, werden anteilig gekürzt. Verlauf linear in dB. Export per `volume`-Ausdruck mit `eval=frame` nach `asetnsamples=64`, Vorschau rechnet dieselbe Kurve pro Sample. Blau = leiser, orange = lauter | Kev (24.11.2026): alle Werte selbst einstellen, nicht nur feste Stufen |
 | Name/Icon | Programm heißt **Clippy** (seit 24.11.2026), Icon `src/ClipManager/Assets/clippy.ico/.png` (von Kev). Die exe heißt bewusst weiter `ClipManager.exe`, Ordner/Namespaces auch | Alte Versionen prüfen beim Update auf `ClipManager.exe` im ZIP; Umbenennen der exe würde den Update-Knopf kaputt machen |
 | Editor | Läuft im Hauptfenster (`EditorView`, UserControl) statt eigenem Fenster; Vollbild per F/Doppelklick/Knopf, Esc beendet | Kev wollte kein 2. Fenster (24.11.2026) |
@@ -110,7 +111,8 @@ Grundregel: Alles, was sich ohne Fenster testen lässt, gehört nach `ClipManage
 
 - Version = `0.<GitHub-Laufnummer>.0`, gesetzt im Workflow (`APP_VERSION`). Lokal gebaut ist es `0.0.0`.
 - Jeder Push auf `main` erstellt ein Release `v0.N.0` mit `ClipManager-win-x64.zip` (Programm + `ffmpeg/`).
-- Das Programm fragt beim Start `releases/latest` ab. Ist eine neuere Version da, erscheint links unten
+- PR-Builds werden Beta-Vorabversionen (`v0.N.0-beta`, InformationalVersion `…-beta`, Anzeige „0.N.0 Beta“).
+- Das Programm fragt beim Start `releases/latest` ab (mit Beta an: `releases`, höchste Version inkl. Beta). Ist eine neuere Version da, erscheint links unten
   "Update auf …". Ablauf: ZIP nach `%TEMP%\ClipManagerUpdate` laden, entpacken, `update.cmd` starten,
   Programm beenden; das Skript wartet, kopiert per robocopy über den Programmordner und startet neu.
 - Voraussetzung: Repository ist öffentlich (sonst braucht die API einen Token) und der Programmordner ist beschreibbar.
@@ -119,7 +121,7 @@ Grundregel: Alles, was sich ohne Fenster testen lässt, gehört nach `ClipManage
 
 | Was | Wo |
 | --- | --- |
-| Einstellungen (auch Fenstergröße, Vorschau-Lautstärke, Design) | `%AppData%\ClipManager\settings.json` |
+| Einstellungen (auch Fenstergröße, Vorschau-Lautstärke, Design, Beta an/aus, zuletzt gestartete Version) | `%AppData%\ClipManager\settings.json` |
 | Favoriten, Clip-Infos, Schnitte (Tabelle `edits`), eigene Namen (`display_names`), Kategorien (`categories`, `clip_categories`), angeschaute Clips (`seen`), versteckte Clips (`hidden`) | `%AppData%\ClipManager\library.db` |
 | Eingefügte Bilder für Objekte (Kopie, Name = Prüfsumme) | `%AppData%\ClipManager\Objekt-Bilder\` |
 | Vorschaubilder, Filmstreifen | `%LocalAppData%\ClipManager\thumbs\` (oder eigener Ordner `CacheFolder`) |
@@ -189,6 +191,8 @@ Auflösung automatisch anpassen (Startwerte, mit echten Clips nachjustieren):
 ## Arbeitsweise
 
 - Pro Etappe ein Branch und ein PR mit deutscher Beschreibung. Kev mergt selbst.
+- Jede PR-Beschreibung bekommt einen Abschnitt `## Changelog` mit 1–5 kurzen Stichpunkten für Nutzer (Deutsch, ohne Fachchinesisch).
+  Der Text erscheint im Programm unter „Was ist neu“. Nach dem Build Kev sagen: Beta ist da (Update-Knopf, wenn Beta an), testen, dann mergen.
 - Vor dem Push: `dotnet test tests/ClipManager.Core.Tests`. Danach den Windows-Build im PR abwarten und Fehler selbst beheben.
 - Keine Tests abschalten, um grün zu werden.
 - Plan-Dokument mit allen Hintergründen: https://claude.ai/artifact/1vdhpZmk1wUYrr7aWvDRom (nur für Kev sichtbar).
