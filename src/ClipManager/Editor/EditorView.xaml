@@ -326,6 +326,28 @@
                 Focusable="False"
                 Icon="{ui:SymbolIcon Play24, Filled=True}"
                 ToolTip="Abspielen / Pause (Leertaste)" />
+            <ui:Button
+                x:Name="FrameBackButton"
+                Width="36"
+                Height="36"
+                Margin="8,0,0,0"
+                Padding="0"
+                Click="FrameBack_Click"
+                DockPanel.Dock="Left"
+                Focusable="False"
+                Icon="{ui:SymbolIcon Previous24}"
+                ToolTip="1 Bild zurück (Komma ,)" />
+            <ui:Button
+                x:Name="FrameForwardButton"
+                Width="36"
+                Height="36"
+                Margin="4,0,0,0"
+                Padding="0"
+                Click="FrameForward_Click"
+                DockPanel.Dock="Left"
+                Focusable="False"
+                Icon="{ui:SymbolIcon Next24}"
+                ToolTip="1 Bild vor (Punkt .)" />
             <TextBlock
                 x:Name="PositionText"
                 Margin="12,0,0,0"

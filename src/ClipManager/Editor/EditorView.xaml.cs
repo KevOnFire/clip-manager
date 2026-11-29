@@ -708,6 +708,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 // Bild genau dort anhalten, wo der Ton aufgehört hat.
                 Player.Position = _pausedAt;
             }
+
+            UpdatePositionText(_pausedAt);
         }
 
         PlayButton.Icon = new SymbolIcon { Symbol = playing ? SymbolRegular.Pause24 : SymbolRegular.Play24, Filled = true };
@@ -773,6 +775,26 @@ public partial class EditorView : System.Windows.Controls.UserControl
     }
 
     private void Step(TimeSpan delta) => Seek(Position + delta);
+
+    /// <summary>Einzelbild vor/zurück. Hält das Video an, damit man genau ein Bild sieht.</summary>
+    private void StepFrame(int direction)
+    {
+        if (_timeline == null)
+        {
+            return;
+        }
+
+        if (_playing)
+        {
+            SetPlaying(false);
+        }
+
+        Seek(FrameStep.Next(Position, _fps, direction, _timeline.Duration));
+    }
+
+    private void FrameBack_Click(object sender, RoutedEventArgs e) => StepFrame(-1);
+
+    private void FrameForward_Click(object sender, RoutedEventArgs e) => StepFrame(1);
 
     private void Timeline_ScrubbingChanged(object? sender, bool scrubbing)
     {
@@ -867,7 +889,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
     {
         if (_timeline != null)
         {
-            PositionText.Text = $"{TimeText.Format(pos)} / {TimeText.Format(_timeline.Duration)}";
+            // Angehalten: Bildnummer dazu, damit man beim Einzelbild-Schritt sieht, dass sich was tut
+            var frame = _playing ? string.Empty : $"  ·  Bild {FrameStep.Index(pos, _fps) + 1}";
+            PositionText.Text = $"{TimeText.Format(pos)} / {TimeText.Format(_timeline.Duration)}{frame}";
         }
     }
 
@@ -914,7 +938,6 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        var frame = TimeSpan.FromSeconds(1 / _fps);
         e.Handled = true;
         switch (e.Key)
         {
@@ -929,12 +952,10 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 Step(TimeSpan.FromSeconds(shift ? 5 : 1));
                 break;
             case Key.OemComma:
-                SetPlaying(false);
-                Step(-frame);
+                StepFrame(-1);
                 break;
             case Key.OemPeriod:
-                SetPlaying(false);
-                Step(frame);
+                StepFrame(1);
                 break;
             case Key.Home:
                 Seek(_timeline.In);
