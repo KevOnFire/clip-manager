@@ -890,7 +890,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         if (_timeline != null)
         {
             // Angehalten: Bildnummer dazu, damit man beim Einzelbild-Schritt sieht, dass sich was tut
-            var frame = _playing ? string.Empty : $"  ·  Bild {FrameStep.Index(pos, _fps) + 1}";
+            var frame = _playing ? string.Empty : $"   Bild {FrameStep.Index(pos, _fps) + 1}";
             PositionText.Text = $"{TimeText.Format(pos)} / {TimeText.Format(_timeline.Duration)}{frame}";
         }
     }
