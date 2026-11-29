@@ -302,7 +302,7 @@
         </Border>
 
         <!-- Abspielleiste -->
-        <DockPanel x:Name="TransportBar" Grid.Row="2" Margin="16,0,16,8" LastChildFill="False">
+        <DockPanel x:Name="TransportBar" Grid.Row="2" Margin="16,0,16,8">
             <!-- Nur im Vollbild: Leiste zum Spulen (sonst ist die Zeitleiste dafür da) -->
             <Slider
                 x:Name="SeekSlider"
@@ -316,67 +316,102 @@
                 PreviewMouseLeftButtonUp="SeekSlider_MouseUp"
                 PreviewMouseMove="SeekSlider_MouseMove"
                 Visibility="Collapsed" />
-            <ui:Button
-                x:Name="PlayButton"
-                Width="44"
-                Height="36"
-                Padding="0"
-                Click="PlayButton_Click"
-                DockPanel.Dock="Left"
-                Focusable="False"
-                Icon="{ui:SymbolIcon Play24, Filled=True}"
-                ToolTip="Abspielen / Pause (Leertaste)" />
-            <TextBlock
-                x:Name="PositionText"
-                Margin="12,0,0,0"
-                VerticalAlignment="Center"
-                DockPanel.Dock="Left"
-                FontFamily="Consolas"
-                FontSize="15"
-                Text="0:00.0 / 0:00.0" />
-            <TextBlock
-                x:Name="ResultText"
-                Margin="24,0,0,0"
-                VerticalAlignment="Center"
-                DockPanel.Dock="Left"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <!-- Links Zeit/Bild/Ergebnis, in der Mitte Bild zurück / Play / Bild vor, rechts Vorschau-Optionen -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <ui:Button
-                x:Name="FullscreenButton"
-                Width="40"
-                Height="36"
-                Margin="12,0,0,0"
-                Padding="0"
-                Click="Fullscreen_Click"
-                DockPanel.Dock="Right"
-                Focusable="False"
-                Icon="{ui:SymbolIcon FullScreenMaximize24}"
-                ToolTip="Vollbild (F, Doppelklick aufs Video, Esc zum Beenden)" />
-            <Slider
-                IsMoveToPointEnabled="True"
-                x:Name="VolumeSlider"
-                Width="120"
-                VerticalAlignment="Center"
-                DockPanel.Dock="Right"
-                Focusable="False"
-                Maximum="1"
-                Minimum="0"
-                ToolTip="Lautstärke der Vorschau"
-                ValueChanged="VolumeSlider_ValueChanged"
-                Value="0.8" />
-            <ui:SymbolIcon
-                Margin="0,0,8,0"
-                VerticalAlignment="Center"
-                DockPanel.Dock="Right"
-                Symbol="Speaker224" />
-            <CheckBox
-                x:Name="PreviewCutsCheck"
-                Margin="0,0,20,0"
-                VerticalAlignment="Center"
-                Content="Schnitte in der Vorschau überspringen"
-                DockPanel.Dock="Right"
-                Focusable="False"
-                IsChecked="True" />
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" ClipToBounds="True">
+                    <TextBlock
+                        x:Name="PositionText"
+                        FontFamily="Consolas"
+                        FontSize="15"
+                        Text="0:00.0 / 0:00.0"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        x:Name="ResultText"
+                        Margin="0,2,0,0"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="16,0" Orientation="Horizontal">
+                    <ui:Button
+                        x:Name="FrameBackButton"
+                        Width="40"
+                        Height="40"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Click="FrameBack_Click"
+                        Focusable="False"
+                        Icon="{ui:SymbolIcon Previous24}"
+                        ToolTip="1 Bild zurück (Komma ,)" />
+                    <ui:Button
+                        x:Name="PlayButton"
+                        Width="52"
+                        Height="44"
+                        Margin="8,0"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Click="PlayButton_Click"
+                        Focusable="False"
+                        Icon="{ui:SymbolIcon Play24, Filled=True}"
+                        ToolTip="Abspielen / Pause (Leertaste)" />
+                    <ui:Button
+                        x:Name="FrameForwardButton"
+                        Width="40"
+                        Height="40"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Click="FrameForward_Click"
+                        Focusable="False"
+                        Icon="{ui:SymbolIcon Next24}"
+                        ToolTip="1 Bild vor (Punkt .)" />
+                </StackPanel>
+
+                <StackPanel
+                    Grid.Column="2"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <CheckBox
+                        x:Name="PreviewCutsCheck"
+                        Margin="0,0,20,0"
+                        VerticalAlignment="Center"
+                        Content="Schnitte in der Vorschau überspringen"
+                        Focusable="False"
+                        IsChecked="True" />
+                    <ui:SymbolIcon
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        Symbol="Speaker224" />
+                    <Slider
+                        x:Name="VolumeSlider"
+                        Width="120"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        IsMoveToPointEnabled="True"
+                        Maximum="1"
+                        Minimum="0"
+                        ToolTip="Lautstärke der Vorschau"
+                        ValueChanged="VolumeSlider_ValueChanged"
+                        Value="0.8" />
+                    <ui:Button
+                        x:Name="FullscreenButton"
+                        Width="40"
+                        Height="36"
+                        Margin="12,0,0,0"
+                        Padding="0"
+                        Click="Fullscreen_Click"
+                        Focusable="False"
+                        Icon="{ui:SymbolIcon FullScreenMaximize24}"
+                        ToolTip="Vollbild (F, Doppelklick aufs Video, Esc zum Beenden)" />
+                </StackPanel>
+            </Grid>
         </DockPanel>
 
         <!-- Zeitleiste, darunter eine Zeile pro Tonspur (links die Spur-Köpfe) -->
