@@ -293,7 +293,6 @@ public partial class EditorView : System.Windows.Controls.UserControl
     }
     private bool _closed;
     private bool _seekDragging;
-    private bool _updatingSeek;
     private bool _resumeAfterSeek;
 
     /// <summary>Der Clip, der gerade bearbeitet wird.</summary>
@@ -1053,10 +1052,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
             return;
         }
 
-        _updatingSeek = true;
-        SeekSlider.Maximum = Math.Max(0.1, _timeline.Duration.TotalSeconds);
-        SeekSlider.Value = Math.Clamp(pos.TotalSeconds, 0, SeekSlider.Maximum);
-        _updatingSeek = false;
+        // Schnitte jedes Mal mitgeben: die Leiste ist klein, und so stimmt sie auch nach Änderungen
+        SeekSlider.SetCuts(_timeline.Duration, _timeline.In, _timeline.Out, _timeline.Segments);
+        SeekSlider.Position = pos;
     }
 
     // Spul-Leiste im Vollbild: klicken springt dorthin, gedrückt halten und ziehen spult mit.
@@ -1110,10 +1108,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
     {
         var width = Math.Max(1, SeekSlider.ActualWidth);
         var fraction = Math.Clamp(x / width, 0, 1);
-        _updatingSeek = true;
-        SeekSlider.Value = fraction * SeekSlider.Maximum;
-        _updatingSeek = false;
-        return TimeSpan.FromSeconds(fraction * (_timeline?.Duration.TotalSeconds ?? 0));
+        var t = TimeSpan.FromSeconds(fraction * (_timeline?.Duration.TotalSeconds ?? 0));
+        SeekSlider.Position = t;
+        return t;
     }
 
     private void PlayButton_Click(object sender, RoutedEventArgs e) => TogglePlay();

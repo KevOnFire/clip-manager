@@ -304,14 +304,11 @@
         <!-- Abspielleiste -->
         <DockPanel x:Name="TransportBar" Grid.Row="2" Margin="16,0,16,8">
             <!-- Nur im Vollbild: Leiste zum Spulen (sonst ist die Zeitleiste dafür da) -->
-            <Slider
+            <editor:SeekBar
                 x:Name="SeekSlider"
-                Margin="0,0,0,6"
-                Cursor="Hand"
+                Margin="8,0,8,6"
                 DockPanel.Dock="Top"
                 Focusable="False"
-                Maximum="1"
-                Minimum="0"
                 PreviewMouseLeftButtonDown="SeekSlider_MouseDown"
                 PreviewMouseLeftButtonUp="SeekSlider_MouseUp"
                 PreviewMouseMove="SeekSlider_MouseMove"
