@@ -56,6 +56,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         _timer.Tick += Timer_Tick;
 
         TimelineView.SeekRequested += (_, t) => ScrubTo(t);
+        TimelineView.SiblingClicked += TimelineView_SiblingClicked;
         TimelineView.ScrubbingChanged += Timeline_ScrubbingChanged;
         TimelineView.RangeSelected += (_, e) => ShowRangeMenu(e.Track, e.Start, e.End);
         TimelineView.MutedClicked += (_, e) => ShowMenu(("Wieder laut machen", Wpf.Ui.Controls.SymbolRegular.Speaker224, () => _timeline?.UnmuteTrackAt(e.Track, e.Time)));
@@ -293,11 +294,15 @@ public partial class EditorView : System.Windows.Controls.UserControl
     }
     private bool _closed;
     private bool _seekDragging;
-    private bool _updatingSeek;
     private bool _resumeAfterSeek;
 
     /// <summary>Der Clip, der gerade bearbeitet wird.</summary>
     public string ClipPath => _clip.Path;
+
+    public ClipFile CurrentClip => _clip;
+
+    /// <summary>Länge des Clips, sobald er geladen ist.</summary>
+    public TimeSpan? Duration => _timeline?.Duration;
 
     /// <summary>Der Editor möchte geschlossen werden (Zurück-Knopf, Original ersetzt).</summary>
     public event EventHandler? CloseRequested;
@@ -339,6 +344,27 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
     /// <summary>Nächster (+1) oder vorheriger (-1) Clip aus der Bibliothek wurde angefordert.</summary>
     public event EventHandler<int>? NeighborRequested;
+
+    /// <summary>Beim Öffnen hier starten statt am Anfang des Schnitts (z. B. vom blauen Symbol eines anderen Clips).</summary>
+    public TimeSpan? StartAt { get; set; }
+
+    /// <summary>Sucht Clips, die während dieses Clips gespeichert wurden (setzt das Hauptfenster).</summary>
+    public Func<ClipFile, TimeSpan, IReadOnlyList<SiblingClip>>? SiblingFinder { get; set; }
+
+    /// <summary>Anderen Clip öffnen: Clip und die aktuelle Stelle in diesem Clip.</summary>
+    public event EventHandler<(ClipFile Clip, TimeSpan Position)>? SiblingRequested;
+
+    private IReadOnlyList<SiblingClip> _siblings = Array.Empty<SiblingClip>();
+
+    private void TimelineView_SiblingClicked(object? sender, SiblingClip sibling)
+    {
+        if (_playing)
+        {
+            SetPlaying(false);
+        }
+
+        SiblingRequested?.Invoke(this, (sibling.Clip, Position));
+    }
 
     /// <summary>Pfeil-Knöpfe nur anbieten, wenn es in die Richtung noch einen Clip gibt.</summary>
     public void SetNeighbors(bool hasPrevious, bool hasNext)
@@ -432,7 +458,18 @@ public partial class EditorView : System.Windows.Controls.UserControl
         // nach dem Öffnen geht beim Windows-Player sonst manchmal verloren. Der Timer springt zur Not nochmal.
         _timer.Start();
         SetPlaying(true);
-        Seek(_timeline.In);
+        Seek(StartAt is { } start && start >= TimeSpan.Zero && start < duration ? start : _timeline.In);
+        StartAt = null;
+        try
+        {
+            _siblings = SiblingFinder?.Invoke(_clip, duration) ?? Array.Empty<SiblingClip>();
+            TimelineView.Siblings = _siblings;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Gleichzeitige Clips konnten nicht gesucht werden", ex);
+        }
+
         _ = LoadFilmstripAsync(duration);
         BuildTrackRows();
         _ = LoadTrackAudioAsync();
@@ -1053,10 +1090,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
             return;
         }
 
-        _updatingSeek = true;
-        SeekSlider.Maximum = Math.Max(0.1, _timeline.Duration.TotalSeconds);
-        SeekSlider.Value = Math.Clamp(pos.TotalSeconds, 0, SeekSlider.Maximum);
-        _updatingSeek = false;
+        // Schnitte jedes Mal mitgeben: die Leiste ist klein, und so stimmt sie auch nach Änderungen
+        SeekSlider.SetCuts(_timeline.Duration, _timeline.In, _timeline.Out, _timeline.Segments);
+        SeekSlider.Position = pos;
     }
 
     // Spul-Leiste im Vollbild: klicken springt dorthin, gedrückt halten und ziehen spult mit.
@@ -1110,10 +1146,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
     {
         var width = Math.Max(1, SeekSlider.ActualWidth);
         var fraction = Math.Clamp(x / width, 0, 1);
-        _updatingSeek = true;
-        SeekSlider.Value = fraction * SeekSlider.Maximum;
-        _updatingSeek = false;
-        return TimeSpan.FromSeconds(fraction * (_timeline?.Duration.TotalSeconds ?? 0));
+        var t = TimeSpan.FromSeconds(fraction * (_timeline?.Duration.TotalSeconds ?? 0));
+        SeekSlider.Position = t;
+        return t;
     }
 
     private void PlayButton_Click(object sender, RoutedEventArgs e) => TogglePlay();

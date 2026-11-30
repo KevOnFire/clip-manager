@@ -168,6 +168,13 @@ public partial class LibraryView : UserControl
     /// </summary>
     public void FocusClip(string path) => _focusPath = path;
 
+    /// <summary>Clips (alle Ordner, auch versteckte), die während dieses Clips gespeichert wurden.</summary>
+    public IReadOnlyList<SiblingClip> SiblingsOf(ClipFile clip, TimeSpan duration) =>
+        ClipOverlap.SavedDuring(clip, duration, _allClips, _durations);
+
+    /// <summary>Bekannte Länge eines Clips, oder null.</summary>
+    public TimeSpan? DurationOf(string path) => _durations.TryGetValue(path, out var d) ? d : null;
+
     private void ApplyFilter(bool resetPage)
     {
         _filtered = LibraryQuery.Apply(_allClips, CurrentFilter(), _favorites, _durations, _edited, _names, _hidden);

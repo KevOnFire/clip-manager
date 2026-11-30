@@ -155,7 +155,9 @@ public partial class MainWindow : FluentWindow
             var fullscreen = AppTitleBar.Visibility != Visibility.Visible;
             var maximized = fullscreen ? _stateBeforeFullscreen == WindowState.Maximized : WindowState == WindowState.Maximized;
             // RestoreBounds = normale Größe, auch wenn das Fenster gerade maximiert ist.
-            var r = WindowState == WindowState.Normal && !fullscreen ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+            var r = fullscreen && !_boundsBeforeFullscreen.IsEmpty
+                ? _boundsBeforeFullscreen
+                : WindowState == WindowState.Normal && !fullscreen ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
             if (r.IsEmpty || r.Width <= 0 || r.Height <= 0)
             {
                 return;
@@ -279,6 +281,30 @@ public partial class MainWindow : FluentWindow
 
     private EditorView? _editor;
     private WindowState _stateBeforeFullscreen;
+    private Rect _boundsBeforeFullscreen = Rect.Empty;
+
+    /// <summary>Fenster in echten Bildschirm-Pixeln über den ganzen Monitor legen (inkl. Taskleisten-Bereich).</summary>
+    private void FillMonitor()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            WindowState = WindowState.Maximized;
+            return;
+        }
+
+        var monitor = NativeScreen.MonitorFromWindow(hwnd, NativeScreen.MonitorDefaultToNearest);
+        var info = new NativeScreen.MonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<NativeScreen.MonitorInfo>() };
+        if (monitor == IntPtr.Zero || !NativeScreen.GetMonitorInfo(monitor, ref info))
+        {
+            WindowState = WindowState.Maximized;
+            return;
+        }
+
+        var r = info.Monitor;
+        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+            NativeScreen.SwpNoZOrder | NativeScreen.SwpFrameChanged | NativeScreen.SwpNoOwnerZOrder);
+    }
     private WindowStyle _styleBeforeFullscreen;
     private ResizeMode _resizeBeforeFullscreen;
 
@@ -308,12 +334,39 @@ public partial class MainWindow : FluentWindow
         editor.FullscreenRequested += (_, on) => SetFullscreen(on);
         editor.NeighborRequested += (_, dir) => OpenNeighbor(editor, dir);
         editor.ClipDeleted += (_, path) => OpenAfterDelete(editor, path);
+        editor.SiblingFinder = _library.SiblingsOf;
+        editor.SiblingRequested += (_, req) => OpenSibling(editor, req.Clip, req.Position);
         editor.SetNeighbors(_library.Neighbor(clip.Path, -1) != null, _library.Neighbor(clip.Path, 1) != null);
         _editor = editor;
         PageHost.Content = editor;
         LibraryNav.Appearance = ControlAppearance.Primary;
         SettingsNav.Appearance = ControlAppearance.Transparent;
         UpdateChrome();
+    }
+
+    /// <summary>
+    /// Blaues Symbol angeklickt: den anderen Clip öffnen, an derselben Spielstelle wie gerade im aktuellen Clip.
+    /// Vollbild bleibt an.
+    /// </summary>
+    private void OpenSibling(EditorView from, ClipFile other, TimeSpan position)
+    {
+        if (!ReferenceEquals(_editor, from) || from.Duration is not { } duration || _library.DurationOf(other.Path) is not { } otherDuration)
+        {
+            return;
+        }
+
+        var start = Core.Library.ClipOverlap.SamePlaceIn(from.CurrentClip, duration, position, other, otherDuration);
+        var fullscreen = from.IsFullscreen;
+        OpenEditor(other, null);
+        if (_editor != null)
+        {
+            _editor.StartAt = start;
+        }
+
+        if (fullscreen)
+        {
+            _editor?.SetFullscreen(true);
+        }
     }
 
     /// <summary>Nächsten/vorherigen Clip der Bibliothek im Editor öffnen (Vollbild bleibt an).</summary>
@@ -375,6 +428,15 @@ public partial class MainWindow : FluentWindow
     /// <summary>Vollbild für den Editor: Navigation und Titelleiste weg, Fenster über den ganzen Bildschirm.</summary>
     private void SetFullscreen(bool on)
     {
+        // Beim Clip-Wechsel im Vollbild kommt "an" ein zweites Mal: dann nicht die Vollbild-Größe
+        // als "vorher" merken, sonst bleibt das Fenster nach Esc randlos und bildschirmgroß.
+        var already = AppTitleBar.Visibility != Visibility.Visible;
+        if (on == already)
+        {
+            UpdateChrome();
+            return;
+        }
+
         AppTitleBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         TitleLogo.Visibility = AppTitleBar.Visibility;
         UpdateChrome();
@@ -387,16 +449,28 @@ public partial class MainWindow : FluentWindow
             WindowBackdropType = WindowBackdropType.None;
             Background = System.Windows.Media.Brushes.Black;
             ThemeLayer.Visibility = Visibility.Collapsed;
+            _boundsBeforeFullscreen = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
-            // Erst normal, dann maximiert: sonst bleibt die Taskleiste sichtbar.
+            WindowCornerPreference = WindowCornerPreference.DoNotRound;
+            // Nicht "Maximiert": das FluentWindow hält sich dann an den Arbeitsbereich (Taskleiste bleibt)
+            // und lässt einen Rand. Stattdessen genau über den ganzen Bildschirm legen, auf dem das Fenster ist.
             WindowState = WindowState.Normal;
-            WindowState = WindowState.Maximized;
+            FillMonitor();
         }
         else
         {
             WindowStyle = _styleBeforeFullscreen;
             ResizeMode = _resizeBeforeFullscreen;
+            WindowCornerPreference = WindowCornerPreference.Round;
+            if (!_boundsBeforeFullscreen.IsEmpty)
+            {
+                Left = _boundsBeforeFullscreen.Left;
+                Top = _boundsBeforeFullscreen.Top;
+                Width = _boundsBeforeFullscreen.Width;
+                Height = _boundsBeforeFullscreen.Height;
+            }
+
             WindowState = _stateBeforeFullscreen;
             ApplyTheme();
         }
