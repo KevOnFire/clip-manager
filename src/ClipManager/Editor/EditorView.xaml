@@ -174,7 +174,7 @@
                         MediaOpened="Player_MediaOpened"
                         ScrubbingEnabled="True"
                         Stretch="Uniform"
-                        UnloadedBehavior="Close" />
+                        UnloadedBehavior="Manual" />
                     <!-- Objekte (Boxen, Text, Unschärfe …) -->
                     <Canvas x:Name="OverlayCanvas" ClipToBounds="True" />
                     <!-- Rahmen mit Griffen um das ausgewählte Objekt -->

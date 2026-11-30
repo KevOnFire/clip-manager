@@ -62,8 +62,10 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           Schritten (Einstellungen, FFmpeg, GPU max. 1,5 s, Clips max. 5 s), mind. ~1,7 s sichtbar, blendet dann ins Hauptfenster über.
                           Vorschau: https://claude.ai/artifact/U5jHWWLmax7AYHAMGJDDAB
   MainWindow              Kleine Navigation oben (Bibliothek, Einstellungen, freier Speicher, Update-Knopf), im Editor ausgeblendet; Vollbild
-                          (ohne Mica, schwarzer Hintergrund, sonst wirkt das Video blass). Vollbild = Fenster Normal + randlos per SetWindowPos genau
-                          auf die Monitorgröße (`NativeScreen`), nicht „Maximiert“ (FluentWindow ließ dann Rand/Taskleiste). Größe vorher in `_boundsBeforeFullscreen`
+                          Vollbild = eigenes randloses schwarzes `Window` (Owner = Hauptfenster), der `EditorView` wandert hinein und beim Verlassen zurück,
+                          das Fenster wird geschlossen. Grund: OBS „Beliebige Vollbildanwendung“ hängt sich an jedes bildschirmgroße Fenster und lässt erst los,
+                          wenn es zu ist (sonst fehlte danach der Spielton, 30.11.2026; 1 px größer half nicht). Größe per SetWindowPos genau auf den Monitor
+                          (`NativeScreen`). Player hat deshalb `UnloadedBehavior="Manual"` (Umhängen darf das Video nicht schließen, `EditorView.Close` schließt es)
   Views/LibraryView       Kacheln, Seiten, Filter (Favoriten/geschnitten/ungeschnitten), Menü, Ordner-Überwachung,
                           Hover-Vorschau (stummes MediaElement in der Kachel), eigener Name im Programm (Tabelle display_names),
                           Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Verstecken, Massen-Löschen (Papierkorb).
