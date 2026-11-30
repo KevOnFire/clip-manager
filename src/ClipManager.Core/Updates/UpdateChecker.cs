@@ -1,5 +1,8 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace ClipManager.Core.Updates;
 
@@ -33,6 +36,18 @@ public sealed class UpdateChecker
 
     public static string ReleasesUrl => $"https://api.github.com/repos/{Owner}/{Repository}/releases?per_page=100";
 
+    /// <summary>
+    /// Release-Feed der normalen GitHub-Seite. Ausweg, wenn die API nicht antwortet: die API erlaubt ohne
+    /// Anmeldung nur 60 Abfragen pro Stunde und Internet-Anschluss (bei geteilten Anschlüssen schnell weg).
+    /// </summary>
+    public static string FeedUrl => $"https://github.com/{Owner}/{Repository}/releases.atom";
+
+    public static string DownloadUrlFor(string tag) =>
+        $"https://github.com/{Owner}/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}";
+
+    /// <summary>Warum die letzte Abfrage nichts geliefert hat (für die Anzeige), sonst null.</summary>
+    public string? LastError { get; private set; }
+
     /// <summary>Seite des Projekts auf GitHub (für den Link in den Einstellungen).</summary>
     public static string RepositoryPage => $"https://github.com/{Owner}/{Repository}";
 
@@ -47,15 +62,38 @@ public sealed class UpdateChecker
             return Newest(await GetReleasesAsync(cancellationToken).ConfigureAwait(false), includeBeta: true);
         }
 
-        var json = await GetJsonAsync(LatestReleaseUrl, cancellationToken).ConfigureAwait(false);
-        return json == null ? null : ParseRelease(json);
+        var json = await GetTextAsync(LatestReleaseUrl, cancellationToken).ConfigureAwait(false);
+        if (json != null && ParseRelease(json) is { } release)
+        {
+            return release;
+        }
+
+        return Newest(await GetFeedAsync(cancellationToken).ConfigureAwait(false), includeBeta: false);
     }
 
     /// <summary>Alle Releases (neueste zuerst, höchstens 100). Leer, wenn GitHub nicht erreichbar ist.</summary>
     public async Task<IReadOnlyList<ReleaseInfo>> GetReleasesAsync(CancellationToken cancellationToken = default)
     {
-        var json = await GetJsonAsync(ReleasesUrl, cancellationToken).ConfigureAwait(false);
-        return json == null ? Array.Empty<ReleaseInfo>() : ParseReleases(json);
+        var json = await GetTextAsync(ReleasesUrl, cancellationToken).ConfigureAwait(false);
+        var releases = json == null ? Array.Empty<ReleaseInfo>() : ParseReleases(json);
+        return releases.Count > 0 ? releases : await GetFeedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<ReleaseInfo>> GetFeedAsync(CancellationToken cancellationToken)
+    {
+        var apiError = LastError;
+        var xml = await GetTextAsync(FeedUrl, cancellationToken).ConfigureAwait(false);
+        var releases = xml == null ? Array.Empty<ReleaseInfo>() : ParseFeed(xml);
+        if (releases.Count > 0)
+        {
+            LastError = null;
+        }
+        else
+        {
+            LastError = apiError ?? LastError ?? "GitHub hat keine Versionen geliefert.";
+        }
+
+        return releases;
     }
 
     /// <summary>Höchste Version aus der Liste (Beta nur, wenn gewünscht).</summary>
@@ -65,19 +103,93 @@ public sealed class UpdateChecker
             .ThenBy(r => r.IsBeta) // gleiche Nummer: fertige Version vor Beta
             .FirstOrDefault();
 
-    private async Task<string?> GetJsonAsync(string url, CancellationToken cancellationToken)
+    private async Task<string?> GetTextAsync(string url, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("ClipManager", "1.0"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/atom+xml"));
 
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        try
+        {
+            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                LastError = DescribeStatus(response.StatusCode);
+                return null;
+            }
+
+            return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException)
+        {
+            LastError = "Keine Verbindung zu GitHub. Bist du online?";
+            return null;
+        }
+    }
+
+    public static string DescribeStatus(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests =>
+            "GitHub lässt gerade keine Abfragen zu (zu viele von deinem Internet-Anschluss). In einer Stunde klappt's wieder.",
+        _ => $"GitHub antwortet nicht richtig (Fehler {(int)status}).",
+    };
+
+    /// <summary>
+    /// Liest den Release-Feed (releases.atom). Der hat keine Dateigröße und kein Beta-Kennzeichen:
+    /// Beta erkennt man am Tag „…-beta“, die Download-Adresse folgt immer demselben Muster.
+    /// </summary>
+    public static IReadOnlyList<ReleaseInfo> ParseFeed(string xml)
+    {
+        try
+        {
+            XNamespace atom = "http://www.w3.org/2005/Atom";
+            var doc = XDocument.Parse(xml);
+            var list = new List<ReleaseInfo>();
+            foreach (var entry in doc.Descendants(atom + "entry"))
+            {
+                var href = entry.Elements(atom + "link").Select(l => (string?)l.Attribute("href")).FirstOrDefault(h => h != null);
+                var marker = href?.IndexOf("/releases/tag/", StringComparison.Ordinal) ?? -1;
+                if (href == null || marker < 0)
+                {
+                    continue;
+                }
+
+                var tag = Uri.UnescapeDataString(href[(marker + "/releases/tag/".Length)..]);
+                if (ParseVersion(tag) is not { } version)
+                {
+                    continue;
+                }
+
+                var beta = tag.EndsWith("-beta", StringComparison.OrdinalIgnoreCase);
+                DateTimeOffset? updated = DateTimeOffset.TryParse((string?)entry.Element(atom + "updated"), out var d) ? d : null;
+                var notes = HtmlToText((string?)entry.Element(atom + "content"));
+                list.Add(new ReleaseInfo(version, tag, DownloadUrlFor(tag), notes, 0, beta, updated));
+            }
+
+            return list.OrderByDescending(r => Normalize(r.Version)).ThenBy(r => r.IsBeta).ToList();
+        }
+        catch (System.Xml.XmlException)
+        {
+            return Array.Empty<ReleaseInfo>();
+        }
+    }
+
+    /// <summary>Macht aus dem HTML im Feed einfachen Text (Listenpunkte als „- “, eine Zeile pro Absatz).</summary>
+    public static string? HtmlToText(string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html))
         {
             return null;
         }
 
-        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var text = Regex.Replace(html, @"<li[^>]*>", "\n- ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<h[1-6][^>]*>", "\n## ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<(br|/p|/li|/h[1-6]|/ul|/ol|p)[^>]*>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<[^>]+>", "");
+        text = WebUtility.HtmlDecode(text);
+        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
+        return string.Join("\n", lines);
     }
 
     /// <summary>Liest die Antwort von /releases (Liste).</summary>

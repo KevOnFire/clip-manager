@@ -408,7 +408,7 @@ public partial class SettingsView : UserControl
         {
             _release = await AppUpdater.CheckAsync();
             UpdateStatusText.Text = _release == null
-                ? $"Du hast die neueste Version ({AppUpdater.CurrentVersionText})."
+                ? AppUpdater.LastError ?? $"Du hast die neueste Version ({AppUpdater.CurrentVersionText})."
                 : $"Version {_release.Version.ToString(3)} ist verfügbar (installiert: {AppUpdater.CurrentVersionText}).";
             InstallUpdateButton.Visibility = _release == null ? Visibility.Collapsed : Visibility.Visible;
             (Application.Current.MainWindow as MainWindow)?.ShowUpdate(_release);
