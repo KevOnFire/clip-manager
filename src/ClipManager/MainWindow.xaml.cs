@@ -301,8 +301,11 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
+        // 1 Pixel höher als der Bildschirm: OBS („Beliebige Vollbildanwendung“) hält nur Fenster
+        // mit exakt Bildschirmgröße für ein Spiel und hängt sich sonst an Clippy (Spielton fehlt dann).
+        // Größer statt kleiner, damit Windows die Taskleiste trotzdem ausblendet.
         var r = info.Monitor;
-        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top + 1,
             NativeScreen.SwpNoZOrder | NativeScreen.SwpFrameChanged | NativeScreen.SwpNoOwnerZOrder);
     }
     private WindowStyle _styleBeforeFullscreen;

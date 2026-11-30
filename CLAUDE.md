@@ -62,8 +62,8 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           Schritten (Einstellungen, FFmpeg, GPU max. 1,5 s, Clips max. 5 s), mind. ~1,7 s sichtbar, blendet dann ins Hauptfenster über.
                           Vorschau: https://claude.ai/artifact/U5jHWWLmax7AYHAMGJDDAB
   MainWindow              Kleine Navigation oben (Bibliothek, Einstellungen, freier Speicher, Update-Knopf), im Editor ausgeblendet; Vollbild
-                          (ohne Mica, schwarzer Hintergrund, sonst wirkt das Video blass). Vollbild = Fenster Normal + randlos per SetWindowPos genau
-                          auf die Monitorgröße (`NativeScreen`), nicht „Maximiert“ (FluentWindow ließ dann Rand/Taskleiste). Größe vorher in `_boundsBeforeFullscreen`
+                          (ohne Mica, schwarzer Hintergrund, sonst wirkt das Video blass). Vollbild = Fenster Normal + randlos per SetWindowPos auf die Monitorgröße
+                          + 1 px Höhe (`NativeScreen`; exakt gleich groß hielt OBS „Beliebige Vollbildanwendung“ Clippy für ein Spiel und blieb daran hängen), nicht „Maximiert“ (FluentWindow ließ dann Rand/Taskleiste). Größe vorher in `_boundsBeforeFullscreen`
   Views/LibraryView       Kacheln, Seiten, Filter (Favoriten/geschnitten/ungeschnitten), Menü, Ordner-Überwachung,
                           Hover-Vorschau (stummes MediaElement in der Kachel), eigener Name im Programm (Tabelle display_names),
                           Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Verstecken, Massen-Löschen (Papierkorb).
