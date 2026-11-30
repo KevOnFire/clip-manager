@@ -152,12 +152,9 @@ public partial class MainWindow : FluentWindow
     {
         try
         {
-            var fullscreen = AppTitleBar.Visibility != Visibility.Visible;
-            var maximized = fullscreen ? _stateBeforeFullscreen == WindowState.Maximized : WindowState == WindowState.Maximized;
+            var maximized = WindowState == WindowState.Maximized;
             // RestoreBounds = normale Größe, auch wenn das Fenster gerade maximiert ist.
-            var r = fullscreen && !_boundsBeforeFullscreen.IsEmpty
-                ? _boundsBeforeFullscreen
-                : WindowState == WindowState.Normal && !fullscreen ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+            var r = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
             if (r.IsEmpty || r.Width <= 0 || r.Height <= 0)
             {
                 return;
@@ -280,24 +277,25 @@ public partial class MainWindow : FluentWindow
     private void SettingsNav_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
     private EditorView? _editor;
-    private WindowState _stateBeforeFullscreen;
-    private Rect _boundsBeforeFullscreen = Rect.Empty;
 
-    /// <summary>Fenster in echten Bildschirm-Pixeln über den ganzen Monitor legen (inkl. Taskleisten-Bereich).</summary>
-    private void FillMonitor()
+    /// <summary>
+    /// Vollbild läuft in einem eigenen randlosen Fenster, das beim Verlassen geschlossen wird.
+    /// Grund: OBS („Spielaufnahme: Beliebige Vollbildanwendung“) hängt sich an jedes bildschirmgroße Fenster
+    /// und lässt es erst los, wenn das Fenster zu ist. Lief das Vollbild im Hauptfenster, nahm OBS danach
+    /// weiter Clippy statt des Spiels auf (auch minimiert), und der Spielton fehlte.
+    /// </summary>
+    private Window? _fullscreenWindow;
+
+    /// <summary>Fenster in echten Bildschirm-Pixeln über den ganzen Monitor legen, auf dem <paramref name="reference"/> ist.</summary>
+    private static void FillMonitor(Window window, Window reference)
     {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero)
-        {
-            WindowState = WindowState.Maximized;
-            return;
-        }
-
-        var monitor = NativeScreen.MonitorFromWindow(hwnd, NativeScreen.MonitorDefaultToNearest);
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        var refHwnd = new System.Windows.Interop.WindowInteropHelper(reference).Handle;
+        var monitor = refHwnd == IntPtr.Zero ? IntPtr.Zero : NativeScreen.MonitorFromWindow(refHwnd, NativeScreen.MonitorDefaultToNearest);
         var info = new NativeScreen.MonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<NativeScreen.MonitorInfo>() };
-        if (monitor == IntPtr.Zero || !NativeScreen.GetMonitorInfo(monitor, ref info))
+        if (hwnd == IntPtr.Zero || monitor == IntPtr.Zero || !NativeScreen.GetMonitorInfo(monitor, ref info))
         {
-            WindowState = WindowState.Maximized;
+            window.WindowState = WindowState.Maximized;
             return;
         }
 
@@ -305,8 +303,7 @@ public partial class MainWindow : FluentWindow
         NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
             NativeScreen.SwpNoZOrder | NativeScreen.SwpFrameChanged | NativeScreen.SwpNoOwnerZOrder);
     }
-    private WindowStyle _styleBeforeFullscreen;
-    private ResizeMode _resizeBeforeFullscreen;
+
 
     /// <summary>Öffnet den Editor für einen Clip direkt im Hauptfenster (statt der Bibliothek).</summary>
     public void OpenEditor(ClipFile clip, MediaInfo? info)
@@ -425,55 +422,109 @@ public partial class MainWindow : FluentWindow
         editor?.Close();
     }
 
-    /// <summary>Vollbild für den Editor: Navigation und Titelleiste weg, Fenster über den ganzen Bildschirm.</summary>
+    /// <summary>Vollbild für den Editor: der Editor wandert in ein eigenes randloses Fenster über den ganzen Bildschirm.</summary>
     private void SetFullscreen(bool on)
     {
-        // Beim Clip-Wechsel im Vollbild kommt "an" ein zweites Mal: dann nicht die Vollbild-Größe
-        // als "vorher" merken, sonst bleibt das Fenster nach Esc randlos und bildschirmgroß.
-        var already = AppTitleBar.Visibility != Visibility.Visible;
-        if (on == already)
+        if (!on)
         {
-            UpdateChrome();
+            CloseFullscreenWindow();
             return;
         }
 
-        AppTitleBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        TitleLogo.Visibility = AppTitleBar.Visibility;
-        UpdateChrome();
-        if (on)
+        if (_editor == null)
         {
-            _stateBeforeFullscreen = WindowState;
-            _styleBeforeFullscreen = WindowStyle;
-            _resizeBeforeFullscreen = ResizeMode;
-            // Ohne Mica-Hintergrund: der halbdurchsichtige Fensterhintergrund hat das Video im Vollbild blass gemacht.
-            WindowBackdropType = WindowBackdropType.None;
-            Background = System.Windows.Media.Brushes.Black;
-            ThemeLayer.Visibility = Visibility.Collapsed;
-            _boundsBeforeFullscreen = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-            WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.NoResize;
-            WindowCornerPreference = WindowCornerPreference.DoNotRound;
-            // Nicht "Maximiert": das FluentWindow hält sich dann an den Arbeitsbereich (Taskleiste bleibt)
-            // und lässt einen Rand. Stattdessen genau über den ganzen Bildschirm legen, auf dem das Fenster ist.
-            WindowState = WindowState.Normal;
-            FillMonitor();
+            return;
         }
-        else
+
+        var window = _fullscreenWindow ??= CreateFullscreenWindow();
+        // Beim Clip-Wechsel im Vollbild kommt der neue Editor erst ins Hauptfenster, dann hierher.
+        if (!ReferenceEquals(window.Content, _editor))
         {
-            WindowStyle = _styleBeforeFullscreen;
-            ResizeMode = _resizeBeforeFullscreen;
-            WindowCornerPreference = WindowCornerPreference.Round;
-            if (!_boundsBeforeFullscreen.IsEmpty)
+            if (ReferenceEquals(PageHost.Content, _editor))
             {
-                Left = _boundsBeforeFullscreen.Left;
-                Top = _boundsBeforeFullscreen.Top;
-                Width = _boundsBeforeFullscreen.Width;
-                Height = _boundsBeforeFullscreen.Height;
+                PageHost.Content = null;
             }
 
-            WindowState = _stateBeforeFullscreen;
-            ApplyTheme();
+            window.Content = _editor;
         }
+
+        if (!window.IsVisible)
+        {
+            window.Show();
+            FillMonitor(window, this);
+        }
+
+        window.Activate();
+        UpdateChrome();
+    }
+
+    private Window CreateFullscreenWindow()
+    {
+        var window = new Window
+        {
+            Title = Title,
+            Icon = Icon,
+            Owner = this,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Background = System.Windows.Media.Brushes.Black,
+            FontFamily = FontFamily,
+            FontSize = FontSize,
+            UseLayoutRounding = UseLayoutRounding,
+            // Erst dort, wo das Hauptfenster ist (damit es auf dem richtigen Bildschirm landet), dann bildschirmfüllend.
+            Left = WindowState == WindowState.Normal ? Left : RestoreBounds.Left,
+            Top = WindowState == WindowState.Normal ? Top : RestoreBounds.Top,
+            Width = Math.Max(200, ActualWidth),
+            Height = Math.Max(200, ActualHeight),
+        };
+        window.SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
+        window.PreviewKeyDown += (_, e) =>
+        {
+            if (window.Content is EditorView editor)
+            {
+                editor.HandleKey(e);
+            }
+        };
+        // Per Alt+F4 o. ä. zugemacht: wie Esc behandeln.
+        window.Closed += (_, _) =>
+        {
+            if (!ReferenceEquals(_fullscreenWindow, window))
+            {
+                return;
+            }
+
+            ReturnEditorFrom(window);
+            _editor?.SetFullscreen(false);
+        };
+        return window;
+    }
+
+    private void CloseFullscreenWindow()
+    {
+        if (_fullscreenWindow is not { } window)
+        {
+            return;
+        }
+
+        ReturnEditorFrom(window);
+        window.Close();
+        Activate();
+    }
+
+    /// <summary>Editor aus dem Vollbild-Fenster zurück ins Hauptfenster holen.</summary>
+    private void ReturnEditorFrom(Window window)
+    {
+        _fullscreenWindow = null;
+        var content = window.Content;
+        window.Content = null;
+        if (content is EditorView editor && ReferenceEquals(editor, _editor) && PageHost.Content == null)
+        {
+            PageHost.Content = editor;
+        }
+
+        UpdateChrome();
     }
 
     /// <summary>
@@ -483,12 +534,6 @@ public partial class MainWindow : FluentWindow
     public void ApplyTheme()
     {
         UpdateThemeBrushes();
-        if (AppTitleBar.Visibility != Visibility.Visible)
-        {
-            // Im Vollbild bleibt es schwarz; beim Verlassen wird das hier erneut aufgerufen.
-            return;
-        }
-
         var theme = App.Settings.Theme;
         if (theme.Enabled)
         {
@@ -554,6 +599,7 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosed(EventArgs e)
     {
+        CloseFullscreenWindow();
         CloseEditor();
         base.OnClosed(e);
     }
@@ -569,6 +615,7 @@ public partial class MainWindow : FluentWindow
             _library.FocusClip(_editor.ClipPath);
         }
 
+        CloseFullscreenWindow();
         CloseEditor();
         PageHost.Content = _library;
         LibraryNav.Appearance = ControlAppearance.Primary;
@@ -584,6 +631,7 @@ public partial class MainWindow : FluentWindow
 
     private void ShowSettings()
     {
+        CloseFullscreenWindow();
         CloseEditor();
         PageHost.Content = _settings;
         LibraryNav.Appearance = ControlAppearance.Transparent;
