@@ -62,7 +62,8 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           Schritten (Einstellungen, FFmpeg, GPU max. 1,5 s, Clips max. 5 s), mind. ~1,7 s sichtbar, blendet dann ins Hauptfenster über.
                           Vorschau: https://claude.ai/artifact/U5jHWWLmax7AYHAMGJDDAB
   MainWindow              Kleine Navigation oben (Bibliothek, Einstellungen, freier Speicher, Update-Knopf), im Editor ausgeblendet; Vollbild
-                          (ohne Mica, schwarzer Hintergrund, sonst wirkt das Video blass)
+                          (ohne Mica, schwarzer Hintergrund, sonst wirkt das Video blass). Vollbild = Fenster Normal + randlos per SetWindowPos genau
+                          auf die Monitorgröße (`NativeScreen`), nicht „Maximiert“ (FluentWindow ließ dann Rand/Taskleiste). Größe vorher in `_boundsBeforeFullscreen`
   Views/LibraryView       Kacheln, Seiten, Filter (Favoriten/geschnitten/ungeschnitten), Menü, Ordner-Überwachung,
                           Hover-Vorschau (stummes MediaElement in der Kachel), eigener Name im Programm (Tabelle display_names),
                           Klick öffnet Editor im Hauptfenster. Auswahlmodus: Kategorie zuweisen, Verstecken, Massen-Löschen (Papierkorb).
@@ -76,6 +77,7 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           speichert Schnitte automatisch in der DB. Oben „Löschen“ (Datei freigeben → Papierkorb → nächster Clip, sonst vorheriger, sonst Bibliothek),
                           Spuren einklappbar (`TracksCollapsed` in settings.json): nur Filmstreifen + links An/Aus-Knöpfe pro Spur (Kev: bleiben links), mit Animation,
                           unten „Speichern unter …“ und „Original überschreiben“ (Schnellspeichern) mit Text statt nur Icons
+                          Vollbild: Spul-Leiste `Editor/SeekBar` zeigt Schnitte (gelbe Striche Anfang/Ende, abgeschnitten dunkel, rausgeschnitten rot)
                           Abspielleiste: links Zeit + Bildnummer + Ergebnis, Mitte Bild zurück / Play / Bild vor, rechts Optionen; Einzelbild auch per Komma/Punkt (`FrameStep`, landet 0,1 Bild hinter Bildanfang), angehalten zeigt die Zeit „Bild N“
                           Pfeile links/rechts im Video (Clip wechseln, Stil `VideoNavButton`, Viereck mit runden Ecken in Design-Farben `VideoNavBrush`),
                           blenden bei Maus über dem Video samt schwarzen Rändern ein; oben keine Pfeile mehr
