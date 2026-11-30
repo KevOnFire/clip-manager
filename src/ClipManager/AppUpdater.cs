@@ -23,15 +23,22 @@ internal static class AppUpdater
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0].EndsWith("-beta", StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>Warum die letzte Abfrage bei GitHub nichts gebracht hat (für die Anzeige), sonst null.</summary>
+    public static string? LastError { get; private set; }
+
     /// <summary>Alle Releases von GitHub (leer, wenn offline).</summary>
     public static async Task<IReadOnlyList<ReleaseInfo>> GetReleasesAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            return await new UpdateChecker(Http).GetReleasesAsync(cancellationToken);
+            var checker = new UpdateChecker(Http);
+            var releases = await checker.GetReleasesAsync(cancellationToken);
+            LastError = checker.LastError;
+            return releases;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
+            LastError = "Keine Verbindung zu GitHub. Bist du online?";
             return Array.Empty<ReleaseInfo>();
         }
     }
@@ -41,11 +48,14 @@ internal static class AppUpdater
     {
         try
         {
-            var release = await new UpdateChecker(Http).GetLatestAsync(App.Settings.BetaUpdates, cancellationToken);
+            var checker = new UpdateChecker(Http);
+            var release = await checker.GetLatestAsync(App.Settings.BetaUpdates, cancellationToken);
+            LastError = checker.LastError;
             return release != null && UpdateChecker.IsNewer(release.Version, CurrentVersion) ? release : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
+            LastError = "Keine Verbindung zu GitHub. Bist du online?";
             return null;
         }
     }

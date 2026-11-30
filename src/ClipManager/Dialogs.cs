@@ -66,7 +66,7 @@ internal static class Dialogs
         var panel = new StackPanel();
         if (entries.Count == 0)
         {
-            panel.Children.Add(new TextBlock { Text = "Keine Einträge gefunden. Bist du online?", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = AppUpdater.LastError ?? "Keine Einträge gefunden. Bist du online?", TextWrapping = TextWrapping.Wrap });
         }
 
         foreach (var entry in entries)

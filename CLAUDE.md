@@ -120,6 +120,9 @@ Grundregel: Alles, was sich ohne Fenster testen lässt, gehört nach `ClipManage
   "Update auf …". Ablauf: ZIP nach `%TEMP%\ClipManagerUpdate` laden, entpacken, `update.cmd` starten,
   Programm beenden; das Skript wartet, kopiert per robocopy über den Programmordner und startet neu.
 - Voraussetzung: Repository ist öffentlich (sonst braucht die API einen Token) und der Programmordner ist beschreibbar.
+- Die API erlaubt ohne Anmeldung nur 60 Abfragen/Stunde pro Internet-Anschluss (bei Kev schon mal aufgebraucht, 30.11.2026).
+  Antwortet sie nicht, nimmt `UpdateChecker` den Feed `releases.atom` der normalen Seite (Beta = Tag endet auf `-beta`,
+  Download-Adresse nach Muster, nur die letzten ~10 Versionen). Klappt beides nicht, zeigen Einstellungen/Changelog den Grund (`LastError`).
 
 ## Daten auf dem Rechner des Nutzers
 
