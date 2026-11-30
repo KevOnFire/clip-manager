@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using ClipManager.Core.Editing;
+using ClipManager.Core.Library;
 using ClipManager.Core.Media;
 
 namespace ClipManager.Editor;
@@ -192,6 +193,58 @@ public sealed class TimelineControl : FrameworkElement
 
     /// <summary>Der Nutzer hat auf der Zeitleiste geklickt oder gezogen.</summary>
     public event EventHandler<TimeSpan>? SeekRequested;
+
+    /// <summary>Klick auf ein blaues Symbol: anderer Clip, der an dieser Stelle gespeichert wurde.</summary>
+    public event EventHandler<SiblingClip>? SiblingClicked;
+
+    private IReadOnlyList<SiblingClip> _siblings = Array.Empty<SiblingClip>();
+
+    /// <summary>Andere Clips, die während dieses Clips gespeichert wurden (blaue Symbole oben im Filmstreifen).</summary>
+    public IReadOnlyList<SiblingClip> Siblings
+    {
+        get => _siblings;
+        set
+        {
+            _siblings = value;
+            InvalidateVisual();
+        }
+    }
+
+    private const double SiblingSize = 16;
+    private static readonly Brush SiblingBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x4D, 0xA3, 0xFF)));
+    private static readonly Pen SiblingLinePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xC0, 0x4D, 0xA3, 0xFF)), 2));
+    private static readonly Pen SiblingIconPen = Frozen(new Pen(Brushes.White, 1.4));
+    private static readonly Pen SiblingOutlinePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xA0, 0x00, 0x00, 0x00)), 1));
+
+    private Rect SiblingRect(SiblingClip s) =>
+        new(X(s.At) - SiblingSize / 2, StripTop + 2, SiblingSize, SiblingSize);
+
+    private SiblingClip? SiblingAt(Point p) =>
+        _siblings.FirstOrDefault(s => { var r = SiblingRect(s); r.Inflate(3, 3); return r.Contains(p); });
+
+    /// <summary>Blaues Symbol mit Strich durch den Filmstreifen: hier wurde ein anderer Clip gespeichert.</summary>
+    private void DrawSiblings(DrawingContext dc)
+    {
+        foreach (var s in _siblings)
+        {
+            var r = SiblingRect(s);
+            var cx = r.Left + r.Width / 2;
+            dc.DrawLine(SiblingLinePen, new Point(cx, r.Bottom), new Point(cx, StripTop + StripHeight));
+            dc.DrawRoundedRectangle(SiblingBrush, SiblingOutlinePen, r, 4, 4);
+            // Kleines Kamera-/Clip-Symbol
+            dc.DrawRectangle(null, SiblingIconPen, new Rect(r.Left + 3.5, r.Top + 5, 6.5, 6));
+            var tri = new StreamGeometry();
+            using (var g = tri.Open())
+            {
+                g.BeginFigure(new Point(r.Left + 10.5, r.Top + 8), true, true);
+                g.LineTo(new Point(r.Right - 3, r.Top + 5.5), true, false);
+                g.LineTo(new Point(r.Right - 3, r.Top + 10.5), true, false);
+            }
+
+            tri.Freeze();
+            dc.DrawGeometry(Brushes.White, null, tri);
+        }
+    }
 
     /// <summary>Ziehen des Abspielkopfs beginnt/endet (der Player pausiert dabei).</summary>
     public event EventHandler<bool>? ScrubbingChanged;
@@ -453,6 +506,8 @@ public sealed class TimelineControl : FrameworkElement
             // Oben im Filmstreifen andeuten, was das im Bild wäre
             dc.DrawRectangle(SelectionBrush, null, new Rect(a, StripTop, Math.Max(1, b - a), StripHeight));
         }
+
+        DrawSiblings(dc);
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -470,6 +525,13 @@ public sealed class TimelineControl : FrameworkElement
         }
 
         var point = e.GetPosition(this);
+        if (SiblingAt(point) is { } sibling)
+        {
+            SiblingClicked?.Invoke(this, sibling);
+            e.Handled = true;
+            return;
+        }
+
         var x = point.X;
         _downX = x;
         _moved = false;
@@ -570,6 +632,23 @@ public sealed class TimelineControl : FrameworkElement
 
         var point = e.GetPosition(this);
         var x = point.X;
+        if (_drag == DragMode.None && SiblingAt(point) is { } sibling)
+        {
+            Cursor = Cursors.Hand;
+            var tip = $"Hier hast du auch geclippt: {sibling.Clip.Name} ({sibling.SavedAt:HH:mm:ss})\nKlick öffnet diesen Clip an derselben Stelle";
+            if (!Equals(ToolTip, tip))
+            {
+                ToolTip = tip;
+            }
+
+            return;
+        }
+
+        if (ToolTip != null)
+        {
+            ToolTip = null;
+        }
+
         if (_drag == DragMode.None)
         {
             Cursor = HoverCursor(point);

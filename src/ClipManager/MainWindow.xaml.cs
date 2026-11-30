@@ -308,12 +308,39 @@ public partial class MainWindow : FluentWindow
         editor.FullscreenRequested += (_, on) => SetFullscreen(on);
         editor.NeighborRequested += (_, dir) => OpenNeighbor(editor, dir);
         editor.ClipDeleted += (_, path) => OpenAfterDelete(editor, path);
+        editor.SiblingFinder = _library.SiblingsOf;
+        editor.SiblingRequested += (_, req) => OpenSibling(editor, req.Clip, req.Position);
         editor.SetNeighbors(_library.Neighbor(clip.Path, -1) != null, _library.Neighbor(clip.Path, 1) != null);
         _editor = editor;
         PageHost.Content = editor;
         LibraryNav.Appearance = ControlAppearance.Primary;
         SettingsNav.Appearance = ControlAppearance.Transparent;
         UpdateChrome();
+    }
+
+    /// <summary>
+    /// Blaues Symbol angeklickt: den anderen Clip öffnen, an derselben Spielstelle wie gerade im aktuellen Clip.
+    /// Vollbild bleibt an.
+    /// </summary>
+    private void OpenSibling(EditorView from, ClipFile other, TimeSpan position)
+    {
+        if (!ReferenceEquals(_editor, from) || from.Duration is not { } duration || _library.DurationOf(other.Path) is not { } otherDuration)
+        {
+            return;
+        }
+
+        var start = Core.Library.ClipOverlap.SamePlaceIn(from.CurrentClip, duration, position, other, otherDuration);
+        var fullscreen = from.IsFullscreen;
+        OpenEditor(other, null);
+        if (_editor != null)
+        {
+            _editor.StartAt = start;
+        }
+
+        if (fullscreen)
+        {
+            _editor?.SetFullscreen(true);
+        }
     }
 
     /// <summary>Nächsten/vorherigen Clip der Bibliothek im Editor öffnen (Vollbild bleibt an).</summary>
