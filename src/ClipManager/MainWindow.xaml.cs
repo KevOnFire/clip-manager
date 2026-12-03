@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
+using ClipManager.Core.Obs;
 using ClipManager.Core.Storage;
 using ClipManager.Core.Updates;
 using ClipManager.Editor;
@@ -35,6 +36,50 @@ public partial class MainWindow : FluentWindow
         Loaded += (_, _) => RefreshDisk();
         _diskTimer.Tick += (_, _) => RefreshDisk();
         _diskTimer.Start();
+        Loaded += (_, _) => RefreshGameAudio();
+        _gameAudioTimer.Tick += (_, _) => RefreshGameAudio();
+        _gameAudioTimer.Start();
+    }
+
+    // ---------- Game-Audio (was OBS gerade erfasst) ----------
+
+    private readonly DispatcherTimer _gameAudioTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private static readonly string GameAudioFile = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipManager", GameAudioStatus.FileName);
+    private static readonly Brush GameAudioOn = new SolidColorBrush(Color.FromRgb(0x3F, 0xC4, 0x6A));
+    private static readonly Brush GameAudioOff = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A));
+    private GameAudioStatus? _gameAudio;
+
+    /// <summary>Kleine Anzeige oben: grüner Punkt + Programm, grau = nimmt nichts auf. Ohne OBS-Skript unsichtbar.</summary>
+    private void RefreshGameAudio()
+    {
+        var status = GameAudioStatus.Read(GameAudioFile, DateTimeOffset.UtcNow);
+        if (status == _gameAudio)
+        {
+            return;
+        }
+
+        _gameAudio = status;
+        if (status.State == GameAudioState.Unknown)
+        {
+            GameAudioPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        GameAudioPanel.Visibility = Visibility.Visible;
+        GameAudioText.Text = status.Text;
+        GameAudioPanel.ToolTip = status.Tooltip;
+        GameAudioDot.Fill = status.IsClippy ? WarnBrush
+            : status.State == GameAudioState.Capturing ? GameAudioOn
+            : GameAudioOff;
+        if (status.IsClippy)
+        {
+            GameAudioText.Foreground = WarnBrush;
+        }
+        else
+        {
+            GameAudioText.SetResourceReference(Wc.TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        }
     }
 
     // ---------- Speicherplatz ----------

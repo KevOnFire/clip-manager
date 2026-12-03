@@ -78,6 +78,30 @@
                 VerticalAlignment="Center"
                 DockPanel.Dock="Right"
                 Orientation="Horizontal" />
+            <!-- Was OBS gerade als Game-Audio erfasst (Datei vom OBS-Skript spiel-erfassung.lua) -->
+            <Border
+                x:Name="GameAudioPanel"
+                Margin="0,0,6,0"
+                Padding="8,3,8,3"
+                VerticalAlignment="Center"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                CornerRadius="6"
+                DockPanel.Dock="Right"
+                Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse
+                        x:Name="GameAudioDot"
+                        Width="8"
+                        Height="8"
+                        Margin="0,0,7,0"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="GameAudioText"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Border>
             <StackPanel Orientation="Horizontal">
                 <ui:Button
                     x:Name="LibraryNav"
