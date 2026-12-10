@@ -9,6 +9,8 @@
   Windows-Programm, komplett auf Deutsch.
 </p>
 
+https://github.com/user-attachments/assets/8d4500fe-e0c5-4a80-b141-20b9b651ac55
+
 ## Was Clippy kann
 
 - **Bibliothek:** alle Clips aus einem oder mehreren Ordnern als Kacheln, mit Vorschau beim Drüberfahren, Favoriten, eigenen Kategorien, Suche und Filtern
