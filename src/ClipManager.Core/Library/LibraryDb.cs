@@ -257,6 +257,32 @@ public sealed class LibraryDb
             ("$updated", DateTime.UtcNow.Ticks));
     }
 
+    /// <summary>Alle gespeicherten Schnitte (für Vorschaubild/Hover-Vorschau ab dem geschnittenen Anfang). Kaputte werden übersprungen.</summary>
+    public Dictionary<string, ClipEditState> GetEdits()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT path, state_json FROM edits";
+        using var reader = command.ExecuteReader();
+        var result = new Dictionary<string, ClipEditState>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<ClipEditState>(reader.GetString(1)) is { } state)
+                {
+                    result[reader.GetString(0)] = state;
+                }
+            }
+            catch (JsonException)
+            {
+                // wie GetEdit: kaputte Einträge ignorieren
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Alle Clips, für die Schnitte gespeichert sind (für das Schere-Symbol auf der Kachel).</summary>
     public HashSet<string> GetEditedPaths()
     {

@@ -28,6 +28,23 @@ public class HiddenClipsTests
     }
 
     [Fact]
+    public void Zaehlen_FuerReiter_VersteckteNurBeiVersteckt()
+    {
+        var a = Clip("a", 3) with { SizeBytes = 100 };
+        var b = Clip("b", 2) with { SizeBytes = 200 };
+        var c = Clip("c", 1) with { SizeBytes = 400 };
+        var ci = StringComparer.OrdinalIgnoreCase;
+        var favorites = new HashSet<string>(ci) { a.Path, b.Path };
+        var edited = new HashSet<string>(ci) { b.Path.ToUpperInvariant(), c.Path };
+        var hidden = new HashSet<string>(ci) { b.Path };
+
+        var counts = LibraryQuery.Count(new[] { a, b, c }, favorites, edited, hidden);
+
+        Assert.Equal(new LibraryCounts(All: 2, Favorites: 1, Edited: 1, Unedited: 1, Hidden: 1, AllBytes: 500), counts);
+        Assert.Equal(new LibraryCounts(0, 0, 0, 0, 0, 0), LibraryQuery.Count(Array.Empty<ClipFile>(), favorites, edited, hidden));
+    }
+
+    [Fact]
     public void Db_MerktVersteckte_UndZiehtBeimUmbenennenMit()
     {
         using var dir = new TempDir();

@@ -73,54 +73,45 @@
             </MenuItem>
         </ContextMenu>
 
+        <!-- Glas-Pinsel und Knopf-Stile kommen aus Views/GlassStyles.xaml (App-weit) -->
+
         <DataTemplate x:Key="TileTemplate" DataType="{x:Type local:ClipTileViewModel}">
             <Grid
+                x:Name="TileRoot"
                 Width="296"
+                Height="192"
                 Margin="0,0,16,16"
                 Background="Transparent"
                 ContextMenu="{StaticResource TileMenu}"
                 Cursor="Hand"
+                Loaded="TileRoot_Loaded"
                 MouseEnter="Tile_MouseEnter"
                 MouseLeftButtonDown="Tile_MouseDown"
-                MouseLeftButtonUp="Tile_Click">
-            <Border
-                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <!-- Inhalt an den runden Ecken abschneiden, damit Vorschaubild und Rahmen genau passen -->
-                <Grid local:RoundClip.Radius="7">
-                <StackPanel>
+                MouseLeftButtonUp="Tile_Click"
+                RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <ScaleTransform />
+                </Grid.RenderTransform>
+                <Border
+                    Background="#FF0E0E12"
+                    BorderBrush="{StaticResource GlassEdgeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+                    <!-- Bild füllt die ganze Kachel, Infos liegen auf einem Glasstreifen unten. Inhalt rund abgeschnitten. -->
                     <Grid
-                        Height="165"
-                        ClipToBounds="True"
+                        local:RoundClip.Radius="13"
+                        Background="Transparent"
                         MouseEnter="Thumb_MouseEnter"
                         MouseLeave="Thumb_MouseLeave">
-                        <Border Background="#FF0E0E12" CornerRadius="7,7,0,0">
-                            <ui:SymbolIcon
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                FontSize="36"
-                                Foreground="#55FFFFFF"
-                                Symbol="VideoClip24" />
-                        </Border>
+                        <!-- [0] Platzhalter, [1] Vorschaubild; die Hover-Vorschau wird im Code an Stelle 2 eingefügt -->
+                        <ui:SymbolIcon
+                            Margin="0,0,0,46"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="36"
+                            Foreground="#55FFFFFF"
+                            Symbol="VideoClip24" />
                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-
-                        <!-- Dauer oben rechts -->
-                        <Border
-                            Margin="8"
-                            Padding="8,2"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
-                            Background="#CC000000"
-                            CornerRadius="10"
-                            Visibility="{Binding HasDuration, Converter={StaticResource BoolToVis}}">
-                            <TextBlock
-                                FontSize="12"
-                                FontWeight="SemiBold"
-                                Foreground="White"
-                                Text="{Binding DurationText}" />
-                        </Border>
 
                         <!-- Oben links: "NEU" (noch nicht angeschaut) und Schere (Schnitte gespeichert) -->
                         <StackPanel
@@ -129,196 +120,330 @@
                             VerticalAlignment="Top"
                             Orientation="Horizontal">
                             <Border
-                                Margin="0,0,6,0"
-                                Padding="8,2"
+                                Margin="0,0,5,0"
+                                Padding="7,1"
                                 Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                CornerRadius="10"
+                                CornerRadius="8"
                                 ToolTip="Neuer Clip, noch nicht angeschaut"
                                 Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
-                                    FontSize="11"
+                                    FontSize="10"
                                     FontWeight="Bold"
-                                    Foreground="White"
+                                    Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                                     Text="NEU" />
                             </Border>
                             <Border
-                                Padding="7,3"
-                                Background="#CC000000"
-                                CornerRadius="10"
+                                Padding="6,2"
+                                Background="#99000000"
+                                CornerRadius="8"
                                 ToolTip="Geschnitten (Original unverändert)"
                                 Visibility="{Binding IsEdited, Converter={StaticResource BoolToVis}}">
                                 <ui:SymbolIcon
-                                    FontSize="14"
+                                    FontSize="12"
                                     Foreground="#FFFFC83D"
                                     Symbol="Cut24" />
                             </Border>
                         </StackPanel>
 
-                        <!-- Auswahl unten links (nur im Auswahl-Modus) -->
+                        <!-- Dauer oben rechts -->
                         <Border
-                            Width="30"
-                            Height="30"
-                            Margin="10"
+                            Margin="8"
+                            Padding="7,1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Background="#99000000"
+                            CornerRadius="8"
+                            Visibility="{Binding HasDuration, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="White"
+                                Text="{Binding DurationText}" />
+                        </Border>
+
+                        <!-- Hover-Vorschau läuft: "Vorschau" (stumm) + dünner Fortschrittsbalken über dem Glasstreifen -->
+                        <Border
+                            Margin="8,0,0,54"
+                            Padding="6,1,7,1"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            Background="#8C000000"
+                            CornerRadius="8"
+                            IsHitTestVisible="False"
+                            Visibility="{Binding IsPreviewing, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon
+                                    Margin="0,0,4,0"
+                                    FontSize="11"
+                                    Foreground="#FFE8E2EA"
+                                    Symbol="SpeakerMute20" />
+                                <TextBlock FontSize="10" Foreground="#FFE8E2EA" Text="Vorschau" />
+                            </StackPanel>
+                        </Border>
+                        <Grid
+                            Height="3"
+                            Margin="0,0,0,46"
+                            VerticalAlignment="Bottom"
+                            IsHitTestVisible="False"
+                            Visibility="{Binding IsPreviewing, Converter={StaticResource BoolToVis}}">
+                            <Border Background="#2EFFFFFF" />
+                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" RenderTransformOrigin="0,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="{Binding PreviewProgress}" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+
+                        <!-- Auswahl (nur im Auswahl-Modus), links über dem Glasstreifen -->
+                        <Border
+                            Width="28"
+                            Height="28"
+                            Margin="8,0,0,54"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
                             Background="#99000000"
-                            CornerRadius="15"
+                            CornerRadius="14"
                             IsHitTestVisible="False"
                             Visibility="{Binding ShowSelectCircle, Converter={StaticResource BoolToVis}}">
-                            <ui:SymbolIcon FontSize="22" Foreground="White" Symbol="Circle24" />
+                            <ui:SymbolIcon FontSize="20" Foreground="White" Symbol="Circle24" />
                         </Border>
                         <Border
-                            Width="30"
-                            Height="30"
-                            Margin="10"
+                            Width="28"
+                            Height="28"
+                            Margin="8,0,0,54"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
                             Background="White"
-                            CornerRadius="15"
+                            CornerRadius="14"
                             IsHitTestVisible="False"
                             Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}">
                             <ui:SymbolIcon
-                                FontSize="30"
+                                FontSize="28"
                                 Filled="True"
                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}"
                                 Symbol="CheckmarkCircle24" />
                         </Border>
 
-                        <!-- Favorit unten rechts -->
-                        <Button
-                            Width="34"
-                            Height="34"
-                            Margin="8"
-                            Padding="0"
-                            HorizontalAlignment="Right"
+                        <!-- Glasstreifen unten: Name, Infos, Stern, Menü -->
+                        <Border
+                            Height="46"
                             VerticalAlignment="Bottom"
-                            Background="#99000000"
-                            BorderThickness="0"
-                            Click="Star_Click"
-                            Cursor="Hand"
-                            ToolTip="Favorit">
-                            <ui:SymbolIcon
-                                FontSize="18"
-                                Filled="{Binding IsFavorite}"
-                                Foreground="{Binding IsFavorite, Converter={StaticResource FavoriteBrush}}"
-                                Symbol="Star24" />
-                        </Button>
+                            Background="#A60E0810"
+                            BorderBrush="#1AFFFFFF"
+                            BorderThickness="0,1,0,0">
+                            <Grid Margin="10,0,2,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        Text="{Binding Name}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip="{Binding ToolTipText}" />
+                                    <TextBlock
+                                        Margin="0,1,0,0"
+                                        FontSize="11"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{Binding MetaText}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip="{Binding MetaToolTip}" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Width="30"
+                                    Height="30"
+                                    Padding="0"
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    Click="Star_Click"
+                                    Cursor="Hand"
+                                    Style="{StaticResource GlassIconButton}"
+                                    ToolTip="Favorit">
+                                    <ui:SymbolIcon
+                                        FontSize="17"
+                                        Filled="{Binding IsFavorite}"
+                                        Foreground="{Binding IsFavorite, Converter={StaticResource FavoriteBrush}}"
+                                        Symbol="Star24" />
+                                </Button>
+                                <Button
+                                    Grid.Column="2"
+                                    Width="28"
+                                    Height="30"
+                                    Margin="0"
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    Click="MoreButton_Click"
+                                    Style="{StaticResource GlassIconButton}"
+                                    ToolTip="Mehr">
+                                    <ui:SymbolIcon FontSize="17" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Symbol="MoreVertical24" />
+                                </Button>
+                            </Grid>
+                        </Border>
                     </Grid>
+                </Border>
 
-                    <Grid Margin="12,10,4,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock
-                                FontWeight="SemiBold"
-                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                Text="{Binding Name}"
-                                TextTrimming="CharacterEllipsis"
-                                ToolTip="{Binding ToolTipText}" />
-                            <TextBlock
-                                Margin="0,3,0,0"
-                                FontSize="12"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="{Binding DateText}" />
-                            <TextBlock
-                                Margin="0,2,0,0"
-                                FontSize="12"
-                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                Text="{Binding Details}" />
-                        </StackPanel>
-                        <ui:Button
-                            Grid.Column="1"
-                            Padding="6"
-                            VerticalAlignment="Top"
-                            Appearance="Transparent"
-                            BorderThickness="0"
-                            Click="MoreButton_Click"
-                            Icon="{ui:SymbolIcon MoreVertical24}"
-                            ToolTip="Mehr" />
-                    </Grid>
-                </StackPanel>
+                <!-- Maus drüber: Rand leuchtet in der Akzentfarbe (blendet weich ein, Kachel wächst leicht) -->
+                <Grid
+                    x:Name="HoverRing"
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    Visibility="Collapsed">
+                    <Border
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
+                        BorderThickness="3"
+                        CornerRadius="14"
+                        Opacity="0.7">
+                        <Border.Effect>
+                            <BlurEffect Radius="14" />
+                        </Border.Effect>
+                    </Border>
+                    <Border
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
+                        BorderThickness="1.5"
+                        CornerRadius="14" />
                 </Grid>
-            </Border>
-            <!-- Neue Clips leuchten beim Anzeigen ein paar Sekunden lang auf, ebenso der Clip, aus dem man gerade zurückkommt -->
-            <Grid IsHitTestVisible="False" Opacity="0">
-                <Grid.Style>
-                    <Style TargetType="Grid">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsNew}" Value="True">
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation
-                                                AutoReverse="True"
-                                                BeginTime="0:0:0.3"
-                                                RepeatBehavior="3x"
-                                                Storyboard.TargetProperty="Opacity"
-                                                From="0"
-                                                To="1"
-                                                Duration="0:0:0.6">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <SineEase EasingMode="EaseInOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsFlashing}" Value="True">
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation
-                                                AutoReverse="True"
-                                                BeginTime="0:0:0.3"
-                                                RepeatBehavior="2x"
-                                                Storyboard.TargetProperty="Opacity"
-                                                From="0"
-                                                To="1"
-                                                Duration="0:0:0.6">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <SineEase EasingMode="EaseInOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Grid.Style>
-                <Border
-                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                    BorderThickness="3"
-                    CornerRadius="8">
-                    <Border.Effect>
-                        <BlurEffect Radius="12" />
-                    </Border.Effect>
-                </Border>
-                <Border
-                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                    BorderThickness="2"
-                    CornerRadius="8" />
+
+                <!-- Neue Clips leuchten beim Anzeigen ein paar Sekunden lang auf, ebenso der Clip, aus dem man gerade zurückkommt -->
+                <Grid
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    Visibility="Collapsed">
+                    <!-- Nur während des Aufleuchtens sichtbar (der weiche Schein kostet sonst bei jeder Kachel Rechenzeit) -->
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                    <DataTrigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
+                                                    <DiscreteObjectKeyFrame KeyTime="0:0:4" Value="{x:Static Visibility.Collapsed}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <DoubleAnimation
+                                                    AutoReverse="True"
+                                                    BeginTime="0:0:0.3"
+                                                    RepeatBehavior="3x"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    From="0"
+                                                    To="1"
+                                                    Duration="0:0:0.6">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <SineEase EasingMode="EaseInOut" />
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </DataTrigger.EnterActions>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsFlashing}" Value="True">
+                                    <DataTrigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
+                                                    <DiscreteObjectKeyFrame KeyTime="0:0:2.8" Value="{x:Static Visibility.Collapsed}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <DoubleAnimation
+                                                    AutoReverse="True"
+                                                    BeginTime="0:0:0.3"
+                                                    RepeatBehavior="2x"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    From="0"
+                                                    To="1"
+                                                    Duration="0:0:0.6">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <SineEase EasingMode="EaseInOut" />
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </DataTrigger.EnterActions>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Border
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
+                        BorderThickness="3"
+                        CornerRadius="14">
+                        <Border.Effect>
+                            <BlurEffect Radius="12" />
+                        </Border.Effect>
+                    </Border>
+                    <Border
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
+                        BorderThickness="2"
+                        CornerRadius="14" />
+                </Grid>
+                <!-- Rahmen, wenn ausgewählt: liegt genau auf dem Kachelrand, dazu ein weicher Schein -->
+                <Grid IsHitTestVisible="False" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}">
+                    <Border
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
+                        BorderThickness="3"
+                        CornerRadius="14"
+                        Opacity="0.8">
+                        <Border.Effect>
+                            <BlurEffect Radius="10" />
+                        </Border.Effect>
+                    </Border>
+                    <Border
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
+                        BorderThickness="2"
+                        CornerRadius="14" />
+                </Grid>
             </Grid>
-            <!-- Rahmen, wenn ausgewählt: liegt genau auf dem Kachelrand, dazu ein weicher Schein -->
-            <Grid IsHitTestVisible="False" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}">
-                <Border
-                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                    BorderThickness="3"
-                    CornerRadius="8"
-                    Opacity="0.8">
-                    <Border.Effect>
-                        <BlurEffect Radius="10" />
-                    </Border.Effect>
-                </Border>
-                <Border
-                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                    BorderThickness="2"
-                    CornerRadius="8" />
-            </Grid>
-            </Grid>
+            <DataTemplate.Triggers>
+                <Trigger SourceName="TileRoot" Property="IsMouseOver" Value="True">
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Visibility">
+                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
+                                </ObjectAnimationUsingKeyFrames>
+                                <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                <DoubleAnimation Storyboard.TargetName="TileRoot" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.025" Duration="0:0:0.22">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetName="TileRoot" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.025" Duration="0:0:0.22">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Visibility">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.25" Value="{x:Static Visibility.Collapsed}" />
+                                </ObjectAnimationUsingKeyFrames>
+                                <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25" />
+                                <DoubleAnimation Storyboard.TargetName="TileRoot" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.25">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetName="TileRoot" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.25">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -338,97 +463,154 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             IsHitTestVisible="False"
-            Opacity="0.35"
+            Opacity="0.3"
             RenderOptions.BitmapScalingMode="HighQuality"
             Source="pack://application:,,,/Assets/clippy-silhouette.png"
             Stretch="Uniform" />
 
-        <!-- Kopfzeile -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+        <!-- Glas-Leiste oben: Logo, Reiter, Suche, Knöpfe. Leuchtrand in der Akzentfarbe -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Border
+                BorderBrush="{DynamicResource AccentLineBrush}"
+                BorderThickness="2"
+                CornerRadius="16"
+                IsHitTestVisible="False"
+                Opacity="0.7">
+                <Border.Effect>
+                    <BlurEffect Radius="18" />
+                </Border.Effect>
+            </Border>
+            <Border
+                Height="60"
+                Padding="14,0,12,0"
+                BorderBrush="{DynamicResource AccentLineBrush}"
+                BorderThickness="1"
+                CornerRadius="16">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Offset="0" Color="#1FFFFFFF" />
+                        <GradientStop Offset="0.4" Color="#0DFFFFFF" />
+                        <GradientStop Offset="1" Color="#0DFFFFFF" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <DockPanel>
+                    <Image
+                        Width="32"
+                        Height="32"
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Left"
+                        RenderOptions.BitmapScalingMode="HighQuality"
+                        Source="pack://application:,,,/Assets/clippy.png" />
+                    <TextBlock
+                        Margin="10,0,14,0"
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Left"
+                        FontSize="16"
+                        FontWeight="Bold"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="Clippy" />
+                    <StackPanel
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Right"
+                        Orientation="Horizontal">
+                        <ui:TextBox
+                            x:Name="SearchBox"
+                            Width="230"
+                            VerticalAlignment="Center"
+                            Icon="{ui:SymbolIcon Search24}"
+                            PlaceholderText="Suchen …"
+                            TextChanged="SearchBox_TextChanged" />
+                        <Button
+                            Margin="10,0,0,0"
+                            Click="SelectMode_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="Mehrere Clips auswählen">
+                            <ui:SymbolIcon FontSize="18" Symbol="CheckboxUnchecked24" />
+                        </Button>
+                        <Button
+                            Click="Refresh_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="Aktualisieren">
+                            <ui:SymbolIcon FontSize="18" Symbol="ArrowClockwise24" />
+                        </Button>
+                        <Button
+                            Click="AddFolder_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="Ordner hinzufügen">
+                            <ui:SymbolIcon FontSize="18" Symbol="FolderAdd24" />
+                        </Button>
+                        <Button
+                            Click="Settings_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="Einstellungen">
+                            <ui:SymbolIcon FontSize="18" Symbol="Settings24" />
+                        </Button>
+                    </StackPanel>
+                    <!-- Reiter: Alle, Favoriten, Geschnitten, Ungeschnitten, Versteckt (im Code gefüllt, mit Anzahl) -->
+                    <Border
+                        Margin="0,0,12,0"
+                        Padding="3"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Background="{StaticResource GlassDarkBrush}"
+                        CornerRadius="10">
+                        <StackPanel x:Name="ShowTabs" Orientation="Horizontal" />
+                    </Border>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- Zweite Zeile: Kategorien als Chips, rechts Ordner und Sortierung -->
+        <DockPanel
+            x:Name="FilterBar"
+            Grid.Row="1"
+            Margin="2,0,0,12">
             <StackPanel
                 VerticalAlignment="Center"
                 DockPanel.Dock="Right"
                 Orientation="Horizontal">
-                <ui:Button
-                    Margin="0,0,8,0"
-                    Click="Refresh_Click"
-                    Content="Aktualisieren"
-                    Icon="{ui:SymbolIcon ArrowClockwise24}" />
-                <ui:Button
-                    Appearance="Primary"
-                    Click="AddFolder_Click"
-                    Content="Ordner hinzufügen"
-                    Icon="{ui:SymbolIcon FolderAdd24}" />
+                <ComboBox
+                    x:Name="FolderCombo"
+                    MinWidth="150"
+                    Margin="8,0,0,0"
+                    FontSize="12"
+                    SelectionChanged="Filter_Changed" />
+                <ComboBox
+                    x:Name="SortCombo"
+                    MinWidth="170"
+                    Margin="8,0,0,0"
+                    FontSize="12"
+                    SelectedIndex="0"
+                    SelectionChanged="Filter_Changed">
+                    <ComboBoxItem Content="Neueste zuerst" />
+                    <ComboBoxItem Content="Älteste zuerst" />
+                    <ComboBoxItem Content="Längste zuerst" />
+                    <ComboBoxItem Content="Größte zuerst" />
+                    <ComboBoxItem Content="Name A–Z" />
+                    <ComboBoxItem Content="Geschnittene zuerst" />
+                </ComboBox>
             </StackPanel>
-            <StackPanel>
-                <TextBlock
-                    FontSize="28"
-                    FontWeight="SemiBold"
-                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                    Text="Bibliothek" />
-                <TextBlock
-                    x:Name="SummaryText"
-                    Margin="0,4,0,0"
-                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
+            <TextBlock
+                Margin="0,0,10,0"
+                VerticalAlignment="Center"
+                FontSize="11"
+                FontWeight="SemiBold"
+                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                Text="KATEGORIEN" />
+            <!-- Chips werden im Code gefüllt; danach "+" und das Menü der gewählten Kategorie -->
+            <WrapPanel x:Name="CategoryChips" VerticalAlignment="Center" Orientation="Horizontal" />
         </DockPanel>
 
-        <!-- Filter -->
-        <WrapPanel
-            x:Name="FilterBar"
-            Grid.Row="1"
-            Margin="0,0,0,8">
-            <ui:TextBox
-                x:Name="SearchBox"
-                Width="240"
-                Margin="0,0,8,8"
-                Icon="{ui:SymbolIcon Search24}"
-                PlaceholderText="Suchen …"
-                TextChanged="SearchBox_TextChanged" />
-            <ComboBox
-                x:Name="ShowCombo"
-                Width="200"
-                Margin="0,0,8,8"
-                SelectionChanged="ShowCombo_Changed" />
-            <ui:Button
-                x:Name="CategoryMenuButton"
-                Margin="0,0,8,8"
-                Padding="8"
-                VerticalAlignment="Stretch"
-                Click="CategoryMenu_Click"
-                Icon="{ui:SymbolIcon MoreHorizontal24}"
-                ToolTip="Kategorie umbenennen oder löschen"
-                Visibility="Collapsed" />
-            <ComboBox
-                x:Name="FolderCombo"
-                Width="240"
-                Margin="0,0,8,8"
-                SelectionChanged="Filter_Changed" />
-            <ComboBox
-                x:Name="SortCombo"
-                Width="190"
-                Margin="0,0,8,8"
-                SelectedIndex="0"
-                SelectionChanged="Filter_Changed">
-                <ComboBoxItem Content="Neueste zuerst" />
-                <ComboBoxItem Content="Älteste zuerst" />
-                <ComboBoxItem Content="Längste zuerst" />
-                <ComboBoxItem Content="Größte zuerst" />
-                <ComboBoxItem Content="Name A–Z" />
-                <ComboBoxItem Content="Geschnittene zuerst" />
-            </ComboBox>
-        </WrapPanel>
-
-        <!-- Auswahlleiste: ersetzt die Filter, solange Clips ausgewählt werden -->
+        <!-- Auswahlleiste: ersetzt die Kategorie-Zeile, solange Clips ausgewählt werden -->
         <Border
             x:Name="SelectionBar"
             Grid.Row="1"
-            Margin="0,0,0,16"
-            Padding="12,8"
-            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+            Margin="0,0,0,12"
+            Padding="16,8,8,8"
+            Background="#D9140E16"
+            BorderBrush="{DynamicResource AccentLineBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="14"
             Visibility="Collapsed">
             <DockPanel>
                 <ui:Button
@@ -465,7 +647,7 @@
                         Click="HideSelected_Click"
                         Content="Verstecken"
                         Icon="{ui:SymbolIcon EyeOff24}"
-                        ToolTip="Ausgewählte Clips verstecken (Filter „Versteckt“ zeigt sie wieder)" />
+                        ToolTip="Ausgewählte Clips verstecken (Reiter „Versteckt“ zeigt sie wieder)" />
                     <ui:Button
                         x:Name="DeleteSelectedButton"
                         Margin="0,0,8,0"
@@ -523,16 +705,21 @@
                 Text="Füge den Ordner hinzu, in den OBS deine Clips speichert." />
         </StackPanel>
 
-        <!-- Kacheln -->
+        <!-- Kacheln. Die Liste ragt links/oben etwas raus (und ist innen um genauso viel eingerückt), damit der
+             Leucht-Rand und das Wachsen der Kacheln am Rand nicht abgeschnitten werden -->
         <ScrollViewer
             x:Name="TileScroller"
             Grid.Row="2"
+            Margin="-14,-10,0,0"
             Focusable="False"
             FocusVisualStyle="{x:Null}"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto"
             Visibility="Collapsed">
-            <ItemsControl x:Name="TileList" ItemTemplate="{StaticResource TileTemplate}">
+            <ItemsControl
+                x:Name="TileList"
+                Padding="14,14,0,14"
+                ItemTemplate="{StaticResource TileTemplate}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <!-- Freier Platz rechts wird gleichmäßig auf die Abstände zwischen den Kacheln verteilt; 18 px Rand rechts für die Bildlaufleiste -->
@@ -542,43 +729,108 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <!-- Seiten -->
-        <StackPanel
-            x:Name="Pager"
-            Grid.Row="3"
-            Margin="0,8,0,0"
-            HorizontalAlignment="Center"
-            Orientation="Horizontal"
-            Visibility="Collapsed">
-            <ui:Button
-                x:Name="PrevButton"
-                Click="PrevPage_Click"
-                Content="Zurück"
-                Icon="{ui:SymbolIcon ChevronLeft24}" />
+        <!-- Dock unten: links Anzahl, Mitte Seiten + Status (Game-Audio, Speicher, Update, Version kommen aus dem Hauptfenster) -->
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <TextBlock
-                Margin="16,0,8,0"
+                x:Name="SummaryText"
+                Margin="4,0,12,0"
                 VerticalAlignment="Center"
+                FontSize="12"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="Seite" />
-            <TextBox
-                x:Name="PageBox"
-                Width="64"
-                VerticalAlignment="Center"
-                HorizontalContentAlignment="Center"
-                GotKeyboardFocus="PageBox_GotFocus"
-                KeyDown="PageBox_KeyDown"
-                LostKeyboardFocus="PageBox_LostFocus"
-                ToolTip="Seitenzahl eingeben und Enter drücken" />
-            <TextBlock
-                x:Name="PageText"
-                Margin="8,0,16,0"
-                VerticalAlignment="Center"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-            <ui:Button
-                x:Name="NextButton"
-                Click="NextPage_Click"
-                Content="Weiter"
-                Icon="{ui:SymbolIcon ChevronRight24}" />
-        </StackPanel>
+                TextTrimming="CharacterEllipsis" />
+            <Grid Grid.Column="1">
+                <!-- Weicher dunkler Schatten, damit die Leiste vom Hintergrund absticht -->
+                <Border
+                    Margin="-4,0,-4,-6"
+                    Background="#8C000000"
+                    CornerRadius="26"
+                    IsHitTestVisible="False">
+                    <Border.Effect>
+                        <BlurEffect Radius="14" />
+                    </Border.Effect>
+                </Border>
+                <Border
+                    BorderBrush="{DynamicResource AccentLineBrush}"
+                    BorderThickness="2"
+                    CornerRadius="22"
+                    IsHitTestVisible="False"
+                    Opacity="0.5">
+                    <Border.Effect>
+                        <BlurEffect Radius="16" />
+                    </Border.Effect>
+                </Border>
+                <Border
+                    MinHeight="44"
+                    Padding="8,4"
+                    Background="{StaticResource GlassDockBrush}"
+                    BorderBrush="{DynamicResource AccentLineBrush}"
+                    BorderThickness="1"
+                    CornerRadius="22">
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <!-- Seiten -->
+                        <StackPanel
+                            x:Name="Pager"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Visibility="Collapsed">
+                            <Button
+                                x:Name="PrevButton"
+                                Click="PrevPage_Click"
+                                Style="{StaticResource DockRoundButton}"
+                                ToolTip="Vorherige Seite">
+                                <ui:SymbolIcon FontSize="14" Symbol="ChevronLeft24" />
+                            </Button>
+                            <TextBlock
+                                Margin="10,0,6,0"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="Seite" />
+                            <TextBox
+                                x:Name="PageBox"
+                                Width="52"
+                                MinHeight="0"
+                                Padding="4,3"
+                                VerticalAlignment="Center"
+                                HorizontalContentAlignment="Center"
+                                FontSize="12"
+                                GotKeyboardFocus="PageBox_GotFocus"
+                                KeyDown="PageBox_KeyDown"
+                                LostKeyboardFocus="PageBox_LostFocus"
+                                ToolTip="Seitenzahl eingeben und Enter drücken" />
+                            <TextBlock
+                                x:Name="PageText"
+                                Margin="6,0,10,0"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Button
+                                x:Name="NextButton"
+                                Click="NextPage_Click"
+                                Style="{StaticResource DockRoundButton}"
+                                ToolTip="Nächste Seite">
+                                <ui:SymbolIcon FontSize="14" Symbol="ChevronRight24" />
+                            </Button>
+                            <Border
+                                Width="1"
+                                Height="20"
+                                Margin="12,0,6,0"
+                                Background="#26FFFFFF" />
+                        </StackPanel>
+                        <!-- Hier setzt das Hauptfenster Game-Audio, Speicher, Update und Version ein -->
+                        <ContentControl
+                            x:Name="StatusHost"
+                            VerticalAlignment="Center"
+                            Focusable="False"
+                            IsTabStop="False" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

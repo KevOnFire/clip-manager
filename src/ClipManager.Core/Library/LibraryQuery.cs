@@ -27,9 +27,48 @@ public sealed record LibraryFilter(
     IReadOnlySet<string>? OnlyPaths = null,
     bool HiddenOnly = false);
 
+/// <summary>Zahlen für die Reiter der Bibliothek (Alle, Favoriten, Geschnitten, Ungeschnitten, Versteckt).</summary>
+public sealed record LibraryCounts(int All, int Favorites, int Edited, int Unedited, int Hidden, long AllBytes);
+
 /// <summary>Filtern, Sortieren und Seiten für die Bibliothek.</summary>
 public static class LibraryQuery
 {
+    /// <summary>
+    /// Zählt die Clips für die Reiter. Versteckte Clips zählen nur bei "Versteckt", sonst nirgends
+    /// (wie in <see cref="Apply"/>). AllBytes = Größe aller sichtbaren Clips.
+    /// </summary>
+    public static LibraryCounts Count(
+        IEnumerable<ClipFile> clips,
+        IReadOnlySet<string> favorites,
+        IReadOnlySet<string> edited,
+        IReadOnlySet<string> hidden)
+    {
+        int all = 0, fav = 0, cut = 0, hid = 0;
+        long bytes = 0;
+        foreach (var clip in clips)
+        {
+            if (hidden.Contains(clip.Path))
+            {
+                hid++;
+                continue;
+            }
+
+            all++;
+            bytes += Math.Max(0, clip.SizeBytes);
+            if (favorites.Contains(clip.Path))
+            {
+                fav++;
+            }
+
+            if (edited.Contains(clip.Path))
+            {
+                cut++;
+            }
+        }
+
+        return new LibraryCounts(all, fav, cut, all - cut, hid, bytes);
+    }
+
     public static IReadOnlyList<ClipFile> Apply(
         IEnumerable<ClipFile> clips,
         LibraryFilter filter,

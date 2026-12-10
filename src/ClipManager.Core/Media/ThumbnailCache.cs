@@ -24,9 +24,18 @@ public sealed class ThumbnailCache
         _parallel = new SemaphoreSlim(maxParallel);
     }
 
-    public string PathFor(ClipFile clip)
+    /// <summary>
+    /// Datei des Vorschaubilds. <paramref name="at"/> = eigene Stelle (geschnittener Clip), dann eigenes Bild;
+    /// ohne bleibt der Name wie bisher, alte Vorschaubilder gelten weiter.
+    /// </summary>
+    public string PathFor(ClipFile clip, TimeSpan? at = null)
     {
         var key = string.Join('|', clip.Path.ToUpperInvariant(), clip.SizeBytes, clip.ModifiedUtc.Ticks);
+        if (at is { } position)
+        {
+            key += "|at=" + Math.Round(position.TotalSeconds, 2).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)));
         return System.IO.Path.Combine(_cacheDirectory, hash + ".jpg");
     }
@@ -42,10 +51,13 @@ public sealed class ThumbnailCache
         return TimeSpan.FromSeconds(Math.Min(2.0, d.TotalSeconds / 2));
     }
 
-    /// <summary>Gibt den Pfad des Vorschaubilds zurück oder null, wenn es nicht erstellt werden konnte.</summary>
-    public async Task<string?> GetOrCreateAsync(string ffmpegPath, ClipFile clip, TimeSpan? duration, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gibt den Pfad des Vorschaubilds zurück oder null, wenn es nicht erstellt werden konnte.
+    /// <paramref name="at"/> = Stelle im Clip (z. B. geschnittener Anfang), sonst kurz nach dem Anfang.
+    /// </summary>
+    public async Task<string?> GetOrCreateAsync(string ffmpegPath, ClipFile clip, TimeSpan? duration, CancellationToken cancellationToken = default, TimeSpan? at = null)
     {
-        var target = PathFor(clip);
+        var target = PathFor(clip, at);
         if (File.Exists(target))
         {
             return target;
@@ -61,7 +73,7 @@ public sealed class ThumbnailCache
 
             Directory.CreateDirectory(_cacheDirectory);
             var partial = target[..^4] + ".part.jpg";
-            var seek = SeekPosition(duration).TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            var seek = (at ?? SeekPosition(duration)).TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
 
             var result = await _runner.RunAsync(
                 ffmpegPath,

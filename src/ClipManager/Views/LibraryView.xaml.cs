@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ClipManager.Core;
+using ClipManager.Core.Editing;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
 
@@ -33,6 +34,7 @@ public partial class LibraryView : UserControl
     private IReadOnlyList<ClipFile> _filtered = Array.Empty<ClipFile>();
     private HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _edited = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, ClipEditState> _edits = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _hidden = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
@@ -73,7 +75,22 @@ public partial class LibraryView : UserControl
         Editor.EditorView.FavoriteChanged += OnFavoriteChanged;
         _longPressTimer.Tick += LongPress_Tick;
         PreviewMouseLeftButtonUp += (_, _) => EndDragSelect();
-        FillShowCombo(null);
+        _previewTimer.Tick += (_, _) => UpdatePreviewProgress();
+        FillShowBar(null);
+    }
+
+    /// <summary>Einstellungen öffnen (Zahnrad oben rechts in der Glas-Leiste).</summary>
+    public event EventHandler? SettingsRequested;
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    private void SelectMode_Click(object sender, RoutedEventArgs e)
+    {
+        SetSelecting(!_selecting);
+        if (_selecting)
+        {
+            SelectionText.Text = "Clips anklicken oder gedrückt über Clips ziehen";
+        }
     }
 
     /// <summary>Liest die Clip-Ordner neu ein.</summary>
@@ -100,8 +117,9 @@ public partial class LibraryView : UserControl
 
         var exportFolder = App.ExportFolder;
         var subfolders = App.Settings.ScanSubfolders;
-        var (clips, favorites, durations, edited, names, seen, hidden) = await Task.Run(() =>
-            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEditedPaths(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden()));
+        var (clips, favorites, durations, edits, names, seen, hidden) = await Task.Run(() =>
+            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEdits(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden()));
+        var edited = new HashSet<string>(edits.Keys, StringComparer.OrdinalIgnoreCase);
         _hidden = hidden;
         LoadCategories();
 
@@ -121,6 +139,7 @@ public partial class LibraryView : UserControl
         _favorites = favorites;
         _durations = durations;
         _edited = edited;
+        _edits = edits;
         _names = names;
         _seen = seen;
         UpdateSummary(analyzed: null);
@@ -130,7 +149,10 @@ public partial class LibraryView : UserControl
 
     // ---------- Anzeige ----------
 
-    private object? ShowTag => (ShowCombo.SelectedItem as ComboBoxItem)?.Tag;
+    private object? _showTag = "all";
+
+    /// <summary>Gewählter Reiter ("all", "fav", "edited", "unedited", "hidden") oder die Id einer eigenen Kategorie.</summary>
+    private object? ShowTag => _showTag;
 
     /// <summary>Filter "Versteckt" ist gewählt.</summary>
     private bool ShowingHidden => ShowTag is "hidden";
@@ -168,6 +190,21 @@ public partial class LibraryView : UserControl
     /// </summary>
     public void FocusClip(string path) => _focusPath = path;
 
+    /// <summary>
+    /// Wieder sichtbar (zurück aus Editor oder Einstellungen): Seite mit dem zuletzt offenen Clip zeigen und nur dann
+    /// alles neu einlesen und aufbauen, wenn sich an den Dateien etwas geändert hat.
+    /// </summary>
+    public Task ShowAgainAsync()
+    {
+        if (_signature.Length == 0)
+        {
+            return RefreshAsync();
+        }
+
+        ApplyFilter(resetPage: false);
+        return RefreshAsync(onlyIfChanged: true);
+    }
+
     /// <summary>Clips (alle Ordner, auch versteckte), die während dieses Clips gespeichert wurden.</summary>
     public IReadOnlyList<SiblingClip> SiblingsOf(ClipFile clip, TimeSpan duration) =>
         ClipOverlap.SavedDuring(clip, duration, _allClips, _durations);
@@ -178,6 +215,7 @@ public partial class LibraryView : UserControl
     private void ApplyFilter(bool resetPage)
     {
         _filtered = LibraryQuery.Apply(_allClips, CurrentFilter(), _favorites, _durations, _edited, _names, _hidden);
+        UpdateTabCounts();
         if (resetPage)
         {
             _page = 0;
@@ -196,7 +234,10 @@ public partial class LibraryView : UserControl
     private void UpdatePageSize()
     {
         // Breite für die Kacheln: Steuerelement minus Bildlaufleiste.
-        var width = TileList.ActualWidth > 0 ? TileList.ActualWidth : ActualWidth - SystemParameters.VerticalScrollBarWidth;
+        // (Innenabstand der Liste abziehen: der ist nur Platz für den Leucht-Rand, das Panel bekommt ihn nicht.)
+        var width = TileList.ActualWidth > 0
+            ? TileList.ActualWidth - TileList.Padding.Left - TileList.Padding.Right
+            : ActualWidth - SystemParameters.VerticalScrollBarWidth;
         // Gleiche Spaltenzahl wie SpreadWrapPanel (rechts bleibt Platz für die Bildlaufleiste).
         var size = LibraryQuery.PageSizeFor(SpreadWrapPanel.UsableWidth(width, TileGutter), TileSlotWidth, RowsPerPage);
         if (size == _pageSize)
@@ -242,13 +283,28 @@ public partial class LibraryView : UserControl
             return;
         }
 
-        var tiles = LibraryQuery.Page(_filtered, _page, PageSize)
-            .Select(c => new ClipTileViewModel(c, _favorites.Contains(c.Path), _edited.Contains(c.Path), _names.GetValueOrDefault(c.Path))
+        var pageClips = LibraryQuery.Page(_filtered, _page, PageSize);
+        if (TryReusePage(pageClips))
+        {
+            return;
+        }
+
+        var tiles = pageClips
+            .Select(c =>
             {
-                SelectionMode = _selecting,
-                IsSelected = _selected.Contains(c.Path),
-                IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
-                IsHidden = _hidden.Contains(c.Path),
+                var kept = KeptOf(c, null);
+                var at = ClipPreview.ThumbnailAt(kept);
+                var thumbnail = ThumbnailImages.TryGet(c, at);
+                return new ClipTileViewModel(c, _favorites.Contains(c.Path), _edited.Contains(c.Path), _names.GetValueOrDefault(c.Path))
+                {
+                    SelectionMode = _selecting,
+                    IsSelected = _selected.Contains(c.Path),
+                    IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
+                    IsHidden = _hidden.Contains(c.Path),
+                    KeptRanges = kept,
+                    ThumbnailAt = thumbnail == null ? null : at,
+                    Thumbnail = thumbnail,
+                };
             })
             .ToList();
 
@@ -260,8 +316,25 @@ public partial class LibraryView : UserControl
             focus.IsFlashing = true;
         }
 
+        // Kacheln, die vorher nicht zu sehen waren, gestaffelt einblenden (Seitenwechsel, Filter);
+        // beim bloßen Neu-Einlesen bleiben die schon sichtbaren ruhig.
+        var index = 0;
+        foreach (var tile in tiles)
+        {
+            if (!_shownPaths.Contains(tile.Clip.Path))
+            {
+                tile.EnterDelayMs = Math.Min(index * 22, 420);
+                index++;
+            }
+        }
+
+        _shownPaths = tiles.Select(t => t.Clip.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         TileList.ItemsSource = tiles;
-        EmptyState.Visibility = Visibility.Collapsed;
+        if (EmptyState.Visibility == Visibility.Visible)
+        {
+            EmptyState.Visibility = Visibility.Collapsed;
+        }
+
         TileScroller.Visibility = Visibility.Visible;
         TileScroller.ScrollToTop();
         if (focus != null)
@@ -275,16 +348,85 @@ public partial class LibraryView : UserControl
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
+        UpdatePager();
+
+        var cts = new CancellationTokenSource();
+        _pageCts = cts;
+        _ = LoadTilesAsync(tiles, cts.Token);
+    }
+
+    /// <summary>
+    /// Zeigt die Seite dieselben Clips wie schon (z.B. zurück aus dem Editor, Neu-Einlesen ohne Änderung), werden nur
+    /// Stern, Schere, „NEU“ usw. aufgefrischt, statt alle Kacheln samt Bildern neu zu bauen. Das spart das Ruckeln.
+    /// </summary>
+    private bool TryReusePage(IReadOnlyList<ClipFile> pageClips)
+    {
+        var current = PageTiles;
+        if (current.Count == 0 || current.Count != pageClips.Count || TileScroller.Visibility != Visibility.Visible)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            var a = current[i].Clip;
+            var b = pageClips[i];
+            if (!string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) || a.SizeBytes != b.SizeBytes
+                || a.ModifiedUtc != b.ModifiedUtc || current[i].IsHidden != _hidden.Contains(b.Path))
+            {
+                return false;
+            }
+        }
+
+        foreach (var tile in current)
+        {
+            var path = tile.Clip.Path;
+            tile.IsFavorite = _favorites.Contains(path);
+            tile.IsEdited = _edited.Contains(path);
+            tile.DisplayName = _names.GetValueOrDefault(path);
+            tile.IsNew = NewClips.IsNew(tile.Clip, App.Settings.NewClipsSince, _seen);
+            tile.SelectionMode = _selecting;
+            tile.IsSelected = _selected.Contains(path);
+        }
+
+        // Schnitte geändert (z. B. im Editor den Anfang verschoben): Vorschaubild vom neuen Anfang holen
+        var changed = current.Where(t => !t.KeptRanges.SequenceEqual(KeptOf(t.Clip, t.Info?.Duration))).ToList();
+        if (changed.Count > 0)
+        {
+            _pageCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _pageCts = cts;
+            _ = LoadTilesAsync(current, cts.Token);
+        }
+
+        // Clip, aus dem man zurückkommt: kurz aufleuchten lassen und ins Bild holen
+        if (_focusPath != null)
+        {
+            var focus = current.FirstOrDefault(t => string.Equals(t.Clip.Path, _focusPath, StringComparison.OrdinalIgnoreCase));
+            _focusPath = null;
+            if (focus != null)
+            {
+                focus.IsFlashing = false;
+                focus.IsFlashing = true;
+                if (TileList.ItemContainerGenerator.ContainerFromItem(focus) is FrameworkElement container)
+                {
+                    container.BringIntoView();
+                }
+            }
+        }
+
+        UpdatePager();
+        return true;
+    }
+
+    private void UpdatePager()
+    {
         var pages = LibraryQuery.PageCount(_filtered.Count, PageSize);
         Pager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
         PageText.Text = $"von {pages}";
         PageBox.Text = (_page + 1).ToString();
         PrevButton.IsEnabled = _page > 0;
         NextButton.IsEnabled = _page < pages - 1;
-
-        var cts = new CancellationTokenSource();
-        _pageCts = cts;
-        _ = LoadTilesAsync(tiles, cts.Token);
     }
 
     private void ShowEmpty(string title, string hint)
@@ -292,16 +434,39 @@ public partial class LibraryView : UserControl
         EmptyTitle.Text = title;
         EmptyHint.Text = hint;
         TileList.ItemsSource = null;
+        _shownPaths.Clear();
         TileScroller.Visibility = Visibility.Collapsed;
         Pager.Visibility = Visibility.Collapsed;
-        EmptyState.Visibility = Visibility.Visible;
+        if (EmptyState.Visibility != Visibility.Visible)
+        {
+            EmptyState.Visibility = Visibility.Visible;
+            Motion.FadeIn(EmptyState, 12, 300);
+        }
+    }
+
+    /// <summary>Clips, die gerade auf der Seite zu sehen sind (für das Einblenden nur neuer Kacheln).</summary>
+    private HashSet<string> _shownPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Neue Kachel: gestaffelt einblenden und leicht hochgleiten lassen.</summary>
+    private void TileRoot_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement root || root.DataContext is not ClipTileViewModel { EnterDelayMs: { } delay } tile)
+        {
+            return;
+        }
+
+        tile.EnterDelayMs = null;
+        // Die Verschiebung kommt auf den Behälter der Kachel, die Kachel selbst wächst beim Drüberfahren.
+        var target = VisualTreeHelper.GetParent(root) as UIElement ?? root;
+        Motion.FadeIn(target, 14, 280, delay);
     }
 
     private void UpdateSummary(int? analyzed)
     {
         var folders = App.Settings.ClipFolders;
         var missing = folders.Count(f => !Directory.Exists(f));
-        var text = $"{_allClips.Count} Clips in {folders.Count} {(folders.Count == 1 ? "Ordner" : "Ordnern")}";
+        var counts = LibraryQuery.Count(_allClips, _favorites, _edited, _hidden);
+        var text = $"{counts.All} Clips · {Core.Storage.DiskUsage.FormatBytes(counts.AllBytes)} · {folders.Count} Ordner";
         if (missing > 0)
         {
             text += $" · {missing} Ordner nicht gefunden";
@@ -345,6 +510,25 @@ public partial class LibraryView : UserControl
 
     // ---------- Vorschaubilder und Infos ----------
 
+    /// <summary>Behaltene Teile eines Clips laut gespeicherten Schnitten (leer = ungeschnitten).</summary>
+    private IReadOnlyList<TimeRange> KeptOf(ClipFile clip, TimeSpan? duration)
+    {
+        if (!_edits.TryGetValue(clip.Path, out var state))
+        {
+            return Array.Empty<TimeRange>();
+        }
+
+        try
+        {
+            return ClipPreview.KeptRanges(state, duration ?? (_durations.TryGetValue(clip.Path, out var d) ? d : null));
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Schnitte für die Vorschau von \"{clip.Path}\" nicht lesbar", ex);
+            return Array.Empty<TimeRange>();
+        }
+    }
+
     private async Task LoadTilesAsync(IReadOnlyList<ClipTileViewModel> tiles, CancellationToken ct)
     {
         var ffmpeg = App.LocateFfmpeg();
@@ -372,17 +556,25 @@ public partial class LibraryView : UserControl
             Log.Error($"Clip-Infos für \"{tile.Clip.Path}\" konnten nicht gelesen werden", ex);
         }
 
-        if (ffmpeg == null || ct.IsCancellationRequested)
+        // Geschnittener Clip: Vorschaubild und Hover-Vorschau ab dem neuen Anfang
+        tile.KeptRanges = KeptOf(tile.Clip, tile.Info?.Duration);
+        var at = ClipPreview.ThumbnailAt(tile.KeptRanges);
+        if (ffmpeg == null || ct.IsCancellationRequested || (tile.Thumbnail != null && Nullable.Equals(tile.ThumbnailAt, at)))
         {
             return;
         }
 
         try
         {
-            var thumb = await App.Thumbnails.GetOrCreateAsync(ffmpeg.Ffmpeg, tile.Clip, tile.Info?.Duration, ct);
+            var thumb = await App.Thumbnails.GetOrCreateAsync(ffmpeg.Ffmpeg, tile.Clip, tile.Info?.Duration, ct, at);
             if (thumb != null && !ct.IsCancellationRequested)
             {
-                tile.SetThumbnailFile(thumb);
+                var image = await ThumbnailImages.LoadAsync(tile.Clip, thumb, at);
+                if (!ct.IsCancellationRequested)
+                {
+                    tile.ThumbnailAt = at;
+                    tile.Thumbnail = image;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -562,6 +754,10 @@ public partial class LibraryView : UserControl
     private DispatcherTimer? _hoverTimer;
     private Grid? _hoverGrid;
     private MediaElement? _hoverPlayer;
+    private ClipTileViewModel? _hoverTile;
+
+    // Fortschrittsbalken der Hover-Vorschau nachziehen
+    private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
     private void Thumb_MouseEnter(object sender, MouseEventArgs e)
     {
@@ -607,19 +803,37 @@ public partial class LibraryView : UserControl
             IsHitTestVisible = false,
             Opacity = 0,
         };
-        player.MediaOpened += (_, _) => player.Opacity = 1;
+        // Geschnittener Clip: erst ab dem neuen Anfang, rausgeschnittene Teile werden übersprungen
+        var kept = tile.KeptRanges;
+        var start = kept.Count > 0 ? kept[0].Start : TimeSpan.Zero;
+        player.MediaOpened += (_, _) =>
+        {
+            if (start > TimeSpan.Zero)
+            {
+                player.Position = start;
+            }
+
+            player.Opacity = 1;
+            if (ReferenceEquals(player, _hoverPlayer))
+            {
+                tile.PreviewProgress = 0;
+                tile.IsPreviewing = true;
+                _previewTimer.Start();
+            }
+        };
         player.MediaEnded += (_, _) =>
         {
-            player.Position = TimeSpan.Zero;
+            player.Position = start;
             player.Play();
         };
         player.MediaFailed += (_, _) => StopPreviews();
         player.Source = new Uri(tile.Clip.Path);
 
-        // Über dem Vorschaubild, aber unter Dauer, Schere und Stern
+        // Über dem Vorschaubild, aber unter Dauer, Schere und Glasstreifen
         var index = Math.Min(2, grid.Children.Count);
         grid.Children.Insert(index, player);
         _hoverPlayer = player;
+        _hoverTile = tile;
         player.Play();
     }
 
@@ -638,6 +852,31 @@ public partial class LibraryView : UserControl
 
         _hoverPlayer = null;
         _hoverGrid = null;
+        _previewTimer.Stop();
+        if (_hoverTile is { } tile)
+        {
+            tile.IsPreviewing = false;
+            tile.PreviewProgress = 0;
+        }
+
+        _hoverTile = null;
+    }
+
+    private void UpdatePreviewProgress()
+    {
+        if (_hoverPlayer is not { } player || _hoverTile is not { } tile || !player.NaturalDuration.HasTimeSpan)
+        {
+            return;
+        }
+
+        var position = player.Position;
+        if (ClipPreview.JumpFrom(tile.KeptRanges, position) is { } jump)
+        {
+            player.Position = jump;
+            position = jump;
+        }
+
+        tile.PreviewProgress = ClipPreview.Progress(tile.KeptRanges, position, player.NaturalDuration.TimeSpan);
     }
 
     /// <summary>Clip neben <paramref name="path"/> in der aktuellen Reihenfolge (Filter + Sortierung), sonst null.</summary>
@@ -676,14 +915,17 @@ public partial class LibraryView : UserControl
     /// <summary>Der Editor hat Schnitte gespeichert oder gelöscht: Schere auf der Kachel anpassen.</summary>
     private void OnEditsSaved(object? sender, string path)
     {
-        var edited = App.Db.GetEdit(path) != null;
-        if (edited)
+        var state = App.Db.GetEdit(path);
+        var edited = state != null;
+        if (state != null)
         {
             _edited.Add(path);
+            _edits[path] = state;
         }
         else
         {
             _edited.Remove(path);
+            _edits.Remove(path);
         }
 
         if (TileList.ItemsSource is IEnumerable<ClipTileViewModel> tiles)
@@ -693,6 +935,8 @@ public partial class LibraryView : UserControl
                 tile.IsEdited = edited;
             }
         }
+
+        UpdateTabCounts();
     }
 
     private void Star_Click(object sender, RoutedEventArgs e)
@@ -716,6 +960,8 @@ public partial class LibraryView : UserControl
                 ApplyFilter(resetPage: false);
             }
         }
+
+        UpdateTabCounts();
     }
 
     private void MoreButton_Click(object sender, RoutedEventArgs e)
@@ -941,7 +1187,7 @@ public partial class LibraryView : UserControl
             }
         }
 
-        FillShowCombo(ShowTag);
+        FillShowBar(ShowTag);
         ApplyFilter(resetPage: false);
     }
 
@@ -1007,56 +1253,139 @@ public partial class LibraryView : UserControl
             Log.Error("Kategorien konnten nicht geladen werden", ex);
         }
 
-        FillShowCombo(ShowTag);
+        FillShowBar(ShowTag);
     }
 
-    /// <summary>Filter-Liste: feste Einträge, darunter abgetrennt die eigenen Kategorien und "Neue Kategorie".</summary>
-    private void FillShowCombo(object? select)
+    private static readonly (string Tag, string Label, Wpf.Ui.Controls.SymbolRegular? Icon)[] Tabs =
     {
-        _updatingFilters = true;
-        try
+        ("all", "Alle", null),
+        ("fav", "Favoriten", Wpf.Ui.Controls.SymbolRegular.Star24),
+        ("edited", "Geschnitten", Wpf.Ui.Controls.SymbolRegular.Cut24),
+        ("unedited", "Ungeschnitten", null),
+        ("hidden", "Versteckt", Wpf.Ui.Controls.SymbolRegular.EyeOff24),
+    };
+
+    private readonly Dictionary<string, TextBlock> _tabCounts = new();
+    private LibraryCounts _counts = new(0, 0, 0, 0, 0, 0);
+
+    /// <summary>
+    /// Reiter oben (Alle, Favoriten, Geschnitten, Ungeschnitten, Versteckt) und darunter die eigenen Kategorien
+    /// als Chips, dazu "+" (neue Kategorie) und das Menü der gewählten Kategorie. Wählt <paramref name="select"/>.
+    /// </summary>
+    private void FillShowBar(object? select)
+    {
+        // Nie "Neue Kategorie" auswählen; unbekannte Kategorie (gelöscht) = "Alle".
+        select ??= "all";
+        if (select is NewCategoryTag || select is HeaderTag || (select is long id && _categories.All(c => c.Id != id)))
         {
-            ShowCombo.Items.Clear();
-            ShowCombo.Items.Add(new ComboBoxItem { Content = "Alle Clips", Tag = "all" });
-            ShowCombo.Items.Add(new ComboBoxItem { Content = "★ Favoriten", Tag = "fav" });
-            ShowCombo.Items.Add(new ComboBoxItem { Content = "✂ Geschnitten", Tag = "edited" });
-            ShowCombo.Items.Add(new ComboBoxItem { Content = "Ungeschnitten", Tag = "unedited" });
-            ShowCombo.Items.Add(new ComboBoxItem { Content = _hidden.Count > 0 ? $"👁 Versteckt  ({_hidden.Count})" : "👁 Versteckt", Tag = "hidden" });
-            ShowCombo.Items.Add(new Separator());
-            ShowCombo.Items.Add(new ComboBoxItem
+            select = "all";
+        }
+
+        _showTag = select;
+
+        ShowTabs.Children.Clear();
+        _tabCounts.Clear();
+        foreach (var (tag, label, icon) in Tabs)
+        {
+            var active = Equals(select, tag);
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            if (icon is { } symbol)
             {
-                Content = "Eigene Kategorien",
-                Tag = HeaderTag,
-                IsEnabled = false,
-                FontSize = 12,
-            });
-            foreach (var category in _categories)
-            {
-                var count = _members.GetValueOrDefault(category.Id)?.Count ?? 0;
-                ShowCombo.Items.Add(new ComboBoxItem { Content = $"🏷 {category.Name}  ({count})", Tag = category.Id });
+                content.Children.Add(new Wpf.Ui.Controls.SymbolIcon { Symbol = symbol, FontSize = 14, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
             }
 
-            ShowCombo.Items.Add(new ComboBoxItem { Content = "＋ Neue Kategorie …", Tag = NewCategoryTag });
+            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            var count = new TextBlock { FontSize = 11, FontWeight = FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
+            var badge = new Border { Margin = new Thickness(7, 0, 0, 0), Padding = new Thickness(6, 0, 6, 1), CornerRadius = new CornerRadius(7), Child = count, VerticalAlignment = VerticalAlignment.Center };
+            if (active)
+            {
+                badge.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+                count.SetResourceReference(TextBlock.ForegroundProperty, "TextOnAccentFillColorPrimaryBrush");
+            }
+            else
+            {
+                badge.Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+            }
 
-            // Nie die Überschrift oder "Neue Kategorie" auswählen (die Überschrift hatte früher keinen Tag
-            // und wurde bei select = null gewählt).
-            select ??= "all";
-            var match = ShowCombo.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(i => Equals(i.Tag, select) && !Equals(i.Tag, NewCategoryTag) && !Equals(i.Tag, HeaderTag));
-            ShowCombo.SelectedItem = match ?? ShowCombo.Items[0];
+            content.Children.Add(badge);
+            _tabCounts[tag] = count;
+            var button = new Button { Content = content, Tag = tag };
+            button.SetResourceReference(StyleProperty, active ? "TabButtonActive" : "TabButton");
+            button.Click += async (_, _) => await SelectShowAsync(tag);
+            ShowTabs.Children.Add(button);
         }
-        finally
+
+        CategoryChips.Children.Clear();
+        foreach (var category in _categories)
         {
-            _updatingFilters = false;
+            var active = Equals(select, category.Id);
+            var count = _members.GetValueOrDefault(category.Id)?.Count ?? 0;
+            var chip = new Button { Content = $"{category.Name} · {count}", Tag = category.Id, ToolTip = "Rechtsklick: umbenennen oder löschen" };
+            chip.SetResourceReference(StyleProperty, active ? "ChipButtonActive" : "ChipButton");
+            var categoryId = category.Id;
+            chip.Click += async (_, _) => await SelectShowAsync(Equals(ShowTag, categoryId) ? "all" : categoryId);
+            chip.MouseRightButtonUp += async (_, e) =>
+            {
+                e.Handled = true;
+                if (!Equals(ShowTag, categoryId))
+                {
+                    await SelectShowAsync(categoryId);
+                }
+
+                // Die Chips wurden beim Auswählen neu gebaut: Menü am neuen Chip öffnen.
+                var target = CategoryChips.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, categoryId));
+                ShowCategoryMenu(target ?? (UIElement)CategoryChips);
+            };
+            CategoryChips.Children.Add(chip);
         }
 
+        var add = new Button
+        {
+            Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Add24, FontSize = 14 },
+            ToolTip = "Neue Kategorie",
+        };
+        add.SetResourceReference(StyleProperty, "ChipButtonAdd");
+        add.Click += async (_, _) => await SelectShowAsync(NewCategoryTag);
+        CategoryChips.Children.Add(add);
+
+        if (CurrentCategory != null)
+        {
+            var more = new Button
+            {
+                Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.MoreHorizontal24, FontSize = 14 },
+                ToolTip = "Kategorie umbenennen oder löschen",
+            };
+            more.SetResourceReference(StyleProperty, "ChipButtonAdd");
+            more.Click += (_, _) => ShowCategoryMenu(more);
+            CategoryChips.Children.Add(more);
+        }
+
+        UpdateTabCounts();
         UpdateCategoryButtons();
+    }
+
+    /// <summary>Zahlen in den Reitern neu zählen (nach Favorit, Schnitt, Verstecken, Einlesen).</summary>
+    private void UpdateTabCounts()
+    {
+        _counts = LibraryQuery.Count(_allClips, _favorites, _edited, _hidden);
+        void Set(string tag, int value)
+        {
+            if (_tabCounts.TryGetValue(tag, out var text))
+            {
+                text.Text = value.ToString(System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+            }
+        }
+
+        Set("all", _counts.All);
+        Set("fav", _counts.Favorites);
+        Set("edited", _counts.Edited);
+        Set("unedited", _counts.Unedited);
+        Set("hidden", _counts.Hidden);
     }
 
     private void UpdateCategoryButtons()
     {
         var category = CurrentCategory;
-        CategoryMenuButton.Visibility = category != null ? Visibility.Visible : Visibility.Collapsed;
         RemoveFromCategoryButton.Visibility = category != null ? Visibility.Visible : Visibility.Collapsed;
         if (category != null)
         {
@@ -1066,21 +1395,32 @@ public partial class LibraryView : UserControl
 
     private object? _lastShowTag = "all";
 
-    private async void ShowCombo_Changed(object sender, SelectionChangedEventArgs e)
+    /// <summary>Reiter oder Kategorie-Chip angeklickt.</summary>
+    private async Task SelectShowAsync(object tag)
     {
-        if (_updatingFilters || !IsLoaded)
+        if (!IsLoaded)
         {
             return;
         }
 
-        if (ShowTag is NewCategoryTag)
+        if (tag is NewCategoryTag)
         {
             var created = await AskNewCategoryAsync();
-            FillShowCombo(created?.Id ?? _lastShowTag);
+            if (created != null)
+            {
+                _members = App.Db.GetCategoryMembers();
+            }
+
+            tag = created?.Id ?? _lastShowTag ?? "all";
         }
 
+        FillShowBar(tag);
         _lastShowTag = ShowTag;
-        UpdateCategoryButtons();
+        if (_selecting)
+        {
+            UpdateSelectionText();
+        }
+
         ApplyFilter(resetPage: true);
     }
 
@@ -1107,14 +1447,15 @@ public partial class LibraryView : UserControl
         }
     }
 
-    private void CategoryMenu_Click(object sender, RoutedEventArgs e)
+    /// <summary>Menü der gewählten Kategorie (Umbenennen, Löschen) am Chip bzw. am "…"-Knopf.</summary>
+    private void ShowCategoryMenu(UIElement target)
     {
         if (CurrentCategory is not { } category)
         {
             return;
         }
 
-        var menu = new ContextMenu { PlacementTarget = CategoryMenuButton };
+        var menu = new ContextMenu { PlacementTarget = target };
         var rename = new MenuItem { Header = "Umbenennen", Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Rename24 } };
         rename.Click += async (_, _) =>
         {
@@ -1147,7 +1488,7 @@ public partial class LibraryView : UserControl
             App.Db.DeleteCategory(category.Id);
             _categories = App.Db.GetCategories();
             _members = App.Db.GetCategoryMembers();
-            FillShowCombo("all");
+            FillShowBar("all");
             ApplyFilter(resetPage: true);
         };
         menu.Items.Add(rename);
@@ -1191,8 +1532,15 @@ public partial class LibraryView : UserControl
             tile.IsSelected = _selected.Contains(tile.Clip.Path);
         }
 
-        SelectionBar.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        FilterBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        FrameworkElement bar = on ? SelectionBar : FilterBar;
+        FrameworkElement other = on ? FilterBar : SelectionBar;
+        other.Visibility = Visibility.Collapsed;
+        if (bar.Visibility != Visibility.Visible)
+        {
+            bar.Visibility = Visibility.Visible;
+            Motion.FadeIn(bar, on ? -8 : 0, 200);
+        }
+
         UpdateSelectionText();
     }
 
@@ -1379,7 +1727,7 @@ public partial class LibraryView : UserControl
         _members = App.Db.GetCategoryMembers();
         var keep = ShowTag;
         SetSelecting(false);
-        FillShowCombo(keep);
+        FillShowBar(keep);
         SummaryText.Text = paths.Count == 1
             ? $"1 Clip zu „{category.Name}“ hinzugefügt"
             : $"{paths.Count} Clips zu „{category.Name}“ hinzugefügt";
@@ -1405,7 +1753,7 @@ public partial class LibraryView : UserControl
 
         _members = App.Db.GetCategoryMembers();
         SetSelecting(false);
-        FillShowCombo(category.Id);
+        FillShowBar(category.Id);
         ApplyFilter(resetPage: false);
     }
 
@@ -1467,6 +1815,8 @@ public partial class LibraryView : UserControl
         {
             tile.IsFavorite = change.Favorite;
         }
+
+        UpdateTabCounts();
     }
 
     private static ClipTileViewModel? TileOf(object sender) =>

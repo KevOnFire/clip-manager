@@ -35,6 +35,47 @@ public sealed class AudioTrackCache
         return System.IO.Path.Combine(_cacheDirectory, $"{hash}_{track}.wav");
     }
 
+    /// <summary>Erwartete Größe einer fertigen Spur-WAV (16 Bit, Stereo, <see cref="SampleRate"/>) für diese Länge.</summary>
+    public static double ExpectedWavBytes(TimeSpan duration) => 44 + Math.Max(0, duration.TotalSeconds) * SampleRate * 2 * 2;
+
+    /// <summary>
+    /// Wie weit das Herausholen der Spuren ist (0..1), geschätzt aus der Größe der halbfertigen WAVs
+    /// (FFmpeg schreibt alle Spuren gleichzeitig). Fertige Spuren zählen voll. Für den „Lade Audio“-Balken im Editor.
+    /// </summary>
+    public double ProgressOf(ClipFile clip, int trackCount, TimeSpan duration)
+    {
+        if (trackCount <= 0)
+        {
+            return 1;
+        }
+
+        var expected = ExpectedWavBytes(duration);
+        double done = 0;
+        for (var i = 0; i < trackCount; i++)
+        {
+            var target = PathFor(clip, i);
+            if (File.Exists(target))
+            {
+                done += 1;
+                continue;
+            }
+
+            try
+            {
+                var partial = new FileInfo(target[..^4] + ".part.wav");
+                if (partial.Exists && expected > 44)
+                {
+                    done += Math.Min(1, partial.Length / expected);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return Math.Clamp(done / trackCount, 0, 1);
+    }
+
     public static IReadOnlyList<string> BuildArguments(string input, IReadOnlyList<string> outputs)
     {
         var args = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-i", input };
