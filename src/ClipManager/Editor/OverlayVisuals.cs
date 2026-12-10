@@ -259,16 +259,27 @@ internal static class OverlayVisuals
         var bh = (w + 2 * pad) * sin + (h + 2 * pad) * cos;
         var area = Rect.Intersect(new Rect(cx - bw / 2, cy - bh / 2, bw, bh), new Rect(0, 0, frameWidth, frameHeight));
 
-        if (host.Children.Count == 0 || host.Children[0] is not Rectangle rect)
+        // Ebene mit Zwischenbild in kleiner Auflösung: Ausschnitt + Unschärfe werden verkleinert berechnet
+        // und danach hochgezogen. Sieht verwischt gleich aus, kostet aber nur einen Bruchteil (sonst ruckelte das Video).
+        if (host.Children.Count == 0 || host.Children[0] is not Grid { Children.Count: 1 } layer || layer.Children[0] is not Rectangle rect)
         {
             host.Children.Clear();
             rect = new Rectangle { IsHitTestVisible = false };
-            host.Children.Add(rect);
+            layer = new Grid { IsHitTestVisible = false, CacheMode = new BitmapCache() };
+            layer.Children.Add(rect);
+            host.Children.Add(layer);
+        }
+
+        var cache = (BitmapCache)layer.CacheMode;
+        var scale = Math.Clamp(4.0 / Math.Max(1, radius), 0.2, 1.0);
+        if (Math.Abs(cache.RenderAtScale - scale) > 0.001)
+        {
+            cache.RenderAtScale = scale;
         }
 
         host.ClipToBounds = true;
         host.Clip = item.Round ? new EllipseGeometry(new Rect(0, 0, w, h)) : null;
-        rect.Margin = new Thickness(-pad);
+        layer.Margin = new Thickness(-pad);
         var rw = w + 2 * pad;
         var rh = h + 2 * pad;
         if (area.IsEmpty || area.Width < 1 || area.Height < 1)
