@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ClipManager.Core;
+using ClipManager.Core.Editing;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
 
@@ -33,6 +34,7 @@ public partial class LibraryView : UserControl
     private IReadOnlyList<ClipFile> _filtered = Array.Empty<ClipFile>();
     private HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _edited = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, ClipEditState> _edits = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _hidden = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
@@ -115,8 +117,9 @@ public partial class LibraryView : UserControl
 
         var exportFolder = App.ExportFolder;
         var subfolders = App.Settings.ScanSubfolders;
-        var (clips, favorites, durations, edited, names, seen, hidden) = await Task.Run(() =>
-            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEditedPaths(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden()));
+        var (clips, favorites, durations, edits, names, seen, hidden) = await Task.Run(() =>
+            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEdits(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden()));
+        var edited = new HashSet<string>(edits.Keys, StringComparer.OrdinalIgnoreCase);
         _hidden = hidden;
         LoadCategories();
 
@@ -136,6 +139,7 @@ public partial class LibraryView : UserControl
         _favorites = favorites;
         _durations = durations;
         _edited = edited;
+        _edits = edits;
         _names = names;
         _seen = seen;
         UpdateSummary(analyzed: null);
@@ -286,13 +290,21 @@ public partial class LibraryView : UserControl
         }
 
         var tiles = pageClips
-            .Select(c => new ClipTileViewModel(c, _favorites.Contains(c.Path), _edited.Contains(c.Path), _names.GetValueOrDefault(c.Path))
+            .Select(c =>
             {
-                SelectionMode = _selecting,
-                IsSelected = _selected.Contains(c.Path),
-                IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
-                IsHidden = _hidden.Contains(c.Path),
-                Thumbnail = ThumbnailImages.TryGet(c),
+                var kept = KeptOf(c, null);
+                var at = ClipPreview.ThumbnailAt(kept);
+                var thumbnail = ThumbnailImages.TryGet(c, at);
+                return new ClipTileViewModel(c, _favorites.Contains(c.Path), _edited.Contains(c.Path), _names.GetValueOrDefault(c.Path))
+                {
+                    SelectionMode = _selecting,
+                    IsSelected = _selected.Contains(c.Path),
+                    IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
+                    IsHidden = _hidden.Contains(c.Path),
+                    KeptRanges = kept,
+                    ThumbnailAt = thumbnail == null ? null : at,
+                    Thumbnail = thumbnail,
+                };
             })
             .ToList();
 
@@ -375,6 +387,16 @@ public partial class LibraryView : UserControl
             tile.IsNew = NewClips.IsNew(tile.Clip, App.Settings.NewClipsSince, _seen);
             tile.SelectionMode = _selecting;
             tile.IsSelected = _selected.Contains(path);
+        }
+
+        // Schnitte geändert (z. B. im Editor den Anfang verschoben): Vorschaubild vom neuen Anfang holen
+        var changed = current.Where(t => !t.KeptRanges.SequenceEqual(KeptOf(t.Clip, t.Info?.Duration))).ToList();
+        if (changed.Count > 0)
+        {
+            _pageCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _pageCts = cts;
+            _ = LoadTilesAsync(current, cts.Token);
         }
 
         // Clip, aus dem man zurückkommt: kurz aufleuchten lassen und ins Bild holen
@@ -488,6 +510,25 @@ public partial class LibraryView : UserControl
 
     // ---------- Vorschaubilder und Infos ----------
 
+    /// <summary>Behaltene Teile eines Clips laut gespeicherten Schnitten (leer = ungeschnitten).</summary>
+    private IReadOnlyList<TimeRange> KeptOf(ClipFile clip, TimeSpan? duration)
+    {
+        if (!_edits.TryGetValue(clip.Path, out var state))
+        {
+            return Array.Empty<TimeRange>();
+        }
+
+        try
+        {
+            return ClipPreview.KeptRanges(state, duration ?? (_durations.TryGetValue(clip.Path, out var d) ? d : null));
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Schnitte für die Vorschau von \"{clip.Path}\" nicht lesbar", ex);
+            return Array.Empty<TimeRange>();
+        }
+    }
+
     private async Task LoadTilesAsync(IReadOnlyList<ClipTileViewModel> tiles, CancellationToken ct)
     {
         var ffmpeg = App.LocateFfmpeg();
@@ -515,19 +556,23 @@ public partial class LibraryView : UserControl
             Log.Error($"Clip-Infos für \"{tile.Clip.Path}\" konnten nicht gelesen werden", ex);
         }
 
-        if (ffmpeg == null || ct.IsCancellationRequested || tile.Thumbnail != null)
+        // Geschnittener Clip: Vorschaubild und Hover-Vorschau ab dem neuen Anfang
+        tile.KeptRanges = KeptOf(tile.Clip, tile.Info?.Duration);
+        var at = ClipPreview.ThumbnailAt(tile.KeptRanges);
+        if (ffmpeg == null || ct.IsCancellationRequested || (tile.Thumbnail != null && Nullable.Equals(tile.ThumbnailAt, at)))
         {
             return;
         }
 
         try
         {
-            var thumb = await App.Thumbnails.GetOrCreateAsync(ffmpeg.Ffmpeg, tile.Clip, tile.Info?.Duration, ct);
+            var thumb = await App.Thumbnails.GetOrCreateAsync(ffmpeg.Ffmpeg, tile.Clip, tile.Info?.Duration, ct, at);
             if (thumb != null && !ct.IsCancellationRequested)
             {
-                var image = await ThumbnailImages.LoadAsync(tile.Clip, thumb);
+                var image = await ThumbnailImages.LoadAsync(tile.Clip, thumb, at);
                 if (!ct.IsCancellationRequested)
                 {
+                    tile.ThumbnailAt = at;
                     tile.Thumbnail = image;
                 }
             }
@@ -758,8 +803,16 @@ public partial class LibraryView : UserControl
             IsHitTestVisible = false,
             Opacity = 0,
         };
+        // Geschnittener Clip: erst ab dem neuen Anfang, rausgeschnittene Teile werden übersprungen
+        var kept = tile.KeptRanges;
+        var start = kept.Count > 0 ? kept[0].Start : TimeSpan.Zero;
         player.MediaOpened += (_, _) =>
         {
+            if (start > TimeSpan.Zero)
+            {
+                player.Position = start;
+            }
+
             player.Opacity = 1;
             if (ReferenceEquals(player, _hoverPlayer))
             {
@@ -770,7 +823,7 @@ public partial class LibraryView : UserControl
         };
         player.MediaEnded += (_, _) =>
         {
-            player.Position = TimeSpan.Zero;
+            player.Position = start;
             player.Play();
         };
         player.MediaFailed += (_, _) => StopPreviews();
@@ -816,8 +869,14 @@ public partial class LibraryView : UserControl
             return;
         }
 
-        var total = player.NaturalDuration.TimeSpan.TotalSeconds;
-        tile.PreviewProgress = total > 0 ? player.Position.TotalSeconds / total : 0;
+        var position = player.Position;
+        if (ClipPreview.JumpFrom(tile.KeptRanges, position) is { } jump)
+        {
+            player.Position = jump;
+            position = jump;
+        }
+
+        tile.PreviewProgress = ClipPreview.Progress(tile.KeptRanges, position, player.NaturalDuration.TimeSpan);
     }
 
     /// <summary>Clip neben <paramref name="path"/> in der aktuellen Reihenfolge (Filter + Sortierung), sonst null.</summary>
@@ -856,14 +915,17 @@ public partial class LibraryView : UserControl
     /// <summary>Der Editor hat Schnitte gespeichert oder gelöscht: Schere auf der Kachel anpassen.</summary>
     private void OnEditsSaved(object? sender, string path)
     {
-        var edited = App.Db.GetEdit(path) != null;
-        if (edited)
+        var state = App.Db.GetEdit(path);
+        var edited = state != null;
+        if (state != null)
         {
             _edited.Add(path);
+            _edits[path] = state;
         }
         else
         {
             _edited.Remove(path);
+            _edits.Remove(path);
         }
 
         if (TileList.ItemsSource is IEnumerable<ClipTileViewModel> tiles)
