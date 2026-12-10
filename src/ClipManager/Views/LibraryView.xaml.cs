@@ -1382,14 +1382,15 @@ public partial class LibraryView : UserControl
             tile.IsSelected = _selected.Contains(tile.Clip.Path);
         }
 
-        var bar = on ? SelectionBar : FilterBar;
-        var other = on ? FilterBar : SelectionBar;
+        FrameworkElement bar = on ? SelectionBar : FilterBar;
+        FrameworkElement other = on ? FilterBar : SelectionBar;
         other.Visibility = Visibility.Collapsed;
         if (bar.Visibility != Visibility.Visible)
         {
             bar.Visibility = Visibility.Visible;
             Motion.FadeIn(bar, on ? -8 : 0, 200);
         }
+
         UpdateSelectionText();
     }
 
