@@ -94,6 +94,10 @@ src/ClipManager/          WPF-Oberfläche (net8.0-windows)
                           Position ändern zeichnet nur den Abspielkopf (sonst ruckelte das Video bei Ultrawide/maximiert)
                           Bedienung: in Spur ziehen = Auswahl → Menü (stumm / Lautstärke ändern / rausschneiden), Ränder von stummen und
                           rausgeschnittenen Stellen ziehbar, Klick auf so eine Stelle = Menü (wieder laut / reinnehmen)
+                          Zoom: Strg + Mausrad zoomt an der Mausstelle (`Core/Editing/TimelineZoom`, max. 0,5 s sichtbar), reingezoomt
+                          verschiebt Mausrad / mittlere Maustaste / dünner Rollbalken über dem Filmstreifen den Ausschnitt, beim Ziehen über
+                          den Rand wird mitgescrollt, beim Abspielen umgeblättert. Filmstreifen-Bilder werden dann gekachelt statt gestreckt,
+                          Wellenform nur für den sichtbaren Teil (Spitzen: 400 pro Sekunde). Neuer Clip = Zoom zurück (Kevs Kollegen, 10.12.2026)
   Editor/ExportWindow     Export-/Speichern-Dialog (auch "Schnellspeichern": exportiert volle Qualität und ersetzt das Original ohne Nachfrage): Ziel (Discord-Stufe / volle Qualität), Fortschritt, Rausziehen, Kopieren, Original ersetzen / Kopie / Speichern unter
   Editor/EditorView.Overlays.cs  Zeichen-Werkzeuge: Objekte einfügen/ziehen/drehen, Eigenschaften-Leiste, Ebenen-Liste, Stift, Rechtsklick-Menü
   Editor/OverlayVisuals   Zeichnet Objekte für Vorschau und Export (PNG), ColorWheel = Farbkreis
