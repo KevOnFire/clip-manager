@@ -810,8 +810,8 @@ public sealed class TimelineControl : FrameworkElement
             var thumb = ThumbRect(ActualWidth);
             if (!thumb.Contains(new Point(point.X, thumb.Top + 1)))
             {
-                var track = ThumbTrackRect(ActualWidth);
-                var ratio = Math.Clamp((point.X - track.Left) / track.Width, 0, 1);
+                var rail = ThumbTrackRect(ActualWidth);
+                var ratio = Math.Clamp((point.X - rail.Left) / rail.Width, 0, 1);
                 _zoom.CenterOn(ratio * _zoom.Duration);
                 InvalidateVisual();
                 thumb = ThumbRect(ActualWidth);
