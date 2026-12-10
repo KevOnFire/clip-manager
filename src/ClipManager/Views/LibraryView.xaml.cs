@@ -74,26 +74,11 @@ public partial class LibraryView : UserControl
         _longPressTimer.Tick += LongPress_Tick;
         PreviewMouseLeftButtonUp += (_, _) => EndDragSelect();
         _previewTimer.Tick += (_, _) => UpdatePreviewProgress();
-        Loaded += (_, _) => ApplyAccentBrushes();
-        ApplyAccentBrushes();
         FillShowBar(null);
     }
 
     /// <summary>Einstellungen öffnen (Zahnrad oben rechts in der Glas-Leiste).</summary>
     public event EventHandler? SettingsRequested;
-
-    /// <summary>Durchscheinende Töne der Windows-Akzentfarbe für Glas-Leiste, Reiter und Chips.</summary>
-    private void ApplyAccentBrushes()
-    {
-        if (TryFindResource("AccentFillColorDefaultBrush") is not SolidColorBrush accent)
-        {
-            return;
-        }
-
-        var c = accent.Color;
-        Resources["AccentSoftBrush"] = new SolidColorBrush(Color.FromArgb(0x2E, c.R, c.G, c.B));
-        Resources["AccentLineBrush"] = new SolidColorBrush(Color.FromArgb(0x66, c.R, c.G, c.B));
-    }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
@@ -294,8 +279,25 @@ public partial class LibraryView : UserControl
             focus.IsFlashing = true;
         }
 
+        // Kacheln, die vorher nicht zu sehen waren, gestaffelt einblenden (Seitenwechsel, Filter);
+        // beim bloßen Neu-Einlesen bleiben die schon sichtbaren ruhig.
+        var index = 0;
+        foreach (var tile in tiles)
+        {
+            if (!_shownPaths.Contains(tile.Clip.Path))
+            {
+                tile.EnterDelayMs = Math.Min(index * 22, 420);
+                index++;
+            }
+        }
+
+        _shownPaths = tiles.Select(t => t.Clip.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         TileList.ItemsSource = tiles;
-        EmptyState.Visibility = Visibility.Collapsed;
+        if (EmptyState.Visibility == Visibility.Visible)
+        {
+            EmptyState.Visibility = Visibility.Collapsed;
+        }
+
         TileScroller.Visibility = Visibility.Visible;
         TileScroller.ScrollToTop();
         if (focus != null)
@@ -326,9 +328,31 @@ public partial class LibraryView : UserControl
         EmptyTitle.Text = title;
         EmptyHint.Text = hint;
         TileList.ItemsSource = null;
+        _shownPaths.Clear();
         TileScroller.Visibility = Visibility.Collapsed;
         Pager.Visibility = Visibility.Collapsed;
-        EmptyState.Visibility = Visibility.Visible;
+        if (EmptyState.Visibility != Visibility.Visible)
+        {
+            EmptyState.Visibility = Visibility.Visible;
+            Motion.FadeIn(EmptyState, 12, 300);
+        }
+    }
+
+    /// <summary>Clips, die gerade auf der Seite zu sehen sind (für das Einblenden nur neuer Kacheln).</summary>
+    private HashSet<string> _shownPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Neue Kachel: gestaffelt einblenden und leicht hochgleiten lassen.</summary>
+    private void TileRoot_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement root || root.DataContext is not ClipTileViewModel { EnterDelayMs: { } delay } tile)
+        {
+            return;
+        }
+
+        tile.EnterDelayMs = null;
+        // Die Verschiebung kommt auf den Behälter der Kachel, die Kachel selbst wächst beim Drüberfahren.
+        var target = VisualTreeHelper.GetParent(root) as UIElement ?? root;
+        Motion.FadeIn(target, 14, 280, delay);
     }
 
     private void UpdateSummary(int? analyzed)
@@ -1358,8 +1382,14 @@ public partial class LibraryView : UserControl
             tile.IsSelected = _selected.Contains(tile.Clip.Path);
         }
 
-        SelectionBar.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        FilterBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        var bar = on ? SelectionBar : FilterBar;
+        var other = on ? FilterBar : SelectionBar;
+        other.Visibility = Visibility.Collapsed;
+        if (bar.Visibility != Visibility.Visible)
+        {
+            bar.Visibility = Visibility.Visible;
+            Motion.FadeIn(bar, on ? -8 : 0, 200);
+        }
         UpdateSelectionText();
     }
 

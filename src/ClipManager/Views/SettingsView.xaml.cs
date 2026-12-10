@@ -36,7 +36,14 @@ public partial class SettingsView : UserControl
         _lastSection = SectionList.SelectedIndex;
         foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecApp })
         {
-            section.Visibility = section.Name == name ? Visibility.Visible : Visibility.Collapsed;
+            var show = section.Name == name;
+            var wasVisible = section.Visibility == Visibility.Visible;
+            section.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show && !wasVisible)
+            {
+                // Neuer Bereich gleitet weich von unten rein
+                Motion.FadeIn(section, 12, 240);
+            }
         }
 
         SectionScroller.ScrollToTop();
@@ -633,8 +640,123 @@ public partial class SettingsView : UserControl
         return timer;
     }
 
+    /// <summary>Auswahl der Akzentfarbe: passend zum Design, Windows-Farbe oder eine feste/eigene Farbe.</summary>
+    private void ShowAccent()
+    {
+        var current = App.Settings.AccentColor?.Trim() ?? AccentColors.Auto;
+        var isWindows = string.Equals(current, AccentColors.Windows, StringComparison.OrdinalIgnoreCase);
+        var isOwn = AppSettings.IsHexColor(current);
+        var isAuto = !isWindows && !isOwn;
+
+        AccentModeList.Children.Clear();
+        AccentModeList.Children.Add(AccentChip("Passend zum Design", isAuto, AccentColors.Auto,
+            App.Settings.Theme.Enabled ? "Kräftigste Farbe aus deinem Farbverlauf" : "Ohne eigenes Design wird die Windows-Farbe genommen"));
+        AccentModeList.Children.Add(AccentChip("Windows-Farbe", isWindows, AccentColors.Windows, "Akzentfarbe aus den Windows-Einstellungen"));
+
+        AccentColorList.Children.Clear();
+        foreach (var hex in AccentColors.Choices)
+        {
+            AccentColorList.Children.Add(AccentSwatch(hex, isOwn && string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        // Eigene Farbe, die nicht in der Auswahl ist, als eigenes Feld zeigen
+        if (isOwn && !AccentColors.Choices.Contains(current, StringComparer.OrdinalIgnoreCase))
+        {
+            AccentColorList.Children.Add(AccentSwatch(current.ToUpperInvariant(), true));
+        }
+
+        var custom = new Button
+        {
+            Height = 36,
+            Margin = new Thickness(4, 0, 0, 8),
+            Content = "Hex-Code …",
+            Style = (Style)FindResource("ChipButtonAdd"),
+            ToolTip = "Eigene Akzentfarbe als Hex-Code eingeben",
+        };
+        custom.Click += async (_, _) =>
+        {
+            var start = AccentColors.Resolve(App.Settings) ?? "#3DA5FF";
+            var text = await Dialogs.PromptAsync("Eigene Akzentfarbe", "Farbe als Hex-Code, z.B. #FF4D5E (findest du in jedem Farbwähler im Internet):", start, "Übernehmen");
+            if (text == null)
+            {
+                return;
+            }
+
+            text = text.Trim();
+            if (!text.StartsWith('#'))
+            {
+                text = "#" + text;
+            }
+
+            if (!AppSettings.IsHexColor(text))
+            {
+                await Dialogs.ErrorAsync("Das ist kein gültiger Hex-Code. Er sieht so aus: #RRGGBB, z.B. #FF4D5E.");
+                return;
+            }
+
+            SetAccent(text.ToUpperInvariant());
+        };
+        AccentColorList.Children.Add(custom);
+    }
+
+    private Button AccentChip(string text, bool active, string value, string tip)
+    {
+        var chip = new Button
+        {
+            Height = 32,
+            Margin = new Thickness(0, 0, 8, 0),
+            Content = text,
+            ToolTip = tip,
+            Style = (Style)FindResource(active ? "ChipButtonActive" : "ChipButton"),
+        };
+        chip.Click += (_, _) => SetAccent(value);
+        return chip;
+    }
+
+    private Button AccentSwatch(string hex, bool selected)
+    {
+        var swatch = new Button
+        {
+            Width = 36,
+            Height = 36,
+            Margin = new Thickness(0, 0, 8, 8),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = hex,
+            Template = RoundSwatchTemplate(ToBrush(hex), selected),
+        };
+        swatch.Click += (_, _) => SetAccent(hex);
+        return swatch;
+    }
+
+    private void SetAccent(string value)
+    {
+        if (string.Equals(App.Settings.AccentColor, value, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        App.Settings.AccentColor = value;
+        ThemeChanged(saveNow: true);
+    }
+
+    /// <summary>Runder Farbknopf; gewählt = weißer Ring mit Abstand.</summary>
+    private static ControlTemplate RoundSwatchTemplate(System.Windows.Media.Brush brush, bool selected)
+    {
+        var ring = new FrameworkElementFactory(typeof(Border));
+        ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
+        ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        ring.SetValue(Border.PaddingProperty, new Thickness(selected ? 3 : 0));
+        ring.SetValue(Border.BorderBrushProperty, selected ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Transparent);
+        var dot = new FrameworkElementFactory(typeof(Border));
+        dot.SetValue(Border.BackgroundProperty, brush);
+        dot.SetValue(Border.CornerRadiusProperty, new CornerRadius(selected ? 13 : 16));
+        ring.AppendChild(dot);
+        return new ControlTemplate(typeof(Button)) { VisualTree = ring };
+    }
+
     private void ShowTheme()
     {
+        ShowAccent();
         var theme = App.Settings.Theme;
         ThemePanel.Visibility = theme.Enabled ? Visibility.Visible : Visibility.Collapsed;
         ThemePreview.Background = ThemeBrush.Create(theme);

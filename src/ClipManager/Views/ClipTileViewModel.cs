@@ -157,6 +157,12 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// Kachel ist neu auf der Seite und soll eingeblendet werden; Wert = Verzögerung in ms (gestaffelt), null = nicht animieren.
+    /// Wird nach dem Einblenden gelöscht.
+    /// </summary>
+    public int? EnterDelayMs { get; set; }
+
     private bool _isFlashing;
 
     /// <summary>Clip, aus dem man gerade aus dem Editor zurückkommt: leuchtet kurz auf.</summary>

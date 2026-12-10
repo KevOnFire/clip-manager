@@ -454,12 +454,26 @@ public partial class EditorView : System.Windows.Controls.UserControl
         SyncOverlays(rebuild: true);
         BuildLayerList();
         UpdateTexts();
-        // Direkt ab dem Anfang des Schnitts abspielen. Erst abspielen, dann springen: Ein Sprung direkt
-        // nach dem Öffnen geht beim Windows-Player sonst manchmal verloren. Der Timer springt zur Not nochmal.
+        // Ab dem Anfang des Schnitts abspielen. Haben die Spuren Ton, startet der Clip erst von selbst, wenn
+        // der Ton geladen ist (vorher kurz „Lade Audio“); selbst starten geht trotzdem jederzeit.
+        // Sonst direkt: erst abspielen, dann springen, ein Sprung direkt nach dem Öffnen geht beim
+        // Windows-Player sonst manchmal verloren. Der Timer springt zur Not nochmal.
         _timer.Start();
-        SetPlaying(true);
-        Seek(StartAt is { } start && start >= TimeSpan.Zero && start < duration ? start : _timeline.In);
+        var startAt = StartAt is { } start && start >= TimeSpan.Zero && start < duration ? start : _timeline.In;
         StartAt = null;
+        if (ffmpeg != null && trackCount > 0)
+        {
+            _autoStartPending = true;
+            Seek(startAt);
+            _pendingSeek = startAt;
+            ShowAudioLoading(duration);
+        }
+        else
+        {
+            SetPlaying(true);
+            Seek(startAt);
+        }
+
         try
         {
             _siblings = SiblingFinder?.Invoke(_clip, duration) ?? Array.Empty<SiblingClip>();
@@ -472,7 +486,72 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
         _ = LoadFilmstripAsync(duration);
         BuildTrackRows();
-        _ = LoadTrackAudioAsync();
+        _ = LoadTrackAudioThenStartAsync();
+    }
+
+    /// <summary>Clip startet von selbst, sobald der Ton der Spuren da ist (außer man hat schon selbst gestartet).</summary>
+    private bool _autoStartPending;
+    private System.Windows.Threading.DispatcherTimer? _audioLoadingTimer;
+
+    private async Task LoadTrackAudioThenStartAsync()
+    {
+        await LoadTrackAudioAsync();
+        HideAudioLoading();
+        if (_autoStartPending && !_closed && IsLoaded && _timeline != null)
+        {
+            _autoStartPending = false;
+            SetPlaying(true);
+            Seek(_pausedAt);
+        }
+
+        _autoStartPending = false;
+    }
+
+    /// <summary>„Lade Audio“-Balken zeigen; erscheint erst nach kurzer Zeit, damit er bei schon geladenen Spuren nicht aufblitzt.</summary>
+    private void ShowAudioLoading(TimeSpan duration)
+    {
+        var count = _timeline?.Tracks.Count ?? 0;
+        var shownAt = DateTime.UtcNow.AddMilliseconds(250);
+        _audioLoadingTimer?.Stop();
+        _audioLoadingTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _audioLoadingTimer.Tick += (_, _) =>
+        {
+            if (_closed)
+            {
+                HideAudioLoading();
+                return;
+            }
+
+            if (DateTime.UtcNow < shownAt)
+            {
+                return;
+            }
+
+            var progress = App.AudioTracks.ProgressOf(_clip, count, duration);
+            if (AudioLoadingPill.Visibility != Visibility.Visible)
+            {
+                AudioLoadingPill.Visibility = Visibility.Visible;
+                Views.Motion.FadeIn(AudioLoadingPill, 8, 200);
+            }
+
+            // Balken gleitet weich zum neuen Stand (nie rückwärts)
+            var target = Math.Max(AudioLoadingScale.ScaleX, progress);
+            AudioLoadingScale.BeginAnimation(
+                System.Windows.Media.ScaleTransform.ScaleXProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(target, TimeSpan.FromMilliseconds(140)));
+            AudioLoadingPercent.Text = $"{Math.Round(target * 100):0} %";
+        };
+        _audioLoadingTimer.Start();
+    }
+
+    private void HideAudioLoading()
+    {
+        _audioLoadingTimer?.Stop();
+        _audioLoadingTimer = null;
+        if (AudioLoadingPill.Visibility == Visibility.Visible)
+        {
+            Views.Motion.FadeOut(AudioLoadingPill, 220);
+        }
     }
 
     private void BuildTrackRows()
@@ -758,6 +837,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
         {
             return;
         }
+
+        // Selbst gestartet oder angehalten: nicht mehr von selbst starten, wenn der Ton fertig ist.
+        _autoStartPending = false;
 
         if (!_playing && PreviewCutsCheck.IsChecked == true)
         {

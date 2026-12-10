@@ -89,6 +89,50 @@ public partial class App : Application
 
     public static void SaveSettings() => SettingsStore.Save(Settings);
 
+    /// <summary>
+    /// Akzentfarbe anwenden (Reiter, Ränder, Knöpfe, Schalter): passend zum eigenen Farbverlauf, eine gewählte Farbe
+    /// oder die von Windows. Danach die durchscheinenden Glas-Töne daraus neu setzen.
+    /// </summary>
+    public static void ApplyAccent()
+    {
+        try
+        {
+            var hex = AccentColors.Resolve(Settings);
+            if (hex == null)
+            {
+                Wpf.Ui.Appearance.ApplicationAccentColorManager.ApplySystemAccent();
+            }
+            else
+            {
+                var shades = AccentColors.ShadesOf(hex);
+                Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
+                    ToColor(shades.System), ToColor(shades.Primary), ToColor(shades.Secondary), ToColor(shades.Tertiary));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Akzentfarbe konnte nicht gesetzt werden", ex);
+        }
+
+        var resources = Current.Resources;
+        if (Current.TryFindResource("AccentFillColorDefaultBrush") is System.Windows.Media.SolidColorBrush accent)
+        {
+            var c = accent.Color;
+            resources["AccentSoftBrush"] = Frozen(System.Windows.Media.Color.FromArgb(0x2E, c.R, c.G, c.B));
+            resources["AccentLineBrush"] = Frozen(System.Windows.Media.Color.FromArgb(0x66, c.R, c.G, c.B));
+        }
+    }
+
+    private static System.Windows.Media.Color ToColor(string hex) =>
+        (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+
+    private static System.Windows.Media.SolidColorBrush Frozen(System.Windows.Media.Color color)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     public static FfmpegPaths? LocateFfmpeg() =>
         FfmpegLocator.Locate(Settings.FfmpegPath, AppDirectory, Environment.GetEnvironmentVariable("PATH"));
 

@@ -58,3 +58,51 @@ public class ThemeTests
         Assert.Equal(30, loaded.Theme.Angle);
     }
 }
+
+public class AccentColorTests
+{
+    [Fact]
+    public void Auto_NimmtBuntesteFarbeDesVerlaufs()
+    {
+        var s = new AppSettings();
+        s.Theme.Enabled = true;
+        s.Theme.Colors = new List<string> { "#200122", "#6F0000" };
+        Assert.Equal("#6F0000", AccentColors.Resolve(s));
+    }
+
+    [Fact]
+    public void OhneVerlauf_OderWindows_GibtNull()
+    {
+        var s = new AppSettings();
+        Assert.Null(AccentColors.Resolve(s));
+        s.Theme.Enabled = true;
+        s.AccentColor = AccentColors.Windows;
+        Assert.Null(AccentColors.Resolve(s));
+    }
+
+    [Fact]
+    public void EigeneFarbe_GiltImmer()
+    {
+        var s = new AppSettings { AccentColor = "#3da5ff" };
+        Assert.Equal("#3DA5FF", AccentColors.Resolve(s));
+    }
+
+    [Fact]
+    public void Abstufungen_BleibenImFarbton_UndWerdenHeller()
+    {
+        // Dunkelrot aus Kevs Verlauf: bleibt rot (Grün = Blau), wird aber gut sichtbar.
+        var shades = AccentColors.ShadesOf("#6F0000");
+        foreach (var hex in new[] { shades.System, shades.Primary, shades.Secondary, shades.Tertiary })
+        {
+            Assert.Equal(hex.Substring(3, 2), hex.Substring(5, 2));
+            Assert.True(Convert.ToInt32(hex.Substring(1, 2), 16) > Convert.ToInt32(hex.Substring(3, 2), 16));
+        }
+
+        Assert.True(Convert.ToInt32(shades.Secondary.Substring(1, 2), 16) >= 0xE0);
+        Assert.True(string.CompareOrdinal(shades.Tertiary, shades.Secondary) > 0);
+
+        // Grau bleibt grau
+        var gray = AccentColors.ShadesOf("#808080");
+        Assert.Equal(gray.Secondary.Substring(1, 2), gray.Secondary.Substring(5, 2));
+    }
+}

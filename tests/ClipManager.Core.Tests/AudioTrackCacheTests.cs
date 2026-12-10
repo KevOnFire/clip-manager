@@ -25,6 +25,36 @@ public class AudioTrackCacheTests
     }
 
     [Fact]
+    public void ProgressOf_SchaetztAusHalbfertigenDateien()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "clippy-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var cache = new AudioTrackCache(dir, new SlowFakeRunner());
+            var clip = new ClipFile(@"C:\Clips\b.mp4", @"C:\Clips", 456, new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc));
+            var duration = TimeSpan.FromSeconds(1);
+
+            Assert.Equal(0, cache.ProgressOf(clip, 2, duration));
+
+            // Spur 0 fertig, Spur 1 halb geschrieben -> 75 %
+            File.WriteAllBytes(cache.PathFor(clip, 0), new byte[10]);
+            var half = (int)(AudioTrackCache.ExpectedWavBytes(duration) / 2);
+            File.WriteAllBytes(cache.PathFor(clip, 1)[..^4] + ".part.wav", new byte[half]);
+            Assert.Equal(0.75, cache.ProgressOf(clip, 2, duration), 2);
+
+            Assert.Equal(1, cache.ProgressOf(clip, 0, duration));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task SameClipTwiceAtOnce_RunsFfmpegOnlyOnce()
     {
         var dir = Path.Combine(Path.GetTempPath(), "clippy-test-" + Guid.NewGuid().ToString("N"));

@@ -42,6 +42,34 @@ public partial class MainWindow : FluentWindow
         _gameAudioTimer.Start();
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+    }
+
+    /// <summary>
+    /// Maximiert: an der Kante einer automatisch ausgeblendeten Taskleiste 2 Pixel frei lassen,
+    /// damit sie beim Drüberfahren mit der Maus wieder hochkommt.
+    /// </summary>
+    private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeScreen.WmWindowPosChanging && NativeScreen.IsZoomed(hwnd))
+        {
+            try
+            {
+                NativeScreen.KeepTaskbarReachable(lParam);
+            }
+            catch (Exception ex)
+            {
+                Core.Log.Error("Fenstergröße für die Taskleiste konnte nicht angepasst werden", ex);
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
     // ---------- Game-Audio (was OBS gerade erfasst) ----------
 
     private readonly DispatcherTimer _gameAudioTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -345,8 +373,10 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        var r = info.Monitor;
-        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+        // Bei automatisch ausgeblendeter Taskleiste unten (oder an einer anderen Kante) 2 Pixel frei lassen,
+        // sonst kommt sie im Vollbild beim Drüberfahren nicht hoch.
+        var r = Core.Screen.TaskbarGap.Fit(NativeScreen.ToPixel(info.Monitor), NativeScreen.ToPixel(info.Monitor), NativeScreen.AutoHideEdges(info.Monitor));
+        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height,
             NativeScreen.SwpNoZOrder | NativeScreen.SwpFrameChanged | NativeScreen.SwpNoOwnerZOrder);
     }
 
@@ -382,8 +412,6 @@ public partial class MainWindow : FluentWindow
         editor.SetNeighbors(_library.Neighbor(clip.Path, -1) != null, _library.Neighbor(clip.Path, 1) != null);
         _editor = editor;
         PageHost.Content = editor;
-        LibraryNav.Appearance = ControlAppearance.Primary;
-        SettingsNav.Appearance = ControlAppearance.Transparent;
         UpdateChrome();
     }
 
@@ -579,6 +607,7 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     public void ApplyTheme()
     {
+        App.ApplyAccent();
         UpdateThemeBrushes();
         var theme = App.Settings.Theme;
         if (theme.Enabled)
@@ -624,12 +653,28 @@ public partial class MainWindow : FluentWindow
     {
         var inEditor = _editor != null && ReferenceEquals(PageHost.Content, _editor);
         var inLibrary = ReferenceEquals(PageHost.Content, _library);
-        NavBar.Visibility = inEditor || inLibrary ? Visibility.Collapsed : Visibility.Visible;
-        TitleLogo.Visibility = inLibrary ? Visibility.Collapsed : Visibility.Visible;
+        var inSettings = ReferenceEquals(PageHost.Content, _settings);
+        NavBar.Visibility = inSettings ? Visibility.Visible : Visibility.Collapsed;
+        TitleLogo.Visibility = inEditor ? Visibility.Visible : Visibility.Collapsed;
         PlaceStatus(inLibrary ? _library.StatusHost : NavStatusHost);
         var fullscreen = _editor?.IsFullscreen == true && inEditor;
-        PageHost.Margin = fullscreen ? new Thickness(0) : inEditor ? new Thickness(0, 0, 0, 0) : new Thickness(16, 4, 16, 16);
+        PageHost.Margin = fullscreen || inEditor ? new Thickness(0) : inSettings ? new Thickness(16, 0, 16, 16) : new Thickness(16, 4, 16, 16);
+
+        // Wechsel zwischen Bibliothek, Editor und Einstellungen: neue Seite weich einblenden
+        var kind = inEditor ? 1 : inLibrary ? 2 : inSettings ? 3 : 0;
+        if (kind != _pageKind)
+        {
+            var first = _pageKind == 0;
+            _pageKind = kind;
+            if (!first && !fullscreen && kind != 0)
+            {
+                Motion.FadeIn(PageHost, 10, 220);
+            }
+        }
     }
+
+    /// <summary>Welche Seite zuletzt zu sehen war (1 Editor, 2 Bibliothek, 3 Einstellungen), für das Einblenden.</summary>
+    private int _pageKind;
 
     /// <summary>Hängt die Status-Anzeigen (Game-Audio, Speicher, Update, Version) in <paramref name="host"/> um.</summary>
     private void PlaceStatus(Wc.ContentControl host)
@@ -686,8 +731,6 @@ public partial class MainWindow : FluentWindow
         CloseFullscreenWindow();
         CloseEditor();
         PageHost.Content = _library;
-        LibraryNav.Appearance = ControlAppearance.Primary;
-        SettingsNav.Appearance = ControlAppearance.Transparent;
         UpdateChrome();
         if (IsLoaded)
         {
@@ -699,11 +742,11 @@ public partial class MainWindow : FluentWindow
 
     private void ShowSettings()
     {
+        LibraryNav.Style = (Style)FindResource("TabButton");
+        SettingsNav.Style = (Style)FindResource("TabButtonActive");
         CloseFullscreenWindow();
         CloseEditor();
         PageHost.Content = _settings;
-        LibraryNav.Appearance = ControlAppearance.Transparent;
-        SettingsNav.Appearance = ControlAppearance.Primary;
         UpdateChrome();
         _settings.Refresh();
     }
