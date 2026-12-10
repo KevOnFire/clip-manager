@@ -40,8 +40,8 @@ public static class AccentColors
     }
 
     /// <summary>
-    /// Grundfarben für Knöpfe, Schalter und Rahmen: bei „passend zum Design“ alle Farben des Verlaufs (dann gibt es
-    /// einen Farbverlauf wie im Hintergrund), sonst eine Farbe. <paramref name="windowsHex"/> = Akzentfarbe von Windows.
+    /// Grundfarben: bei „passend zum Design“ alle Farben des Verlaufs (Ränder bekommen dann einen Farbverlauf wie im
+    /// Hintergrund, Knöpfe die bunteste davon), sonst eine Farbe. <paramref name="windowsHex"/> = Akzentfarbe von Windows.
     /// </summary>
     public static IReadOnlyList<string> Stops(AppSettings settings, string windowsHex)
     {
@@ -60,7 +60,7 @@ public static class AccentColors
     }
 
     /// <summary>Alle Abstufungen für die Grundfarben (gleiche Reihenfolge wie die Farben).</summary>
-    public sealed record Palette(IReadOnlyList<Shades> Stops)
+    public sealed record Palette(IReadOnlyList<Shades> Stops, Shades Main)
     {
         public IReadOnlyList<string> Systems => Stops.Select(s => s.System).ToList();
 
@@ -71,14 +71,22 @@ public static class AccentColors
         public IReadOnlyList<string> Tertiaries => Stops.Select(s => s.Tertiary).ToList();
 
         /// <summary>Schrift auf Akzent-Flächen dunkel (bei sehr hellen Farben wie Gelb), sonst weiß.</summary>
-        public bool DarkText => Stops.Average(s => Luminance(s.Primary)) > 0.4;
+        public bool DarkText => Luminance(Main.Primary) > 0.4;
 
         /// <summary>Erkennungszeichen: gleiche Farben = gleiche Palette (dann muss nichts neu gesetzt werden).</summary>
-        public string Signature => string.Join(",", Stops.Select(s => s.Primary));
+        public string Signature => Main.Primary + "|" + string.Join(",", Stops.Select(s => s.Primary));
     }
 
-    public static Palette PaletteOf(IReadOnlyList<string> stops) =>
-        new(stops.Where(AppSettings.IsHexColor).DefaultIfEmpty("#3DA5FF").Select(ShadesOf).ToList());
+    /// <summary>
+    /// Abstufungen aller Grundfarben (für Ränder mit Verlauf) und <see cref="Palette.Main"/>: die eine feste
+    /// Akzentfarbe für Knöpfe, Schalter, Haken usw. = bunteste Farbe des Verlaufs (bei eigener Farbe oder
+    /// Windows-Farbe genau diese).
+    /// </summary>
+    public static Palette PaletteOf(IReadOnlyList<string> stops)
+    {
+        var valid = stops.Where(AppSettings.IsHexColor).DefaultIfEmpty("#3DA5FF").ToList();
+        return new(valid.Select(ShadesOf).ToList(), ShadesOf(FromGradient(valid)));
+    }
 
     /// <summary>Wahrgenommene Helligkeit (0 = schwarz, 1 = weiß), wie bei WCAG.</summary>
     public static double Luminance(string hex)

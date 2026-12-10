@@ -140,5 +140,42 @@ public class AccentColorTests
         Assert.False(AccentColors.PaletteOf(new[] { "#3DA5FF" }).DarkText);
         Assert.True(AccentColors.PaletteOf(new[] { "#FFC83D" }).DarkText);
         Assert.False(glut.DarkText);
+
+        // Knöpfe einfarbig: bunteste Farbe des Verlaufs, eine einzelne Farbe bleibt sie selbst
+        Assert.Equal(AccentColors.ShadesOf("#6F0000"), glut.Main);
+        Assert.Equal(AccentColors.ShadesOf("#3DA5FF"), AccentColors.PaletteOf(new[] { "#3DA5FF" }).Main);
+    }
+
+    [Fact]
+    public void Akzentfarben_HinzufuegenUndEntfernen_BleibenGemerkt()
+    {
+        var s = new AppSettings();
+        Assert.Equal(AccentColors.Choices, s.AccentChoiceList());
+
+        // Eigene Farbe kommt hinten dazu, doppelt nicht
+        s.AddAccentChoice("#12ab34");
+        s.AddAccentChoice("#12AB34");
+        Assert.Equal(AccentColors.Choices.Count + 1, s.AccentChoiceList().Count);
+        Assert.Equal("#12AB34", s.AccentChoiceList()[^1]);
+
+        // Übersteht Speichern/Laden (JSON)
+        var json = System.Text.Json.JsonSerializer.Serialize(s);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!;
+        Assert.Equal(s.AccentChoiceList(), loaded.AccentChoiceList());
+
+        // Entfernen; war es die gewählte Farbe, gilt wieder „passend zum Design“
+        loaded.AccentColor = "#12AB34";
+        Assert.True(loaded.RemoveAccentChoice("#12ab34"));
+        Assert.DoesNotContain("#12AB34", loaded.AccentChoiceList());
+        Assert.Equal(AccentColors.Auto, loaded.AccentColor);
+
+        // Auch Standardfarben lassen sich entfernen, andere Auswahl bleibt dann stehen
+        loaded.AccentColor = "#3DA5FF";
+        Assert.True(loaded.RemoveAccentChoice("#FF4D5E"));
+        Assert.Equal("#3DA5FF", loaded.AccentColor);
+        Assert.Equal(AccentColors.Choices.Count - 1, loaded.AccentChoiceList().Count);
+
+        loaded.ResetAccentChoices();
+        Assert.Equal(AccentColors.Choices, loaded.AccentChoiceList());
     }
 }

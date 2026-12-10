@@ -3,10 +3,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!--
         Glas-Design für Bibliothek, Einstellungen und Leiste oben (Variante C2.1).
-        AccentSoftBrush / AccentLineBrush setzt App.ApplyAccent passend zur Akzentfarbe neu.
+        AccentSoftBrush / AccentLineBrush / AccentFrameBrush setzt App.ApplyAccent passend zur Akzentfarbe neu.
+        Flächen sind einfarbig, Ränder (Frame/Line) bei „passend zum Design“ mit Farbverlauf.
     -->
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#2E3DA5FF" />
     <SolidColorBrush x:Key="AccentLineBrush" Color="#663DA5FF" />
+    <SolidColorBrush x:Key="AccentFrameBrush" Color="#3DA5FF" />
     <SolidColorBrush x:Key="GlassBrush" Color="#0DFFFFFF" />
     <SolidColorBrush x:Key="GlassDarkBrush" Color="#73000000" />
     <SolidColorBrush x:Key="GlassEdgeBrush" Color="#17FFFFFF" />
@@ -155,7 +157,7 @@
     </Style>
     <Style x:Key="TabButtonActive" BasedOn="{StaticResource TabButton}" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
@@ -214,7 +216,7 @@
     </Style>
     <Style x:Key="ChipButtonActive" BasedOn="{StaticResource ChipButton}" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     </Style>
     <Style x:Key="ChipButtonAdd" BasedOn="{StaticResource ChipButton}" TargetType="Button">
@@ -223,6 +225,11 @@
     </Style>
 
     <!-- Kleiner runder Knopf im Dock (Seite vor/zurück) -->
+    <!-- Gerade offene Seite (z. B. Zahnrad in den Einstellungen): getönt, Rand in der Akzentfarbe -->
+    <Style x:Key="GlassIconButtonActive" BasedOn="{StaticResource GlassIconButton}" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
+    </Style>
     <Style x:Key="DockRoundButton" BasedOn="{StaticResource GlassIconButton}" TargetType="Button">
         <Setter Property="Width" Value="30" />
         <Setter Property="Height" Value="30" />

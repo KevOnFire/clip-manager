@@ -122,31 +122,35 @@ public partial class App : Application
         _accentSignature = signature;
         try
         {
-            // Farb-Schlüssel von WPF-UI (und Schrift auf Akzent) mit der buntesten Farbe
-            var main = AccentColors.ShadesOf(AccentColors.FromGradient(palette.Primaries));
+            // Farb-Schlüssel von WPF-UI (und Schrift auf Akzent) mit der festen Akzentfarbe
+            var shades = palette.Main;
             Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
-                ToColor(main.System), ToColor(main.Primary), ToColor(main.Secondary), ToColor(main.Tertiary));
+                ToColor(shades.System), ToColor(shades.Primary), ToColor(shades.Secondary), ToColor(shades.Tertiary));
         }
         catch (Exception ex)
         {
             Log.Error("Akzentfarbe konnte nicht gesetzt werden", ex);
         }
 
-        var primary = Fill(palette.Primaries);
-        var secondary = Fill(palette.Secondaries);
-        var tertiary = Fill(palette.Tertiaries);
+        // Knöpfe, Schalter, Haken, Regler: eine feste Farbe (Kev, 10.12.: Verlauf auf Knöpfen war zu viel).
+        // Nur Ränder (AccentFrameBrush, AccentLineBrush) bekommen bei „passend zum Design“ den Farbverlauf.
+        var main = palette.Main;
+        var primary = Fill(new[] { main.Primary });
+        var secondary = Fill(new[] { main.Secondary });
+        var tertiary = Fill(new[] { main.Tertiary });
         var text = Frozen(palette.DarkText ? System.Windows.Media.Color.FromArgb(0xE6, 0, 0, 0) : System.Windows.Media.Colors.White);
         var textSoft = Frozen(palette.DarkText ? System.Windows.Media.Color.FromArgb(0x99, 0, 0, 0) : System.Windows.Media.Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF));
 
         var brushes = new Dictionary<string, System.Windows.Media.Brush>
         {
-            // Eigene Teile (Reiter, Ringe, Leuchten, Abzeichen, Balken)
+            // Eigene Teile: Flächen einfarbig, Ränder/Ringe mit Verlauf
             ["AccentFillColorDefaultBrush"] = secondary,
-            ["AccentFillColorSecondaryBrush"] = Fill(palette.Secondaries, 0.9),
-            ["AccentFillColorTertiaryBrush"] = Fill(palette.Secondaries, 0.8),
+            ["AccentFillColorSecondaryBrush"] = Fill(new[] { main.Secondary }, 0.9),
+            ["AccentFillColorTertiaryBrush"] = Fill(new[] { main.Secondary }, 0.8),
             ["SystemAccentBrush"] = secondary,
             ["SystemFillColorAttentionBrush"] = secondary,
-            ["AccentSoftBrush"] = Fill(palette.Secondaries, 0x2E / 255.0),
+            ["AccentSoftBrush"] = Fill(new[] { main.Secondary }, 0x2E / 255.0),
+            ["AccentFrameBrush"] = Fill(palette.Secondaries),
             ["AccentLineBrush"] = Fill(palette.Secondaries, 0x66 / 255.0),
             ["TextOnAccentFillColorPrimaryBrush"] = text,
             ["TextOnAccentFillColorSecondaryBrush"] = textSoft,
@@ -165,7 +169,7 @@ public partial class App : Application
             ["CheckBoxCheckGlyphForeground"] = text,
             ["ComboBoxBorderBrushFocused"] = secondary,
             ["ComboBoxItemPillFillBrush"] = primary,
-            ["HyperlinkButtonForeground"] = Fill(palette.Tertiaries),
+            ["HyperlinkButtonForeground"] = Fill(new[] { main.Tertiary }),
             ["HyperlinkButtonForegroundPointerOver"] = tertiary,
             ["HyperlinkButtonForegroundPressed"] = secondary,
             ["InfoBarInformationalSeverityIconBackground"] = primary,
@@ -222,7 +226,7 @@ public partial class App : Application
 
     private static ResourceDictionary? _accentDictionary;
 
-    /// <summary>Eine Farbe = einfarbig, mehrere = Verlauf von links nach rechts (wie bei den Knöpfen gewünscht).</summary>
+    /// <summary>Eine Farbe = einfarbig, mehrere = Verlauf von links nach rechts (nur für Ränder).</summary>
     private static System.Windows.Media.Brush Fill(IReadOnlyList<string> colors, double opacity = 1)
     {
         System.Windows.Media.Brush brush;

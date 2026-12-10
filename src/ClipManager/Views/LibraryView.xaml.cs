@@ -230,7 +230,10 @@ public partial class LibraryView : UserControl
     private void UpdatePageSize()
     {
         // Breite für die Kacheln: Steuerelement minus Bildlaufleiste.
-        var width = TileList.ActualWidth > 0 ? TileList.ActualWidth : ActualWidth - SystemParameters.VerticalScrollBarWidth;
+        // (Innenabstand der Liste abziehen: der ist nur Platz für den Leucht-Rand, das Panel bekommt ihn nicht.)
+        var width = TileList.ActualWidth > 0
+            ? TileList.ActualWidth - TileList.Padding.Left - TileList.Padding.Right
+            : ActualWidth - SystemParameters.VerticalScrollBarWidth;
         // Gleiche Spaltenzahl wie SpreadWrapPanel (rechts bleibt Platz für die Bildlaufleiste).
         var size = LibraryQuery.PageSizeFor(SpreadWrapPanel.UsableWidth(width, TileGutter), TileSlotWidth, RowsPerPage);
         if (size == _pageSize)

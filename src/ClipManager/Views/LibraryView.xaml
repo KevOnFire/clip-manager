@@ -296,7 +296,7 @@
                     Opacity="0"
                     Visibility="Collapsed">
                     <Border
-                        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
                         BorderThickness="3"
                         CornerRadius="14"
                         Opacity="0.7">
@@ -305,7 +305,7 @@
                         </Border.Effect>
                     </Border>
                     <Border
-                        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
                         BorderThickness="1.5"
                         CornerRadius="14" />
                 </Grid>
@@ -371,7 +371,7 @@
                         </Style>
                     </Grid.Style>
                     <Border
-                        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
                         BorderThickness="3"
                         CornerRadius="14">
                         <Border.Effect>
@@ -379,14 +379,14 @@
                         </Border.Effect>
                     </Border>
                     <Border
-                        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
                         BorderThickness="2"
                         CornerRadius="14" />
                 </Grid>
                 <!-- Rahmen, wenn ausgewählt: liegt genau auf dem Kachelrand, dazu ein weicher Schein -->
                 <Grid IsHitTestVisible="False" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}">
                     <Border
-                        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
                         BorderThickness="3"
                         CornerRadius="14"
                         Opacity="0.8">
@@ -395,7 +395,7 @@
                         </Border.Effect>
                     </Border>
                     <Border
-                        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource AccentFrameBrush}"
                         BorderThickness="2"
                         CornerRadius="14" />
                 </Grid>
@@ -705,10 +705,12 @@
                 Text="Füge den Ordner hinzu, in den OBS deine Clips speichert." />
         </StackPanel>
 
-        <!-- Kacheln -->
+        <!-- Kacheln. Die Liste ragt links/oben etwas raus (und ist innen um genauso viel eingerückt), damit der
+             Leucht-Rand und das Wachsen der Kacheln am Rand nicht abgeschnitten werden -->
         <ScrollViewer
             x:Name="TileScroller"
             Grid.Row="2"
+            Margin="-14,-10,0,0"
             Focusable="False"
             FocusVisualStyle="{x:Null}"
             HorizontalScrollBarVisibility="Disabled"
@@ -716,7 +718,7 @@
             Visibility="Collapsed">
             <ItemsControl
                 x:Name="TileList"
-                Padding="0,4,0,0"
+                Padding="14,14,0,14"
                 ItemTemplate="{StaticResource TileTemplate}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>

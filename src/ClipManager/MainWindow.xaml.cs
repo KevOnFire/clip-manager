@@ -46,7 +46,20 @@ public partial class MainWindow : FluentWindow
     {
         base.OnSourceInitialized(e);
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        try
+        {
+            // Clippy ist nie ein Vollbild-Spiel: Taskleiste darf maximiert hochkommen
+            NativeScreen.MarkNeverFullscreen(hwnd);
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("NonRudeHWND", ex);
+        }
+
         System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+        StateChanged += (_, _) => QueueMaximizedPadding();
+        SizeChanged += (_, _) => QueueMaximizedPadding();
+        LocationChanged += (_, _) => QueueMaximizedPadding();
     }
 
     /// <summary>
@@ -55,19 +68,92 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == NativeScreen.WmWindowPosChanging && NativeScreen.IsZoomed(hwnd))
+        try
         {
-            try
+            if (msg == NativeScreen.WmGetMinMaxInfo)
+            {
+                NativeScreen.FitMaximized(hwnd, lParam);
+            }
+            else if (msg == NativeScreen.WmWindowPosChanging && NativeScreen.IsZoomed(hwnd))
             {
                 NativeScreen.KeepTaskbarReachable(lParam);
             }
-            catch (Exception ex)
-            {
-                Core.Log.Error("Fenstergröße für die Taskleiste konnte nicht angepasst werden", ex);
-            }
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("Fenstergröße für die Taskleiste konnte nicht angepasst werden", ex);
         }
 
         return IntPtr.Zero;
+    }
+
+    private bool _paddingQueued;
+    private Wpf.Ui.Controls.ClientAreaBorder? _clientArea;
+
+    private void QueueMaximizedPadding()
+    {
+        if (_paddingQueued)
+        {
+            return;
+        }
+
+        _paddingQueued = true;
+        // Nach WPF-UI, das beim Maximieren rundum den ganzen Rahmen als Abstand setzt
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _paddingQueued = false;
+            FixMaximizedPadding();
+        }), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// WPF-UI rückt den Inhalt maximiert rundum um den Rahmen ein (der ragt über den Bildschirm). An der Kante mit
+    /// den 2 freien Pixeln ragt nichts raus, dort wäre sonst ein leerer Streifen. Deshalb Abstand = echter Überhang.
+    /// </summary>
+    private void FixMaximizedPadding()
+    {
+        if (WindowState != WindowState.Maximized)
+        {
+            return;
+        }
+
+        _clientArea ??= FindChild<Wpf.Ui.Controls.ClientAreaBorder>(this, 4);
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (_clientArea == null || hwnd == IntPtr.Zero || NativeScreen.OverhangOf(hwnd) is not { } over)
+        {
+            return;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var padding = new Thickness(over.Left / dpi.DpiScaleX, over.Top / dpi.DpiScaleY, over.Right / dpi.DpiScaleX, over.Bottom / dpi.DpiScaleY);
+        if (_clientArea.Padding != padding)
+        {
+            _clientArea.SetCurrentValue(System.Windows.Controls.Border.PaddingProperty, padding);
+        }
+    }
+
+    private static T? FindChild<T>(DependencyObject parent, int depth) where T : DependencyObject
+    {
+        if (depth < 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found)
+            {
+                return found;
+            }
+
+            if (FindChild<T>(child, depth - 1) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
     }
 
     // ---------- Game-Audio (was OBS gerade erfasst) ----------
@@ -746,8 +832,6 @@ public partial class MainWindow : FluentWindow
 
     private void ShowSettings()
     {
-        LibraryNav.Style = (Style)FindResource("TabButton");
-        SettingsNav.Style = (Style)FindResource("TabButtonActive");
         CloseFullscreenWindow();
         CloseEditor();
         var wasShown = ReferenceEquals(PageHost.Content, _settings);

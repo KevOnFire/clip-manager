@@ -96,6 +96,27 @@
                         FontWeight="Bold"
                         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                         Text="Clippy" />
+                    <!-- Wie in der Bibliothek: Knöpfe ganz rechts (Bibliothek, Zahnrad = gerade offen) -->
+                    <StackPanel
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Right"
+                        Orientation="Horizontal">
+                        <Button
+                            x:Name="LibraryNav"
+                            Click="LibraryNav_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="Bibliothek">
+                            <ui:SymbolIcon FontSize="18" Symbol="VideoClip24" />
+                        </Button>
+                        <Button
+                            x:Name="SettingsNav"
+                            Click="SettingsNav_Click"
+                            Style="{StaticResource GlassIconButtonActive}"
+                            ToolTip="Einstellungen">
+                            <ui:SymbolIcon FontSize="18" Symbol="Settings24" />
+                        </Button>
+                    </StackPanel>
                     <!-- Game-Audio, Speicher, Update, Version: hier oder unten im Dock der Bibliothek (wird im Code umgehängt) -->
                     <ContentControl
                         x:Name="NavStatusHost"
@@ -152,33 +173,25 @@
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                         </StackPanel>
                     </ContentControl>
-                    <!-- Reiter Bibliothek / Einstellungen -->
+                    <!-- Wo man gerade ist -->
                     <Border
                         Margin="0,0,12,0"
-                        Padding="3"
+                        Padding="12,6"
                         HorizontalAlignment="Left"
                         VerticalAlignment="Center"
                         Background="{StaticResource GlassDarkBrush}"
                         CornerRadius="10">
                         <StackPanel Orientation="Horizontal">
-                            <Button
-                                x:Name="LibraryNav"
-                                Click="LibraryNav_Click"
-                                Style="{StaticResource TabButton}">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Margin="0,0,7,0" FontSize="16" Symbol="VideoClip20" />
-                                    <TextBlock VerticalAlignment="Center" Text="Bibliothek" />
-                                </StackPanel>
-                            </Button>
-                            <Button
-                                x:Name="SettingsNav"
-                                Click="SettingsNav_Click"
-                                Style="{StaticResource TabButtonActive}">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Margin="0,0,7,0" FontSize="16" Symbol="Settings20" />
-                                    <TextBlock VerticalAlignment="Center" Text="Einstellungen" />
-                                </StackPanel>
-                            </Button>
+                            <ui:SymbolIcon
+                                Margin="0,0,7,0"
+                                FontSize="16"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Symbol="Settings20" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="Einstellungen" />
                         </StackPanel>
                     </Border>
                 </DockPanel>

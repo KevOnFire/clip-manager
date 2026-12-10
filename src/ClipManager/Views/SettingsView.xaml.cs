@@ -670,17 +670,18 @@ public partial class SettingsView : UserControl
 
         AccentModeList.Children.Clear();
         AccentModeList.Children.Add(AccentChip("Passend zum Design", isAuto, AccentColors.Auto,
-            App.Settings.Theme.Enabled ? "Knöpfe und Rahmen bekommen denselben Farbverlauf wie dein Design" : "Ohne eigenes Design wird die Windows-Farbe genommen"));
+            App.Settings.Theme.Enabled ? "Knöpfe in der kräftigsten Farbe deines Designs, Ränder mit seinem Farbverlauf" : "Ohne eigenes Design wird die Windows-Farbe genommen"));
         AccentModeList.Children.Add(AccentChip("Windows-Farbe", isWindows, AccentColors.Windows, "Akzentfarbe aus den Windows-Einstellungen"));
 
         AccentColorList.Children.Clear();
-        foreach (var hex in AccentColors.Choices)
+        var choices = App.Settings.AccentChoiceList();
+        foreach (var hex in choices)
         {
             AccentColorList.Children.Add(AccentSwatch(hex, isOwn && string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)));
         }
 
-        // Eigene Farbe, die nicht in der Auswahl ist, als eigenes Feld zeigen
-        if (isOwn && !AccentColors.Choices.Contains(current, StringComparer.OrdinalIgnoreCase))
+        // Gewählte Farbe, die (nicht mehr) in der Auswahl ist, trotzdem zeigen
+        if (isOwn && !choices.Contains(current, StringComparer.OrdinalIgnoreCase))
         {
             AccentColorList.Children.Add(AccentSwatch(current.ToUpperInvariant(), true));
         }
@@ -689,33 +690,58 @@ public partial class SettingsView : UserControl
         {
             Height = 36,
             Margin = new Thickness(4, 0, 0, 8),
-            Content = "Eigene Farbe …",
+            Content = "+ Farbe",
             Style = (Style)FindResource("ChipButtonAdd"),
-            ToolTip = "Eigene Akzentfarbe im Farbkreis aussuchen",
+            ToolTip = "Eigene Akzentfarbe im Farbkreis aussuchen. Sie bleibt in der Auswahl gespeichert.",
         };
         custom.Click += (_, _) =>
         {
             var before = App.Settings.AccentColor;
-            var start = AppSettings.IsHexColor(before) ? before : AccentColors.FromGradient(App.Settings.Theme.ValidColors());
+            var start = AppSettings.IsHexColor(before) ? before : AccentColors.PaletteOf(AccentColors.Stops(App.Settings, "#3DA5FF")).Main.Primary;
+            var picked = (string?)null;
             OpenColorWheel(
                 custom,
                 start,
                 hex =>
                 {
+                    picked = hex;
                     App.Settings.AccentColor = hex;
                     QueueAccent();
                 },
                 () =>
                 {
-                    if (!string.Equals(before, App.Settings.AccentColor, StringComparison.OrdinalIgnoreCase))
+                    if (picked != null)
                     {
+                        // Neue Farbe bleibt in der Auswahl und ist gleich gewählt
+                        App.Settings.AddAccentChoice(picked);
                         App.ApplyAccent();
                         App.SaveSettings();
-                        ShowAccent();
                     }
+
+                    ShowAccent();
                 });
         };
         AccentColorList.Children.Add(custom);
+
+        // Standardfarben zurückholen, wenn die Auswahl verändert wurde
+        if (App.Settings.AccentChoices != null && !choices.SequenceEqual(AccentColors.Choices, StringComparer.OrdinalIgnoreCase))
+        {
+            var reset = new Button
+            {
+                Height = 36,
+                Margin = new Thickness(4, 0, 0, 8),
+                Content = "Standardfarben",
+                Style = (Style)FindResource("ChipButton"),
+                ToolTip = "Auswahl auf die Standardfarben zurücksetzen (eigene Farben fallen weg)",
+            };
+            reset.Click += (_, _) =>
+            {
+                App.Settings.ResetAccentChoices();
+                App.SaveSettings();
+                ShowAccent();
+            };
+            AccentColorList.Children.Add(reset);
+        }
     }
 
     private Button AccentChip(string text, bool active, string value, string tip)
@@ -740,10 +766,32 @@ public partial class SettingsView : UserControl
             Height = 36,
             Margin = new Thickness(0, 0, 8, 8),
             Cursor = System.Windows.Input.Cursors.Hand,
-            ToolTip = hex,
+            ToolTip = $"{hex} (Rechtsklick: entfernen)",
             Template = RoundSwatchTemplate(ToBrush(hex), selected),
         };
         swatch.Click += (_, _) => SetAccent(hex);
+
+        // Rechtsklick = aus der Auswahl entfernen (wie bei den Kategorien)
+        var remove = new MenuItem
+        {
+            Header = "Farbe entfernen",
+            Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Delete24 },
+        };
+        remove.Click += (_, _) =>
+        {
+            var wasCurrent = string.Equals(App.Settings.AccentColor?.Trim(), hex, StringComparison.OrdinalIgnoreCase);
+            App.Settings.RemoveAccentChoice(hex);
+            if (wasCurrent)
+            {
+                ThemeChanged(saveNow: true);
+            }
+            else
+            {
+                App.SaveSettings();
+                ShowAccent();
+            }
+        };
+        swatch.ContextMenu = new ContextMenu { Items = { remove } };
         return swatch;
     }
 
