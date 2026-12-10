@@ -196,6 +196,27 @@ public class OverlayTests
     }
 
     [Fact]
+    public void Blur_RoundAndLockAspect_SurviveCloneAndJson()
+    {
+        var item = new OverlayItem { Kind = OverlayKind.Blur, X = 0.1, Y = 0.1, W = 0.2, H = 0.2, Round = true, LockAspect = true };
+        var copy = item.Clone();
+        Assert.True(copy.Round);
+        Assert.True(copy.LockAspect);
+        Assert.Equal("Unschärfe (Kreis)", copy.Label);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(item);
+        var back = System.Text.Json.JsonSerializer.Deserialize<OverlayItem>(json)!;
+        Assert.True(back.Round);
+        Assert.True(back.LockAspect);
+
+        // Alte Einträge ohne die Felder: Viereck, nicht gesperrt
+        var old = System.Text.Json.JsonSerializer.Deserialize<OverlayItem>("{\"Kind\":2,\"W\":0.2,\"H\":0.2}")!;
+        Assert.False(old.Round);
+        Assert.False(old.LockAspect);
+        Assert.Equal("Unschärfe", old.Label);
+    }
+
+    [Fact]
     public void BlurRadius_ScalesWithHeight_AndFitsArea()
     {
         Assert.Equal(12, OverlayLayout.BlurRadius(12, 540, new PixelRect(0, 0, 400, 400)));

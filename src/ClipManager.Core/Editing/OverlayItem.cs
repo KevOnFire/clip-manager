@@ -49,6 +49,12 @@ public sealed class OverlayItem
     /// <summary>Box/Kreis: gefüllt (sonst nur Rand).</summary>
     public bool Fill { get; set; }
 
+    /// <summary>Unschärfe: als Kreis/Oval statt Viereck.</summary>
+    public bool Round { get; set; }
+
+    /// <summary>Seitenverhältnis beim Größe-Ändern beibehalten (wie mit Shift).</summary>
+    public bool LockAspect { get; set; }
+
     /// <summary>Unschärfe-Stärke (1–40, bezogen auf ein 540 Pixel hohes Bild).</summary>
     public double Blur { get; set; } = DefaultBlur;
 
@@ -145,7 +151,7 @@ public sealed class OverlayItem
     {
         OverlayKind.Box => "Box",
         OverlayKind.Ellipse => "Kreis",
-        OverlayKind.Blur => "Unschärfe",
+        OverlayKind.Blur => Round ? "Unschärfe (Kreis)" : "Unschärfe",
         OverlayKind.Text => string.IsNullOrWhiteSpace(Text) ? "Text" : Text!.Trim(),
         OverlayKind.Pen => "Stift",
         OverlayKind.Image => "Bild",

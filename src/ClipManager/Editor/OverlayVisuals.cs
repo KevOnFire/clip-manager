@@ -237,7 +237,9 @@ internal static class OverlayVisuals
 
     /// <summary>
     /// Vorschau der Unschärfe: zeigt den Bildausschnitt des Videos darunter verwischt.
-    /// Das Element wird wie das Objekt gedreht, der Bildausschnitt deshalb zurückgedreht.
+    /// Das Element wird wie das Objekt gedreht, das Videobild deshalb zurückgedreht.
+    /// Außerhalb des Bildes wird das Video gespiegelt weitergeführt (wie FFmpeg beim Export),
+    /// sonst mischt die Unschärfe am Bildrand Durchsichtiges hinein und der Rand bleibt scharf.
     /// </summary>
     public static void UpdateBlurPreview(Grid host, OverlayItem item, Visual video, double frameWidth, double frameHeight)
     {
@@ -248,13 +250,6 @@ internal static class OverlayVisuals
         var cx = item.X * frameWidth + w / 2;
         var cy = item.Y * frameHeight + h / 2;
 
-        // Ausschnitt groß genug für das gedrehte, um "pad" vergrößerte Rechteck
-        var a = item.Rotation * Math.PI / 180;
-        var cos = Math.Abs(Math.Cos(a));
-        var sin = Math.Abs(Math.Sin(a));
-        var bw = (w + 2 * pad) * cos + (h + 2 * pad) * sin;
-        var bh = (w + 2 * pad) * sin + (h + 2 * pad) * cos;
-
         if (host.Children.Count == 0 || host.Children[0] is not Rectangle rect)
         {
             host.Children.Clear();
@@ -263,18 +258,20 @@ internal static class OverlayVisuals
         }
 
         host.ClipToBounds = true;
+        host.Clip = item.Round ? new EllipseGeometry(new Rect(0, 0, w, h)) : null;
         rect.Margin = new Thickness(-pad);
         var rw = w + 2 * pad;
         var rh = h + 2 * pad;
-        // Rechteck-Koordinaten: Mitte bei (rw/2, rh/2). Ausschnitt (bw × bh um die Mitte) passend hineinlegen.
+        // Rechteck-Koordinaten: Mitte bei (rw/2, rh/2) = Bildpunkt (cx, cy). Das ganze Videobild dort hineinlegen,
+        // drumherum gespiegelte Kacheln (FlipXY), damit es über den Bildrand hinaus Bildinhalt gibt.
         var brush = new VisualBrush(video)
         {
             ViewboxUnits = BrushMappingMode.Absolute,
-            Viewbox = new Rect(cx - bw / 2, cy - bh / 2, bw, bh),
+            Viewbox = new Rect(0, 0, frameWidth, frameHeight),
             ViewportUnits = BrushMappingMode.Absolute,
-            Viewport = new Rect(rw / 2 - bw / 2, rh / 2 - bh / 2, bw, bh),
+            Viewport = new Rect(rw / 2 - cx, rh / 2 - cy, frameWidth, frameHeight),
             Stretch = Stretch.Fill,
-            TileMode = TileMode.None,
+            TileMode = TileMode.FlipXY,
             Transform = item.Rotation == 0 ? Transform.Identity : new RotateTransform(-item.Rotation, rw / 2, rh / 2),
         };
         rect.Fill = brush;
@@ -321,7 +318,9 @@ internal static class OverlayVisuals
                 continue;
             }
 
-            FrameworkElement element = blur ? new Rectangle { Fill = Brushes.White } : CreateContent(item, frameWidth, frameHeight);
+            FrameworkElement element = blur
+                ? item.Round ? new Ellipse { Fill = Brushes.White } : new Rectangle { Fill = Brushes.White }
+                : CreateContent(item, frameWidth, frameHeight);
             var path = System.IO.Path.Combine(folder, name + ".png");
             Render(element, item, bounds, frameWidth, frameHeight, blur, path);
             layers.Add(new OverlayLayer(

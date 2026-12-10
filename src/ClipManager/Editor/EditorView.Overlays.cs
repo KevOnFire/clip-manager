@@ -610,7 +610,7 @@ public partial class EditorView
                 var oh = orig.H * fh;
                 var nw = Math.Max(8, ow + lx);
                 var nh = Math.Max(8, oh + ly);
-                if (shift)
+                if (shift || orig.LockAspect)
                 {
                     var scale = Math.Max(nw / ow, nh / oh);
                     nw = Math.Max(8, ow * scale);
@@ -1064,7 +1064,21 @@ public partial class EditorView
 
         if (item is { Kind: OverlayKind.Blur })
         {
+            AddToggle("Viereck", "Unschärfe als Viereck", !item.Round, () => _timeline?.UpdateOverlay(item.Id, o => o.Round = false), new Thickness(0, 0, 2, 0));
+            AddToggle("Kreis", "Unschärfe als Kreis/Oval", item.Round, () => _timeline?.UpdateOverlay(item.Id, o => o.Round = true));
             AddSlider("Unschärfe", OverlayItem.MinBlur, OverlayItem.MaxBlur, item.Blur, v => v.ToString("0"), (o, v) => o.Blur = v, item.Id);
+        }
+
+        if (item is { Kind: not OverlayKind.Pen })
+        {
+            AddToggle(
+                "Seitenverhältnis",
+                item.LockAspect
+                    ? "Seitenverhältnis ist gesperrt: Größe ändern behält die Form. Klicken zum Entsperren"
+                    : "Seitenverhältnis sperren: Größe ändern behält die Form (geht auch mit Shift beim Ziehen)",
+                item.LockAspect,
+                () => _timeline?.UpdateOverlay(item.Id, o => o.LockAspect = !o.LockAspect),
+                icon: item.LockAspect ? Wpf.Ui.Controls.SymbolRegular.LockClosed16 : Wpf.Ui.Controls.SymbolRegular.LockOpen16);
         }
 
         if (kind == OverlayKind.Pen || item is { Kind: OverlayKind.Box or OverlayKind.Ellipse, Fill: false })
@@ -1139,6 +1153,32 @@ public partial class EditorView
         border.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("BorderThickness") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
         template.VisualTree = border;
         return template;
+    }
+
+    /// <summary>Umschalt-Knopf in der Eigenschaften-Leiste: eingeschaltet = Akzentfarbe.</summary>
+    private void AddToggle(string text, string tip, bool active, Action action, Thickness? margin = null, Wpf.Ui.Controls.SymbolRegular? icon = null)
+    {
+        var button = new Wpf.Ui.Controls.Button
+        {
+            Content = text,
+            Padding = new Thickness(8, 3, 8, 3),
+            Margin = margin ?? new Thickness(0, 0, 8, 0),
+            FontSize = 12,
+            Focusable = false,
+            Appearance = active ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary,
+            ToolTip = tip,
+        };
+        if (icon is { } symbol)
+        {
+            button.Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = symbol, FontSize = 14 };
+        }
+
+        button.Click += (_, _) =>
+        {
+            action();
+            BuildOverlayProps();
+        };
+        OverlayPropsPanel.Children.Add(button);
     }
 
     private void AddPropButton(string text, string tip, bool enabled, Action action)
