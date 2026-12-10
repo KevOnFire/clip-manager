@@ -16,12 +16,13 @@ internal static class ThumbnailImages
     private static readonly Dictionary<string, LinkedListNode<KeyValuePair<string, BitmapSource>>> Map = new(StringComparer.OrdinalIgnoreCase);
     private static readonly LinkedList<KeyValuePair<string, BitmapSource>> Order = new();
 
-    /// <summary>Ändert sich die Datei (Größe/Zeit), gilt das alte Bild nicht mehr.</summary>
-    private static string KeyOf(ClipFile clip) => $"{clip.Path}|{clip.SizeBytes}|{clip.ModifiedUtc.Ticks}";
+    /// <summary>Ändert sich die Datei (Größe/Zeit) oder die Stelle (geschnittener Anfang), gilt das alte Bild nicht mehr.</summary>
+    private static string KeyOf(ClipFile clip, TimeSpan? at) =>
+        $"{clip.Path}|{clip.SizeBytes}|{clip.ModifiedUtc.Ticks}|{at?.TotalSeconds:0.##}";
 
-    public static BitmapSource? TryGet(ClipFile clip)
+    public static BitmapSource? TryGet(ClipFile clip, TimeSpan? at = null)
     {
-        if (!Map.TryGetValue(KeyOf(clip), out var node))
+        if (!Map.TryGetValue(KeyOf(clip, at), out var node))
         {
             return null;
         }
@@ -32,10 +33,10 @@ internal static class ThumbnailImages
     }
 
     /// <summary>Bild aus der Datei im Hintergrund entpacken und merken.</summary>
-    public static async Task<BitmapSource?> LoadAsync(ClipFile clip, string file)
+    public static async Task<BitmapSource?> LoadAsync(ClipFile clip, string file, TimeSpan? at = null)
     {
         var image = await Task.Run(() => Decode(file));
-        var key = KeyOf(clip);
+        var key = KeyOf(clip, at);
         if (Map.TryGetValue(key, out var old))
         {
             Order.Remove(old);

@@ -221,6 +221,12 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
 
     public bool ShowSelectCircle => _selectionMode && !_isSelected;
 
+    /// <summary>Was nach dem Schneiden übrig bleibt (leer = ungeschnitten). Hover-Vorschau läuft nur darin.</summary>
+    public IReadOnlyList<ClipManager.Core.Editing.TimeRange> KeptRanges { get; set; } = Array.Empty<ClipManager.Core.Editing.TimeRange>();
+
+    /// <summary>Stelle, von der das angezeigte Vorschaubild stammt (null = Standardstelle).</summary>
+    public TimeSpan? ThumbnailAt { get; set; }
+
     public ImageSource? Thumbnail
     {
         get => _thumbnail;
