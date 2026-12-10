@@ -24,11 +24,13 @@ https://github.com/user-attachments/assets/8d4500fe-e0c5-4a80-b141-20b9b651ac55
 
 ## Programm herunterladen
 
-1. Rechts auf **Releases** klicken und beim neuesten Release **ClipManager-win-x64.zip** herunterladen.
-2. ZIP entpacken, z.B. auf den Desktop oder nach Dokumente (nicht nach "Programme", sonst klappen Updates nicht).
-3. `ClipManager.exe` starten. Windows fragt beim ersten Mal evtl. nach ("Windows hat den PC geschützt"): **Weitere Informationen → Trotzdem ausführen**.
+1. Rechts auf **Releases** klicken und beim neuesten Release **Clippy-Setup.exe** herunterladen.
+2. Starten. Windows fragt beim ersten Mal evtl. nach ("Windows hat den PC geschützt"): **Weitere Informationen → Trotzdem ausführen**.
+3. Im Assistenten wählen: nur für dich oder für alle Benutzer, Zielordner, Desktop-Symbol und Startmenü-Eintrag.
 
-Der Ordner `ffmpeg` muss neben der `ClipManager.exe` liegen bleiben. Neue Versionen installierst du danach direkt im Programm: links unten erscheint **Update auf …**.
+Neue Versionen installierst du danach direkt im Programm: unten erscheint **Update auf …**. Entfernen geht wie bei jedem Programm über Windows-Einstellungen → Apps.
+
+**Ohne Installer:** `ClipManager-win-x64.zip` herunterladen, entpacken (nicht nach "Programme") und `ClipManager.exe` starten. Der Ordner `ffmpeg` muss daneben liegen bleiben.
 
 > Die Datei heißt aus technischen Gründen weiter `ClipManager.exe`, damit der Update-Knopf in älteren Versionen funktioniert.
 
@@ -47,7 +49,7 @@ Der Ordner `ffmpeg` muss neben der `ClipManager.exe` liegen bleiben. Neue Versio
 | 4 | Export fürs Discord-Limit, Drag-and-Drop | fertig |
 | 5 | Audiospuren einzeln bearbeiten | fertig |
 | 6 | Feinschliff (Design, Kategorien, Vollbild …) | großteils fertig |
-| 7 | Installer und Ersteinrichtung für andere | offen |
+| 7 | Installer und Ersteinrichtung für andere | Installer und OBS-Einrichtung fertig |
 
 ## Credits
 

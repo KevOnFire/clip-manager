@@ -65,6 +65,40 @@ jobs:
           path: publish/
           retention-days: 30
 
+      # Installer (Clippy-Setup.exe) mit Inno Setup, siehe installer/Clippy.iss
+      - name: Installer bauen
+        shell: pwsh
+        run: |
+          $inno = Join-Path $env:RUNNER_TEMP 'inno'
+          # Feste Version (von jrsoftware.org/isdl.php), damit der Build nicht plötzlich anders aussieht
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile (Join-Path $env:RUNNER_TEMP 'is.exe')
+          Start-Process (Join-Path $env:RUNNER_TEMP 'is.exe') -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=`"$inno`""
+          $iscc = Join-Path $inno 'ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "Inno Setup wurde nicht installiert" }
+          $text = $env:APP_VERSION
+          if ($env:INFO_VERSION -like '*-beta') { $text = "$env:APP_VERSION Beta" }
+          & $iscc /Q "/DAppVersion=$env:APP_VERSION" "/DAppVersionText=$text" "/DSourceDir=$((Resolve-Path publish).Path)" installer/Clippy.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer konnte nicht gebaut werden" }
+          Get-Item setup-out/Clippy-Setup.exe | Select-Object Name, Length
+
+      # Installer einmal durchklicken (installieren, Update-Modus, deinstallieren) und jede Seite fotografieren
+      - name: Installer testen
+        shell: pwsh
+        run: pwsh -File installer/installer-testen.ps1 -Setup setup-out/Clippy-Setup.exe -Out installer-bilder
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Installer-Bilder
+          path: installer-bilder/
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clippy-Setup
+          path: setup-out/Clippy-Setup.exe
+          retention-days: 30
+
       # Changelog-Text: Abschnitt "## Changelog" aus der PR-Beschreibung (bis zur nächsten ##-Überschrift),
       # sonst der PR-Titel. Landet als Text im Release, das Programm zeigt ihn nach dem Update an.
 
@@ -84,7 +118,7 @@ jobs:
             if ($pr.body -match '(?ms)^##\s*Changelog\s*$(.*?)(?=^##\s|\z)' -and $Matches[1].Trim()) { $notes = $Matches[1].Trim() }
           }
           Compress-Archive -Path publish/* -DestinationPath ClipManager-win-x64.zip
-          gh release create "v$env:APP_VERSION" ClipManager-win-x64.zip --title "Clippy $env:APP_VERSION" --notes "$notes"
+          gh release create "v$env:APP_VERSION" ClipManager-win-x64.zip setup-out/Clippy-Setup.exe --title "Clippy $env:APP_VERSION" --notes "$notes"
 
           # Beta-Versionen von PRs, die schon gemergt oder geschlossen sind, aufräumen
           $releases = gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json
@@ -117,5 +151,5 @@ jobs:
           }
 
           Compress-Archive -Path publish/* -DestinationPath ClipManager-win-x64.zip
-          gh release create "v$env:INFO_VERSION" ClipManager-win-x64.zip --prerelease --target "$env:PR_BRANCH" `
+          gh release create "v$env:INFO_VERSION" ClipManager-win-x64.zip setup-out/Clippy-Setup.exe --prerelease --target "$env:PR_BRANCH" `
             --title "Clippy $env:APP_VERSION Beta (PR #$env:PR_NUMBER)" --notes "$notes"

@@ -13,7 +13,8 @@ public sealed record ReleaseInfo(
     string? Notes,
     long SizeBytes,
     bool IsBeta = false,
-    DateTimeOffset? PublishedAt = null);
+    DateTimeOffset? PublishedAt = null,
+    string? SetupUrl = null);
 
 /// <summary>
 /// Fragt bei GitHub nach dem neuesten Release. Jedes Release enthält die Datei
@@ -24,6 +25,9 @@ public sealed class UpdateChecker
     public const string Owner = "KevOnFire";
     public const string Repository = "clip-manager";
     public const string AssetName = "ClipManager-win-x64.zip";
+
+    /// <summary>Installer (Inno Setup). Installierte Versionen aktualisieren sich damit statt mit der ZIP.</summary>
+    public const string SetupAssetName = "Clippy-Setup.exe";
 
     private readonly HttpClient _http;
 
@@ -42,8 +46,8 @@ public sealed class UpdateChecker
     /// </summary>
     public static string FeedUrl => $"https://github.com/{Owner}/{Repository}/releases.atom";
 
-    public static string DownloadUrlFor(string tag) =>
-        $"https://github.com/{Owner}/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}";
+    public static string DownloadUrlFor(string tag, string asset = AssetName) =>
+        $"https://github.com/{Owner}/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{asset}";
 
     /// <summary>Warum die letzte Abfrage nichts geliefert hat (für die Anzeige), sonst null.</summary>
     public string? LastError { get; private set; }
@@ -164,7 +168,7 @@ public sealed class UpdateChecker
                 var beta = tag.EndsWith("-beta", StringComparison.OrdinalIgnoreCase);
                 DateTimeOffset? updated = DateTimeOffset.TryParse((string?)entry.Element(atom + "updated"), out var d) ? d : null;
                 var notes = HtmlToText((string?)entry.Element(atom + "content"));
-                list.Add(new ReleaseInfo(version, tag, DownloadUrlFor(tag), notes, 0, beta, updated));
+                list.Add(new ReleaseInfo(version, tag, DownloadUrlFor(tag), notes, 0, beta, updated, DownloadUrlFor(tag, SetupAssetName)));
             }
 
             return list.OrderByDescending(r => Normalize(r.Version)).ThenBy(r => r.IsBeta).ToList();
@@ -252,18 +256,34 @@ public sealed class UpdateChecker
                 return null;
             }
 
+            string? downloadUrl = null, setupUrl = null;
+            long size = 0;
             foreach (var asset in assets.EnumerateArray())
             {
-                if (asset.TryGetProperty("name", out var name) && name.GetString() == AssetName
-                    && asset.TryGetProperty("browser_download_url", out var url) && url.GetString() is { } downloadUrl)
+                if (!asset.TryGetProperty("name", out var name)
+                    || !asset.TryGetProperty("browser_download_url", out var url) || url.GetString() is not { } assetUrl)
                 {
-                    var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
-                    var size = asset.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;
-                    var beta = root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True;
-                    DateTimeOffset? published = root.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String
-                        && DateTimeOffset.TryParse(p.GetString(), out var date) ? date : null;
-                    return new ReleaseInfo(version, tag, downloadUrl, notes, size, beta, published);
+                    continue;
                 }
+
+                if (name.GetString() == AssetName)
+                {
+                    downloadUrl = assetUrl;
+                    size = asset.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;
+                }
+                else if (name.GetString() == SetupAssetName)
+                {
+                    setupUrl = assetUrl;
+                }
+            }
+
+            if (downloadUrl != null)
+            {
+                var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
+                var beta = root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True;
+                DateTimeOffset? published = root.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String
+                    && DateTimeOffset.TryParse(p.GetString(), out var date) ? date : null;
+                return new ReleaseInfo(version, tag, downloadUrl, notes, size, beta, published, setupUrl);
             }
 
             return null;
