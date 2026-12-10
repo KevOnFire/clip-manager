@@ -70,7 +70,8 @@ jobs:
         shell: pwsh
         run: |
           $inno = Join-Path $env:RUNNER_TEMP 'inno'
-          Invoke-WebRequest 'https://jrsoftware.org/download.php/is.exe' -OutFile (Join-Path $env:RUNNER_TEMP 'is.exe')
+          # Feste Version (von jrsoftware.org/isdl.php), damit der Build nicht plötzlich anders aussieht
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile (Join-Path $env:RUNNER_TEMP 'is.exe')
           Start-Process (Join-Path $env:RUNNER_TEMP 'is.exe') -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=`"$inno`""
           $iscc = Join-Path $inno 'ISCC.exe'
           if (-not (Test-Path $iscc)) { throw "Inno Setup wurde nicht installiert" }
