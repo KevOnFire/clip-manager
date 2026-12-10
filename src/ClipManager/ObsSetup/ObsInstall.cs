@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
 using ClipManager.Core;
+using ClipManager.Core.Obs;
 using NAudio.CoreAudioApi;
 
 namespace ClipManager.ObsSetup;
@@ -177,6 +178,63 @@ internal sealed class ObsInstall
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return File.Exists(Path.Combine(roaming, "Spotify", "Spotify.exe"))
             || File.Exists(Path.Combine(local, "Microsoft", "WindowsApps", "Spotify.exe"));
+    }
+
+    /// <summary>
+    /// Installierte Browser aus der Windows-Liste „StartMenuInternet“ (dort trägt sich jeder Browser ein,
+    /// der Standardbrowser werden kann), für Rechner und Nutzer. Ergebnis ohne doppelte exe.
+    /// </summary>
+    public static IReadOnlyList<ObsApp> InstalledBrowsers()
+    {
+        var result = new List<ObsApp>();
+        var roots = new List<RegistryKey>();
+        try
+        {
+            roots.Add(RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64));
+            roots.Add(RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32));
+            roots.Add(RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default));
+            foreach (var root in roots)
+            {
+                using var list = root.OpenSubKey(@"SOFTWARE\Clients\StartMenuInternet");
+                if (list is null)
+                {
+                    continue;
+                }
+
+                foreach (var name in list.GetSubKeyNames())
+                {
+                    using var command = list.OpenSubKey(name + @"\shell\open\command");
+                    if (command?.GetValue(null) is not string line || line.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    // „"C:\…\chrome.exe" --irgendwas“ → Pfad bis zur exe
+                    var path = line.StartsWith('"') ? line[1..Math.Max(1, line.IndexOf('"', 1))] : line.Split(' ')[0];
+                    var app = ObsSetupPlan.BrowserFor(path);
+                    if (!app.Exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        || result.Any(r => string.Equals(r.Exe, app.Exe, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    result.Add(app);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Browser suchen", ex);
+        }
+        finally
+        {
+            foreach (var root in roots)
+            {
+                root.Dispose();
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Mikrofone (aktive Aufnahmegeräte) für die Auswahl; vorne „kein Mikro“ und „Standard“.</summary>

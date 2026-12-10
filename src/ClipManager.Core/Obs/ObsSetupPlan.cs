@@ -30,9 +30,12 @@ public enum ObsAudioKind
     Microphone,
     /// <summary>Anwendungs-Audioaufnahme Discord.</summary>
     Discord,
-    /// <summary>Anwendungs-Audioaufnahme Spotify.</summary>
-    Spotify,
+    /// <summary>Anwendungs-Audioaufnahme für Spotify und Browser (alle auf einer Spur).</summary>
+    Media,
 }
+
+/// <summary>Ein Programm, dessen Ton per Anwendungs-Audioaufnahme auf eine Spur kommt.</summary>
+public sealed record ObsApp(string Name, string Exe, string WindowClass = "Chrome_WidgetWin_1");
 
 /// <summary>Eine Tonspur im OBS-Setup: Nummer 1..6, Name (auch in Clippy), was drauf landet.</summary>
 public sealed record ObsTrack(int Number, string Name, ObsAudioKind Kind);
@@ -64,10 +67,12 @@ public sealed record ObsSetupOptions
     /// <summary>Mikrofon: OBS-Geräte-ID (WASAPI-ID oder „default“), null = kein Mikro.</summary>
     public string? MicrophoneId { get; init; } = "default";
     public bool Discord { get; init; } = true;
-    public bool Spotify { get; init; } = true;
 
-    /// <summary>Taste zum Clippen, z.B. „F9“ (OBS-Name wird daraus gebaut), leer = keine.</summary>
-    public string Hotkey { get; init; } = "F9";
+    /// <summary>Programme für die Spur „Spotify &amp; Browser“ (leer = keine solche Spur).</summary>
+    public IReadOnlyList<ObsApp> MediaApps { get; init; } = new[] { ObsSetupPlan.Spotify };
+
+    /// <summary>Taste zum Clippen als OBS-Name, z.B. „OBS_KEY_F9“ oder „OBS_KEY_MOUSE4“, leer = keine.</summary>
+    public string Hotkey { get; init; } = "OBS_KEY_F9";
     public bool HotkeyCtrl { get; init; }
     public bool HotkeyShift { get; init; }
     public bool HotkeyAlt { get; init; }
@@ -99,8 +104,42 @@ public static class ObsSetupPlan
 
     public static ObsQualityPreset PresetFor(ObsQuality quality) => Presets.First(p => p.Quality == quality);
 
+    public static ObsApp Spotify { get; } = new("Spotify", "Spotify.exe");
+
+    /// <summary>Bekannte Browser (exe → Name und Fensterklasse). Unbekannte bekommen den exe-Namen.</summary>
+    public static IReadOnlyList<ObsApp> KnownBrowsers { get; } = new[]
+    {
+        new ObsApp("Chrome", "chrome.exe"),
+        new ObsApp("Edge", "msedge.exe"),
+        new ObsApp("Firefox", "firefox.exe", "MozillaWindowClass"),
+        new ObsApp("Opera", "opera.exe"),
+        new ObsApp("Brave", "brave.exe"),
+        new ObsApp("Vivaldi", "vivaldi.exe"),
+        new ObsApp("Zen", "zen.exe", "MozillaWindowClass"),
+        new ObsApp("LibreWolf", "librewolf.exe", "MozillaWindowClass"),
+        new ObsApp("Arc", "Arc.exe"),
+    };
+
+    /// <summary>Browser zu einer exe (Pfad oder Name). Unbekannte heißen wie die exe.</summary>
+    public static ObsApp BrowserFor(string exePathOrName)
+    {
+        // Auch unter Linux (Tests) an \ trennen: die Pfade kommen aus der Windows-Registry.
+        var trimmed = exePathOrName.Trim().Trim('"');
+        var exe = trimmed[(trimmed.LastIndexOfAny(new[] { '\\', '/' }) + 1)..];
+        return KnownBrowsers.FirstOrDefault(b => string.Equals(b.Exe, exe, StringComparison.OrdinalIgnoreCase))
+            ?? new ObsApp(exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe, exe);
+    }
+
+    /// <summary>Name der Spur für Spotify/Browser: „Spotify &amp; Browser“, „Spotify“ oder „Browser“.</summary>
+    public static string MediaTrackName(IReadOnlyList<ObsApp> apps)
+    {
+        var spotify = apps.Any(a => string.Equals(a.Exe, Spotify.Exe, StringComparison.OrdinalIgnoreCase));
+        var browser = apps.Any(a => !string.Equals(a.Exe, Spotify.Exe, StringComparison.OrdinalIgnoreCase));
+        return spotify && browser ? "Spotify & Browser" : spotify ? "Spotify" : "Browser";
+    }
+
     /// <summary>
-    /// Spuren der Reihe nach: 1 alles, 2 Spiel, dann Mikro, Discord, Spotify – nur die gewählten,
+    /// Spuren der Reihe nach: 1 alles, 2 Spiel, dann Mikro, Discord, Spotify &amp; Browser – nur die gewählten,
     /// ohne Lücken (so hat ein Nutzer ohne Spotify keine leere Spur).
     /// </summary>
     public static IReadOnlyList<ObsTrack> Tracks(ObsSetupOptions options)
@@ -121,9 +160,9 @@ public static class ObsSetupPlan
             list.Add(new(list.Count + 1, "Discord", ObsAudioKind.Discord));
         }
 
-        if (options.Spotify)
+        if (options.MediaApps.Count > 0)
         {
-            list.Add(new(list.Count + 1, "Spotify", ObsAudioKind.Spotify));
+            list.Add(new(list.Count + 1, MediaTrackName(options.MediaApps), ObsAudioKind.Media));
         }
 
         return list;
@@ -148,24 +187,6 @@ public static class ObsSetupPlan
         return Math.Clamp((int)Math.Ceiling(mb), 512, 8192);
     }
 
-    /// <summary>OBS-Tastenname für eine Taste wie „F9“, „Pause“ oder „5“.</summary>
-    public static string ObsKeyName(string key)
-    {
-        var k = key.Trim().ToUpperInvariant();
-        return k switch
-        {
-            "PAUSE" => "OBS_KEY_PAUSE",
-            "EINFG" or "INSERT" => "OBS_KEY_INSERT",
-            "POS1" or "HOME" => "OBS_KEY_HOME",
-            "ENDE" or "END" => "OBS_KEY_END",
-            "BILD AUF" or "PAGEUP" => "OBS_KEY_PAGEUP",
-            "BILD AB" or "PAGEDOWN" => "OBS_KEY_PAGEDOWN",
-            "ROLLEN" or "SCROLLLOCK" => "OBS_KEY_SCROLLLOCK",
-            _ when k.StartsWith("NUM ", StringComparison.Ordinal) && k.Length == 5 && char.IsDigit(k[4]) => $"OBS_KEY_NUM{k[4]}",
-            _ => $"OBS_KEY_{k}",
-        };
-    }
-
     /// <summary>
     /// Überträgt das Setup in Clippys Einstellungen: Spur-Namen wie in OBS, Spur 1 (alles) aus und
     /// die Einzelspuren an, Clip-Ordner hinzufügen. Gibt true zurück, wenn der Ordner neu ist.
@@ -176,11 +197,4 @@ public static class ObsSetupPlan
         settings.TrackEnabledByDefault = tracks.ToDictionary(t => t.Number - 1, t => t.Kind != ObsAudioKind.Mix);
         return !string.IsNullOrWhiteSpace(clipFolder) && settings.AddClipFolder(clipFolder);
     }
-
-    /// <summary>Tasten zur Auswahl im Assistenten.</summary>
-    public static IReadOnlyList<string> HotkeyChoices { get; } =
-        Enumerable.Range(1, 12).Select(i => $"F{i}")
-            .Concat(new[] { "Pause", "Einfg", "Pos1", "Ende", "Bild auf", "Bild ab", "Rollen" })
-            .Concat(Enumerable.Range(0, 10).Select(i => $"Num {i}"))
-            .ToList();
 }

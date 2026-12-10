@@ -529,7 +529,7 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Einrichtung" />
-                            <TextBlock Style="{StaticResource Hint}" Text="Ein paar Fragen, dann stellt Clippy OBS komplett ein: Replaypuffer, Qualität, eine Tonspur pro Quelle (Spiel, Mikro, Discord, Spotify), Clip-Taste und die Clippy-Skripte. Die Spur-Namen übernimmt Clippy auch hier in die Tonspuren." />
+                            <TextBlock Style="{StaticResource Hint}" Text="Ein paar Fragen, dann stellt Clippy OBS komplett ein: Replaypuffer, Qualität, eine Tonspur pro Quelle (Spiel, Mikro, Discord, Spotify &amp; Browser), Clip-Taste und die Clippy-Skripte. Die Spur-Namen übernimmt Clippy auch hier in die Tonspuren." />
                             <TextBlock x:Name="ObsStatusText" Style="{StaticResource Label}" TextWrapping="Wrap" />
                             <WrapPanel Margin="0,12,0,0">
                                 <ui:Button

@@ -12,6 +12,7 @@
     SizeToContent="Height"
     WindowBackdropType="Mica"
     WindowCornerPreference="Round"
+    PreviewKeyDown="Window_PreviewKeyDown"
     WindowStartupLocation="CenterOwner">
     <ui:FluentWindow.Resources>
         <Style x:Key="StepTitle" TargetType="TextBlock">
@@ -175,10 +176,10 @@
                 </Border>
                 <Border Style="{StaticResource Row}">
                     <DockPanel>
-                        <ui:ToggleSwitch x:Name="SpotifySwitch" Checked="Audio_Changed" DockPanel.Dock="Right" Unchecked="Audio_Changed" />
+                        <ui:ToggleSwitch x:Name="MediaSwitch" Checked="Audio_Changed" DockPanel.Dock="Right" Unchecked="Audio_Changed" />
                         <StackPanel>
-                            <TextBlock Style="{StaticResource RowLabel}" Text="Spotify" />
-                            <TextBlock x:Name="SpotifyText" Style="{StaticResource RowValue}" />
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Spotify &amp; Browser" />
+                            <TextBlock x:Name="MediaText" Style="{StaticResource RowValue}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -198,13 +199,18 @@
                 <TextBlock Style="{StaticResource StepHint}" Text="Mit dieser Taste speicherst du einen Clip, auch mitten im Spiel. Der Replaypuffer startet ab jetzt automatisch mit OBS." />
                 <Border Style="{StaticResource Row}">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <CheckBox x:Name="CtrlBox" Margin="0,0,4,0" Content="Strg" />
-                            <CheckBox x:Name="ShiftBox" Margin="0,0,4,0" Content="Shift" />
-                            <CheckBox x:Name="AltBox" Margin="0,0,10,0" Content="Alt" />
-                            <ComboBox x:Name="HotkeyCombo" Width="120" />
+                        <ui:Button
+                            x:Name="HotkeyButton"
+                            MinWidth="260"
+                            HorizontalContentAlignment="Center"
+                            Click="HotkeyButton_Click"
+                            DockPanel.Dock="Right"
+                            Icon="{ui:SymbolIcon Keyboard24}"
+                            PreviewMouseDown="HotkeyButton_PreviewMouseDown" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Clip-Taste" />
+                            <TextBlock x:Name="HotkeyHint" Style="{StaticResource RowValue}" Text="Feld anklicken, Taste drücken (auch mit Strg/Shift/Alt oder Maus-Seitentaste), dann zum Übernehmen nochmal klicken." />
                         </StackPanel>
-                        <TextBlock Style="{StaticResource RowLabel}" Text="Clip-Taste" />
                     </DockPanel>
                 </Border>
                 <Border Style="{StaticResource Row}">

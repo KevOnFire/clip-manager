@@ -31,6 +31,13 @@ public partial class ObsSetupWindow : FluentWindow
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<RadioButton> _qualityButtons = new();
     private ObsInstall? _obs;
+    private IReadOnlyList<ObsApp> _mediaApps = Array.Empty<ObsApp>();
+
+    // Clip-Taste: gewählt (_hotkey + Strg/Shift/Alt) und gerade beim Aufnehmen (_recording, _pending)
+    private ObsKey _hotkey = ObsHotkeys.Default;
+    private bool _ctrl, _shift, _alt;
+    private bool _recording;
+    private (ObsKey Key, bool Ctrl, bool Shift, bool Alt)? _pending;
     private string _clipFolder;
     private int _step;
     private bool _done;
@@ -102,14 +109,16 @@ public partial class ObsSetupWindow : FluentWindow
         MicCombo.SelectedIndex = MicCombo.Items.Count > 1 ? 1 : 0;
 
         var hasDiscord = ObsInstall.HasDiscord();
-        var hasSpotify = ObsInstall.HasSpotify();
         DiscordSwitch.IsChecked = hasDiscord;
-        SpotifySwitch.IsChecked = hasSpotify;
         DiscordText.Text = hasDiscord ? "Gefunden, kommt auf eine eigene Spur" : "Nicht gefunden (trotzdem einschalten geht)";
-        SpotifyText.Text = hasSpotify ? "Gefunden, kommt auf eine eigene Spur" : "Nicht gefunden (trotzdem einschalten geht)";
 
-        HotkeyCombo.ItemsSource = ObsSetupPlan.HotkeyChoices;
-        HotkeyCombo.SelectedItem = "F9";
+        // Spotify (auch wenn nicht gefunden: ist schnell nachinstalliert) + alle installierten Browser auf einer Spur
+        _mediaApps = new[] { ObsSetupPlan.Spotify }.Concat(ObsInstall.InstalledBrowsers()).ToList();
+        MediaSwitch.IsChecked = true;
+        MediaText.Text = (ObsInstall.HasSpotify() ? "" : "Spotify nicht gefunden, wird trotzdem eingerichtet. ")
+            + "Zusammen auf einer Spur: " + string.Join(", ", _mediaApps.Select(a => a.Name));
+
+        ShowHotkey();
         AutostartSwitch.IsChecked = true;
         TraySwitch.IsChecked = true;
 
@@ -240,11 +249,11 @@ public partial class ObsSetupWindow : FluentWindow
             ClipFolder = _clipFolder,
             MicrophoneId = (MicCombo.SelectedItem as MicrophoneChoice)?.Id,
             Discord = DiscordSwitch.IsChecked == true,
-            Spotify = SpotifySwitch.IsChecked == true,
-            Hotkey = HotkeyCombo.SelectedItem as string ?? "F9",
-            HotkeyCtrl = CtrlBox.IsChecked == true,
-            HotkeyShift = ShiftBox.IsChecked == true,
-            HotkeyAlt = AltBox.IsChecked == true,
+            MediaApps = MediaSwitch?.IsChecked == true ? _mediaApps : Array.Empty<ObsApp>(),
+            Hotkey = _hotkey.ObsName,
+            HotkeyCtrl = _ctrl,
+            HotkeyShift = _shift,
+            HotkeyAlt = _alt,
             ScriptsFolder = hasScripts ? scripts : null,
             ClipSound = File.Exists(sound) ? sound : null,
         };
@@ -294,6 +303,135 @@ public partial class ObsSetupWindow : FluentWindow
     }
 
     private void Audio_Changed(object sender, RoutedEventArgs e) => ShowTracks();
+
+    // ---------- Clip-Taste aufnehmen ----------
+
+    private void ShowHotkey()
+    {
+        if (!_recording)
+        {
+            HotkeyButton.Content = ObsHotkeys.Describe(_hotkey.Label, _ctrl, _shift, _alt);
+        }
+        else if (_pending is { } p)
+        {
+            HotkeyButton.Content = ObsHotkeys.Describe(p.Key.Label, p.Ctrl, p.Shift, p.Alt) + "   ✓ klicken";
+        }
+        else
+        {
+            HotkeyButton.Content = "Drück jetzt deine Taste …";
+        }
+
+        HotkeyButton.Appearance = _recording ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    }
+
+    private void StartRecording()
+    {
+        _recording = true;
+        _pending = null;
+        HotkeyButton.Focus();
+        ShowHotkey();
+    }
+
+    private void StopRecording(bool keep)
+    {
+        if (keep && _pending is { } p)
+        {
+            (_hotkey, _ctrl, _shift, _alt) = (p.Key, p.Ctrl, p.Shift, p.Alt);
+        }
+
+        _recording = false;
+        _pending = null;
+        ShowHotkey();
+    }
+
+    /// <summary>Mit Tastatur (Leertaste/Enter) aufs Feld: Aufnahme starten.</summary>
+    private void HotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_recording)
+        {
+            StartRecording();
+        }
+    }
+
+    /// <summary>
+    /// Maus auf dem Feld: links = Aufnahme starten bzw. gedrückte Taste übernehmen, rechts = abbrechen,
+    /// Mitte/Seitentasten = diese Maustaste als Clip-Taste.
+    /// </summary>
+    private void HotkeyButton_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left)
+        {
+            if (!_recording)
+            {
+                StartRecording();
+            }
+            else if (_pending is not null)
+            {
+                StopRecording(true);
+            }
+
+            return;
+        }
+
+        if (!_recording)
+        {
+            return;
+        }
+
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Right)
+        {
+            StopRecording(false);
+            return;
+        }
+
+        if (ObsHotkeys.FromWpf(e.ChangedButton.ToString()) is { } key)
+        {
+            var m = System.Windows.Input.Keyboard.Modifiers;
+            _pending = (key, m.HasFlag(System.Windows.Input.ModifierKeys.Control), m.HasFlag(System.Windows.Input.ModifierKeys.Shift), m.HasFlag(System.Windows.Input.ModifierKeys.Alt));
+            ShowHotkey();
+        }
+    }
+
+    /// <summary>Während der Aufnahme landet jede Taste im Feld (auch Alt/F10, die Windows sonst fürs Menü nimmt).</summary>
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!_recording)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (key == System.Windows.Input.Key.Escape)
+        {
+            StopRecording(false);
+            return;
+        }
+
+        var m = System.Windows.Input.Keyboard.Modifiers;
+        bool ctrl = m.HasFlag(System.Windows.Input.ModifierKeys.Control), shift = m.HasFlag(System.Windows.Input.ModifierKeys.Shift), alt = m.HasFlag(System.Windows.Input.ModifierKeys.Alt);
+        if (key is System.Windows.Input.Key.LeftCtrl or System.Windows.Input.Key.RightCtrl
+            or System.Windows.Input.Key.LeftShift or System.Windows.Input.Key.RightShift
+            or System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt)
+        {
+            // Nur Zusatztaste gedrückt: schon mal anzeigen
+            _pending = null;
+            HotkeyButton.Content = ObsHotkeys.Describe("…", ctrl, shift, alt);
+            return;
+        }
+
+        if (ObsHotkeys.FromWpf(key.ToString()) is { } obsKey)
+        {
+            _pending = (obsKey, ctrl, shift, alt);
+            ShowHotkey();
+        }
+        else
+        {
+            _pending = null;
+            HotkeyButton.Content = "Die Taste geht nicht, nimm eine andere";
+        }
+    }
 
     private void Next_Click(object sender, RoutedEventArgs e)
     {
@@ -374,13 +512,7 @@ public partial class ObsSetupWindow : FluentWindow
 
             Log.Info($"OBS eingerichtet: {result.ProfileFolder}, Spuren {string.Join(", ", result.Tracks.Select(t => t.Name))}, Sicherung {result.BackupFolder ?? "–"}");
 
-            var key = string.Join("+", new[]
-            {
-                options.HotkeyCtrl ? "Strg" : null,
-                options.HotkeyShift ? "Shift" : null,
-                options.HotkeyAlt ? "Alt" : null,
-                options.Hotkey,
-            }.Where(k => k is not null));
+            var key = ObsHotkeys.Describe(_hotkey.Label, _ctrl, _shift, _alt);
             DoneText.Text =
                 $"Profil und Szenensammlung „Clippy“ sind angelegt, {result.Tracks.Count} Tonspuren, Clip-Ton und Spiel-Erfassung sind eingebunden. "
                 + $"Clips landen in {_clipFolder}. Zum Clippen {key} drücken."

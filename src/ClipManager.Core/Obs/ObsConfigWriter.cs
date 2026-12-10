@@ -15,7 +15,7 @@ public sealed record ObsSetupResult(
 
 /// <summary>
 /// Schreibt ein fertiges OBS-Setup als Dateien: Profil „Clippy“ (basic.ini + recordEncoder.json),
-/// Szenensammlung „Clippy“ (Spielaufnahme, Mikro, Discord, Spotify, Skripte) und stellt OBS darauf um.
+/// Szenensammlung „Clippy“ (Spielaufnahme, Mikro, Discord, Spotify/Browser, Skripte) und stellt OBS darauf um.
 /// OBS muss dabei geschlossen sein, sonst überschreibt es die Dateien beim Beenden wieder.
 /// Andere Profile und Szenensammlungen bleiben unangetastet; was ersetzt wird, kommt vorher in eine Sicherung.
 /// </summary>
@@ -150,7 +150,7 @@ public static class ObsConfigWriter
         if (options.HotkeyShift) binding["shift"] = true;
         if (options.HotkeyCtrl) binding["control"] = true;
         if (options.HotkeyAlt) binding["alt"] = true;
-        binding["key"] = ObsSetupPlan.ObsKeyName(options.Hotkey);
+        binding["key"] = options.Hotkey;
         return new JsonObject { ["bindings"] = new JsonArray(binding) }.ToJsonString();
     }
 
@@ -223,9 +223,17 @@ public static class ObsConfigWriter
             Add("Discord", "wasapi_process_output_capture", AppCapture("Discord", "Discord.exe"), ObsAudioKind.Discord);
         }
 
-        if (options.Spotify)
+        // Spotify und Browser: je eine Anwendungs-Audioaufnahme, alle auf derselben Spur.
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Spielaufnahme", "Mikrofon", "Discord", ObsSetupPlan.SceneName };
+        foreach (var app in options.MediaApps.DistinctBy(a => a.Exe, StringComparer.OrdinalIgnoreCase))
         {
-            Add("Spotify", "wasapi_process_output_capture", AppCapture("Spotify", "Spotify.exe"), ObsAudioKind.Spotify);
+            var name = app.Name;
+            for (var n = 2; !names.Add(name); n++)
+            {
+                name = $"{app.Name} {n}";
+            }
+
+            Add(name, "wasapi_process_output_capture", AppCapture(app.Name, app.Exe, app.WindowClass), ObsAudioKind.Media);
         }
 
         var scene = Source(ObsSetupPlan.SceneName, Guid.NewGuid().ToString(), "scene", new JsonObject
@@ -274,9 +282,9 @@ public static class ObsConfigWriter
     /// Anwendungs-Audioaufnahme, die das Programm an der exe erkennt (Priorität 2 = „Ausführbare Datei“),
     /// damit ein wechselnder Fenstertitel (Spotify zeigt das Lied) nichts ausmacht. „:“ wird wie bei OBS als „#3A“ geschrieben.
     /// </summary>
-    private static JsonObject AppCapture(string title, string exe) => new()
+    private static JsonObject AppCapture(string title, string exe, string windowClass = "Chrome_WidgetWin_1") => new()
     {
-        ["window"] = $"{Encode(title)}:Chrome_WidgetWin_1:{Encode(exe)}",
+        ["window"] = $"{Encode(title)}:{Encode(windowClass)}:{Encode(exe)}",
         ["priority"] = 2,
     };
 

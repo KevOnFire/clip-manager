@@ -15,8 +15,8 @@ public class ObsSetupTests
         ClipFolder = @"F:\OBS Clips",
         MicrophoneId = "{0.0.1.00000000}.{abc}",
         Discord = true,
-        Spotify = true,
-        Hotkey = "F9",
+        MediaApps = new[] { ObsSetupPlan.Spotify, ObsSetupPlan.BrowserFor(@"C:\Program Files\Google\Chrome\Application\chrome.exe"), ObsSetupPlan.BrowserFor("firefox.exe") },
+        Hotkey = "OBS_KEY_F9",
         ScriptsFolder = @"C:\Users\kev\AppData\Roaming\ClipManager\obs",
         ClipSound = @"C:\Users\kev\AppData\Roaming\ClipManager\obs\toene\0 Clippy.wav",
     };
@@ -44,12 +44,12 @@ public class ObsSetupTests
     public void Tracks_AreNumberedWithoutGaps()
     {
         var all = ObsSetupPlan.Tracks(Kev);
-        Assert.Equal(new[] { "Alles", "Spiel", "Mikro", "Discord", "Spotify" }, all.Select(t => t.Name));
+        Assert.Equal(new[] { "Alles", "Spiel", "Mikro", "Discord", "Spotify & Browser" }, all.Select(t => t.Name));
         Assert.Equal(new[] { 1, 2, 3, 4, 5 }, all.Select(t => t.Number));
         Assert.Equal(0b11111, ObsSetupPlan.TrackMask(all));
 
         var noDiscord = ObsSetupPlan.Tracks(Kev with { Discord = false, MicrophoneId = null });
-        Assert.Equal(new[] { "Alles", "Spiel", "Spotify" }, noDiscord.Select(t => t.Name));
+        Assert.Equal(new[] { "Alles", "Spiel", "Spotify & Browser" }, noDiscord.Select(t => t.Name));
         Assert.Equal(3, noDiscord[^1].Number);
     }
 
@@ -88,16 +88,48 @@ public class ObsSetupTests
     }
 
     [Theory]
-    [InlineData("F9", "OBS_KEY_F9")]
-    [InlineData("Pause", "OBS_KEY_PAUSE")]
-    [InlineData("Num 5", "OBS_KEY_NUM5")]
-    [InlineData("Bild ab", "OBS_KEY_PAGEDOWN")]
-    public void Hotkey_UsesObsNames(string key, string expected) => Assert.Equal(expected, ObsSetupPlan.ObsKeyName(key));
+    [InlineData("F9", "OBS_KEY_F9", "F9")]
+    [InlineData("F13", "OBS_KEY_F13", "F13")]
+    [InlineData("Pause", "OBS_KEY_PAUSE", "Pause")]
+    [InlineData("NumPad5", "OBS_KEY_NUM5", "Num 5")]
+    [InlineData("Next", "OBS_KEY_PAGEDOWN", "Bild ab")]
+    [InlineData("D7", "OBS_KEY_7", "7")]
+    [InlineData("K", "OBS_KEY_K", "K")]
+    [InlineData("XButton1", "OBS_KEY_MOUSE4", "Maustaste 4 (zurück)")]
+    public void Hotkey_UsesObsNames(string wpf, string obs, string label)
+    {
+        var key = ObsHotkeys.FromWpf(wpf);
+        Assert.NotNull(key);
+        Assert.Equal(obs, key!.ObsName);
+        Assert.Equal(label, key.Label);
+        Assert.Equal(label, ObsHotkeys.LabelOf(obs));
+    }
+
+    [Theory]
+    [InlineData("LeftCtrl")]
+    [InlineData("Escape")]
+    [InlineData("LWin")]
+    [InlineData("")]
+    public void Hotkey_RejectsModifiersAndSpecialKeys(string wpf) => Assert.Null(ObsHotkeys.FromWpf(wpf));
+
+    [Fact]
+    public void Hotkey_DescribeCombination() =>
+        Assert.Equal("Strg + Shift + F9", ObsHotkeys.Describe("F9", true, true, false));
+
+    [Fact]
+    public void MediaTrack_NameAndBrowsers()
+    {
+        Assert.Equal("Spotify", ObsSetupPlan.MediaTrackName(new[] { ObsSetupPlan.Spotify }));
+        Assert.Equal("Browser", ObsSetupPlan.MediaTrackName(new[] { ObsSetupPlan.BrowserFor("msedge.exe") }));
+        Assert.Equal("Firefox", ObsSetupPlan.BrowserFor("\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\"").Name);
+        Assert.Equal("MozillaWindowClass", ObsSetupPlan.BrowserFor("FIREFOX.EXE").WindowClass);
+        Assert.Equal("thorium", ObsSetupPlan.BrowserFor("thorium.exe").Name);
+    }
 
     [Fact]
     public void Hotkey_WithModifiers()
     {
-        var json = JsonNode.Parse(ObsConfigWriter.HotkeyJson(Kev with { Hotkey = "F10", HotkeyCtrl = true }))!;
+        var json = JsonNode.Parse(ObsConfigWriter.HotkeyJson(Kev with { Hotkey = "OBS_KEY_F10", HotkeyCtrl = true }))!;
         var binding = json["bindings"]![0]!;
         Assert.True((bool?)binding["control"]);
         Assert.Null(binding["shift"]);
@@ -164,13 +196,15 @@ public class ObsSetupTests
         Assert.Equal("Discord:Chrome_WidgetWin_1:Discord.exe", (string?)Find("Discord")["settings"]!["window"]);
         Assert.Equal(2, (int?)Find("Discord")["settings"]!["priority"]);
         Assert.Equal(0b10001, (int?)Find("Spotify")["mixers"]);
+        Assert.Equal(0b10001, (int?)Find("Chrome")["mixers"]);
+        Assert.Equal("Firefox:MozillaWindowClass:firefox.exe", (string?)Find("Firefox")["settings"]!["window"]);
 
         // Kein Desktop-Audio (sonst alles doppelt)
         Assert.Null(scene["DesktopAudioDevice1"]);
 
         var sceneSource = Find("Clippy");
         var items = sceneSource["settings"]!["items"]!.AsArray();
-        Assert.Equal(4, items.Count);
+        Assert.Equal(6, items.Count);
         Assert.All(items, i => Assert.True((bool?)i!["visible"]));
         Assert.Equal((string?)game["uuid"], (string?)items[0]!["source_uuid"]);
 
@@ -196,7 +230,7 @@ public class ObsSetupTests
     public void ApplyToClippy_SetsTrackNamesAndFolder()
     {
         var settings = new AppSettings();
-        var tracks = ObsSetupPlan.Tracks(Kev with { Spotify = false });
+        var tracks = ObsSetupPlan.Tracks(Kev with { MediaApps = Array.Empty<ObsApp>() });
         Assert.True(ObsSetupPlan.ApplyToClippy(settings, tracks, Path.GetTempPath()));
         Assert.Equal("Discord", settings.TrackNames[3]);
         Assert.False(settings.TrackNames.ContainsKey(4));
