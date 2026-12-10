@@ -77,11 +77,34 @@ public sealed record ObsSetupOptions
     public bool HotkeyShift { get; init; }
     public bool HotkeyAlt { get; init; }
 
+    /// <summary>Anzeigename der Taste, wie sie auf der Tastatur steht (z.B. „Ü“), null = aus dem OBS-Namen.</summary>
+    public string? HotkeyLabel { get; init; }
+
     /// <summary>Ordner mit clip-ton.lua, spiel-erfassung.lua und toene/ (null = keine Skripte).</summary>
     public string? ScriptsFolder { get; init; }
 
     /// <summary>Ton beim Clippen (WAV), null = Standard des Skripts.</summary>
     public string? ClipSound { get; init; }
+
+    /// <summary>Monitor für die Bildschirmaufnahme (OBS-Geräte-ID), null = keine Bildschirmaufnahme.</summary>
+    public string? MonitorId { get; init; }
+    public string? MonitorName { get; init; }
+
+    /// <summary>Auflösung des Monitors = Arbeitsfläche in OBS. 0 = OBS entscheidet (Hauptmonitor).</summary>
+    public int BaseWidth { get; init; }
+    public int BaseHeight { get; init; }
+
+    /// <summary>Höhe der Aufnahme (z.B. 1080), 0 = wie der Monitor.</summary>
+    public int OutputHeight { get; init; }
+
+    public bool AutostartWithWindows { get; init; } = true;
+    public bool StartInTray { get; init; } = true;
+
+    /// <summary>OBS als Administrator starten (über eine Windows-Aufgabe, dadurch ohne Nachfrage).</summary>
+    public bool RunAsAdmin { get; init; }
+
+    /// <summary>Replaypuffer beim Start von OBS gleich einschalten.</summary>
+    public bool StartReplayBuffer { get; init; } = true;
 }
 
 /// <summary>Feste Regeln des Assistenten: Spuren, Qualitätsstufen, Encoder.</summary>
@@ -119,6 +142,9 @@ public static class ObsSetupPlan
         new ObsApp("LibreWolf", "librewolf.exe", "MozillaWindowClass"),
         new ObsApp("Arc", "Arc.exe"),
     };
+
+    /// <summary>Browser, die nie mit aufgenommen werden (Kev: Edge ignorieren, ist eh auf jedem PC).</summary>
+    public static bool IsIgnoredBrowser(ObsApp app) => string.Equals(app.Exe, "msedge.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Browser zu einer exe (Pfad oder Name). Unbekannte heißen wie die exe.</summary>
     public static ObsApp BrowserFor(string exePathOrName)
@@ -178,6 +204,60 @@ public static class ObsSetupPlan
         ObsEncoderKind.Amd => "h264_texture_amf",
         _ => "obs_x264",
     };
+
+    /// <summary>Aufnahme-Größe: Monitor auf die gewünschte Höhe verkleinert (gerade Zahlen), nie größer als der Monitor.</summary>
+    public static (int Width, int Height) OutputSize(int baseWidth, int baseHeight, int outputHeight)
+    {
+        if (baseWidth <= 0 || baseHeight <= 0 || outputHeight <= 0 || outputHeight >= baseHeight)
+        {
+            return (baseWidth, baseHeight);
+        }
+
+        var width = (int)Math.Round(baseWidth * (double)outputHeight / baseHeight / 2) * 2;
+        return (width, outputHeight - outputHeight % 2);
+    }
+
+    /// <summary>Wahl der Aufnahme-Auflösung: wie Monitor, dann übliche Höhen unter der Monitorhöhe.</summary>
+    public static IReadOnlyList<int> OutputHeights(int baseHeight) =>
+        new[] { 0 }.Concat(new[] { 1440, 1080, 900, 720 }.Where(h => baseHeight <= 0 || h < baseHeight)).ToList();
+
+    /// <summary>OBS-Startargumente.</summary>
+    public static string StartArguments(bool startReplayBuffer, bool tray) =>
+        string.Join(" ", new[] { startReplayBuffer ? "--startreplaybuffer" : null, tray ? "--minimize-to-tray" : null }.Where(a => a is not null));
+
+    /// <summary>Zusammenfassung für die Einstellungen (Bezeichnung, Wert).</summary>
+    public static IReadOnlyList<(string Label, string Value)> Summary(ObsSetupOptions o)
+    {
+        var preset = PresetFor(o.Quality);
+        var encoder = o.Encoder switch
+        {
+            ObsEncoderKind.Nvidia => "NVIDIA NVENC",
+            ObsEncoderKind.Amd => "AMD AMF",
+            _ => "Prozessor (x264)",
+        };
+        var (w, h) = OutputSize(o.BaseWidth, o.BaseHeight, o.OutputHeight);
+        var resolution = o.BaseWidth > 0
+            ? (o.OutputHeight > 0 && h < o.BaseHeight ? $"{w}×{h} (Monitor {o.BaseWidth}×{o.BaseHeight})" : $"{w}×{h}")
+            : "wie Hauptmonitor";
+        var list = new List<(string, string)>
+        {
+            ("Qualität", $"{preset.Label} ({preset.Bitrate / 1000} Mbit, {encoder})"),
+            ("Bild", $"{resolution}, {o.Fps} FPS"),
+            ("Monitor", o.MonitorName ?? "nur Spielaufnahme"),
+            ("Clip-Länge", o.ClipSeconds < 120 ? $"{o.ClipSeconds} Sekunden" : $"{o.ClipSeconds / 60.0:0.#} Minuten"),
+            ("Clip-Ordner", o.ClipFolder),
+            ("Spuren", string.Join(" · ", Tracks(o).Select(t => $"{t.Number} {t.Name}"))),
+            ("Clip-Taste", ObsHotkeys.Describe(o.HotkeyLabel ?? ObsHotkeys.LabelOf(o.Hotkey), o.HotkeyCtrl, o.HotkeyShift, o.HotkeyAlt)),
+            ("Start", string.Join(", ", new[]
+            {
+                o.AutostartWithWindows ? "mit Windows" : "von Hand",
+                o.StartInTray ? "im Tray" : null,
+                o.RunAsAdmin ? "als Admin" : null,
+                o.StartReplayBuffer ? "Replaypuffer automatisch" : "Replaypuffer von Hand",
+            }.Where(p => p is not null))),
+        };
+        return list;
+    }
 
     /// <summary>Speicher für den Replaypuffer (MB): Höchstbitrate × Länge + 25 % Luft.</summary>
     public static int ReplayBufferMegabytes(ObsSetupOptions options)

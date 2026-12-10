@@ -80,6 +80,39 @@ public static class ObsConfigWriter
         return new ObsSetupResult(profileDir, sceneFile, userFiles, tracks, backup);
     }
 
+    /// <summary>
+    /// Ändert eine Einstellung eines Skripts in der Szenensammlung „Clippy“ (z.B. Clip-Ton, auto_replay).
+    /// Gibt false zurück, wenn es die Sammlung oder das Skript nicht gibt. OBS muss zu sein.
+    /// </summary>
+    public static bool SetScriptSetting(string root, string scriptFile, string key, JsonNode? value)
+    {
+        var path = SceneCollectionFile(root);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+        var scripts = json?["modules"]?["scripts-tool"] as JsonArray;
+        var entry = scripts?.OfType<JsonObject>().FirstOrDefault(s =>
+            ((string?)s["path"])?.EndsWith("/" + scriptFile, StringComparison.OrdinalIgnoreCase) == true
+            || ((string?)s["path"])?.EndsWith("\\" + scriptFile, StringComparison.OrdinalIgnoreCase) == true);
+        if (entry is null)
+        {
+            return false;
+        }
+
+        if (entry["settings"] is not JsonObject settings)
+        {
+            settings = new JsonObject();
+            entry["settings"] = settings;
+        }
+
+        settings[key] = value;
+        WriteJson(path, json!);
+        return true;
+    }
+
     /// <summary>Tray-Einstellung in OBS: beim Start nur als Symbol unten rechts, Minimieren geht in den Tray.</summary>
     public static void SetTray(string root, int obsMajorVersion, bool toTray)
     {
@@ -103,6 +136,15 @@ public static class ObsConfigWriter
     public static void ApplyProfile(IniFile ini, ObsSetupOptions options, IReadOnlyList<ObsTrack> tracks)
     {
         ini.Set("General", "Name", ObsSetupPlan.ProfileName);
+
+        if (options.BaseWidth > 0 && options.BaseHeight > 0)
+        {
+            var (ow, oh) = ObsSetupPlan.OutputSize(options.BaseWidth, options.BaseHeight, options.OutputHeight);
+            ini.Set("Video", "BaseCX", options.BaseWidth);
+            ini.Set("Video", "BaseCY", options.BaseHeight);
+            ini.Set("Video", "OutputCX", ow);
+            ini.Set("Video", "OutputCY", oh);
+        }
 
         ini.Set("Video", "FPSType", 0);
         ini.Set("Video", "FPSCommon", options.Fps.ToString(CultureInfo.InvariantCulture));
@@ -200,10 +242,20 @@ public static class ObsConfigWriter
         void Add(string name, string id, JsonObject settings, ObsAudioKind kind)
         {
             var track = tracks.FirstOrDefault(t => t.Kind == kind);
-            var mixers = 1 | (track is null ? 0 : 1 << (track.Number - 1));
+            var mixers = kind == ObsAudioKind.Mix ? 0 : 1 | (track is null ? 0 : 1 << (track.Number - 1));
             var uuid = Guid.NewGuid().ToString();
             sources.Add(Source(name, uuid, id, settings, mixers));
             items.Add(Item(name, uuid, ++itemId));
+        }
+
+        // Unten der ganze Monitor (falls ein Spiel nicht erfasst wird), darüber die Spielaufnahme.
+        if (!string.IsNullOrWhiteSpace(options.MonitorId))
+        {
+            Add("Bildschirm", "monitor_capture", new JsonObject
+            {
+                ["monitor_id"] = options.MonitorId,
+                ["capture_cursor"] = true,
+            }, ObsAudioKind.Mix);
         }
 
         Add("Spielaufnahme", "game_capture", new JsonObject
@@ -224,7 +276,7 @@ public static class ObsConfigWriter
         }
 
         // Spotify und Browser: je eine Anwendungs-Audioaufnahme, alle auf derselben Spur.
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Spielaufnahme", "Mikrofon", "Discord", ObsSetupPlan.SceneName };
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Bildschirm", "Spielaufnahme", "Mikrofon", "Discord", ObsSetupPlan.SceneName };
         foreach (var app in options.MediaApps.DistinctBy(a => a.Exe, StringComparer.OrdinalIgnoreCase))
         {
             var name = app.Name;
@@ -248,7 +300,7 @@ public static class ObsConfigWriter
         if (!string.IsNullOrWhiteSpace(options.ScriptsFolder))
         {
             var folder = options.ScriptsFolder.Replace('\\', '/').TrimEnd('/');
-            var clipTon = new JsonObject { ["volume"] = 100, ["auto_replay"] = true };
+            var clipTon = new JsonObject { ["volume"] = 100, ["auto_replay"] = options.StartReplayBuffer };
             if (!string.IsNullOrWhiteSpace(options.ClipSound))
             {
                 clipTon["sound"] = options.ClipSound.Replace('\\', '/');

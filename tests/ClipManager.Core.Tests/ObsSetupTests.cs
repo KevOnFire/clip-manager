@@ -253,4 +253,120 @@ public class ObsSetupTests
         Assert.Equal(1, ObsScripts.Sync(src, dst));
         Assert.True(File.Exists(ObsScripts.ClipSound(dst)));
     }
+
+    [Theory]
+    [InlineData("Oem1", "OBS_KEY_SEMICOLON", "Ü")]
+    [InlineData("OemSemicolon", "OBS_KEY_SEMICOLON", "Ü")]
+    [InlineData("Oem3", "OBS_KEY_ASCIITILDE", "Ö")]
+    [InlineData("Oem7", "OBS_KEY_APOSTROPHE", "Ä")]
+    [InlineData("OemPlus", "OBS_KEY_PLUS", "+")]
+    [InlineData("Oem102", "OBS_KEY_BACKSLASH_RT102", "<")]
+    [InlineData("Snapshot", "OBS_KEY_PRINT", "Druck")]
+    public void Hotkey_GermanSpecialKeys(string wpf, string obs, string label)
+    {
+        var key = ObsHotkeys.FromWpf(wpf)!;
+        Assert.Equal(obs, key.ObsName);
+        Assert.Equal(label, key.Label);
+    }
+
+    [Fact]
+    public void Monitor_SetsCanvasAndAddsScreenBelowGame()
+    {
+        var options = Kev with { MonitorId = @"\\?\DISPLAY#AUS27AF#5&1", MonitorName = "Monitor 1", BaseWidth = 2560, BaseHeight = 1440, OutputHeight = 1080 };
+        var ini = new IniFile();
+        ObsConfigWriter.ApplyProfile(ini, options, ObsSetupPlan.Tracks(options));
+        Assert.Equal("2560", ini.Get("Video", "BaseCX"));
+        Assert.Equal("1440", ini.Get("Video", "BaseCY"));
+        Assert.Equal("1920", ini.Get("Video", "OutputCX"));
+        Assert.Equal("1080", ini.Get("Video", "OutputCY"));
+
+        var scene = ObsConfigWriter.SceneCollection(options, ObsSetupPlan.Tracks(options));
+        var items = scene["sources"]!.AsArray().First(s => (string?)s!["id"] == "scene")!["settings"]!["items"]!.AsArray();
+        Assert.Equal("Bildschirm", (string?)items[0]!["name"]);   // erstes = ganz unten
+        Assert.Equal("Spielaufnahme", (string?)items[1]!["name"]);
+        var screen = scene["sources"]!.AsArray().First(s => (string?)s!["name"] == "Bildschirm")!;
+        Assert.Equal("monitor_capture", (string?)screen["id"]);
+        Assert.Equal(0, (int?)screen["mixers"]);
+        Assert.Equal(options.MonitorId, (string?)screen["settings"]!["monitor_id"]);
+    }
+
+    [Theory]
+    [InlineData(2560, 1440, 1080, 1920, 1080)]
+    [InlineData(3440, 1440, 1080, 2580, 1080)]
+    [InlineData(1920, 1080, 0, 1920, 1080)]
+    [InlineData(1920, 1080, 1440, 1920, 1080)]
+    public void OutputSize_KeepsAspect(int bw, int bh, int oh, int ew, int eh) =>
+        Assert.Equal((ew, eh), ObsSetupPlan.OutputSize(bw, bh, oh));
+
+    [Fact]
+    public void OutputHeights_OnlySmallerThanMonitor() =>
+        Assert.Equal(new[] { 0, 900, 720 }, ObsSetupPlan.OutputHeights(1080));
+
+    [Fact]
+    public void StartArguments_FollowOptions()
+    {
+        Assert.Equal("--startreplaybuffer --minimize-to-tray", ObsSetupPlan.StartArguments(true, true));
+        Assert.Equal("", ObsSetupPlan.StartArguments(false, false));
+    }
+
+    [Fact]
+    public void ReplayBufferOff_GoesIntoScript()
+    {
+        var scene = ObsConfigWriter.SceneCollection(Kev with { StartReplayBuffer = false }, ObsSetupPlan.Tracks(Kev));
+        Assert.False((bool?)scene["modules"]!["scripts-tool"]![0]!["settings"]!["auto_replay"]);
+    }
+
+    [Fact]
+    public void SetScriptSetting_ChangesClipSound()
+    {
+        using var dir = new TempDir();
+        ObsConfigWriter.Write(dir.Path, Kev, null, DateTime.Now);
+        Assert.True(ObsConfigWriter.SetScriptSetting(dir.Path, "clip-ton.lua", "sound", "C:/x/neu.wav"));
+        var scene = JsonNode.Parse(File.ReadAllText(ObsConfigWriter.SceneCollectionFile(dir.Path)))!;
+        Assert.Equal("C:/x/neu.wav", (string?)scene["modules"]!["scripts-tool"]![0]!["settings"]!["sound"]);
+        Assert.False(ObsConfigWriter.SetScriptSetting(dir.Path, "gibtsnicht.lua", "x", 1));
+    }
+
+    [Fact]
+    public void Edge_IsIgnored()
+    {
+        Assert.True(ObsSetupPlan.IsIgnoredBrowser(ObsSetupPlan.BrowserFor(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")));
+        Assert.False(ObsSetupPlan.IsIgnoredBrowser(ObsSetupPlan.BrowserFor("chrome.exe")));
+    }
+
+    [Fact]
+    public void Summary_ShowsEverything()
+    {
+        var o = Kev with { HotkeyLabel = "Ü", HotkeyCtrl = true, Hotkey = "OBS_KEY_SEMICOLON", RunAsAdmin = true, MonitorName = "Monitor 1", BaseWidth = 2560, BaseHeight = 1440 };
+        var summary = ObsSetupPlan.Summary(o).ToDictionary(x => x.Label, x => x.Value);
+        Assert.Equal("Strg + Ü", summary["Clip-Taste"]);
+        Assert.Contains("Mittel", summary["Qualität"]);
+        Assert.Equal("2560×1440, 60 FPS", summary["Bild"]);
+        Assert.Contains("als Admin", summary["Start"]);
+        Assert.Contains("5 Spotify & Browser", summary["Spuren"]);
+    }
+
+    [Fact]
+    public void Options_SurviveSettingsJson()
+    {
+        var settings = new AppSettings { ObsSetup = Kev with { HotkeyLabel = "Ü", RunAsAdmin = true } };
+        var json = System.Text.Json.JsonSerializer.Serialize(settings);
+        var back = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!;
+        Assert.Equal("Ü", back.ObsSetup!.HotkeyLabel);
+        Assert.True(back.ObsSetup.RunAsAdmin);
+        Assert.Equal(3, back.ObsSetup.MediaApps.Count);
+        Assert.Equal("MozillaWindowClass", back.ObsSetup.MediaApps[2].WindowClass);
+    }
+
+    [Fact]
+    public void Task_XmlRunsElevatedWithWorkingDirectory()
+    {
+        var xml = ObsTask.Xml(@"C:\Program Files\obs-studio\bin\64bit\obs64.exe", "--startreplaybuffer", @"C:\Program Files\obs-studio\bin\64bit", @"PC\Kev & Co", true);
+        var doc = System.Xml.Linq.XDocument.Parse(xml);
+        System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        Assert.Equal("HighestAvailable", doc.Descendants(ns + "RunLevel").Single().Value);
+        Assert.Equal("true", doc.Descendants(ns + "LogonTrigger").Single().Element(ns + "Enabled")!.Value);
+        Assert.Equal(@"PC\Kev & Co", doc.Descendants(ns + "UserId").First().Value);
+        Assert.EndsWith("64bit", doc.Descendants(ns + "WorkingDirectory").Single().Value);
+    }
 }

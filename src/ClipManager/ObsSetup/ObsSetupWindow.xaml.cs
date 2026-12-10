@@ -39,6 +39,9 @@ public partial class ObsSetupWindow : FluentWindow
     private bool _recording;
     private (ObsKey Key, bool Ctrl, bool Shift, bool Alt)? _pending;
     private string _clipFolder;
+    private readonly ObsSetupOptions? _previous = App.Settings.ObsSetup;
+    private IReadOnlyList<MonitorChoice> _monitors = Array.Empty<MonitorChoice>();
+    private string? _soundPath;
     private int _step;
     private bool _done;
 
@@ -50,7 +53,8 @@ public partial class ObsSetupWindow : FluentWindow
         InitializeComponent();
 
         var settings = App.Settings;
-        _clipFolder = settings.ClipFolders.FirstOrDefault()
+        _clipFolder = _previous?.ClipFolder is { Length: > 0 } prevFolder ? prevFolder
+            : settings.ClipFolders.FirstOrDefault()
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OBS Clips");
 
         // Qualität: drei Karten, „Mittel“ vorgewählt
@@ -71,7 +75,7 @@ public partial class ObsSetupWindow : FluentWindow
                 GroupName = "Quality",
                 Content = content,
                 Tag = preset.Quality,
-                IsChecked = preset.Quality == ObsQuality.Medium,
+                IsChecked = preset.Quality == (_previous?.Quality ?? ObsQuality.Medium),
                 Margin = new Thickness(0, 0, 8, 0),
                 Padding = new Thickness(6, 8, 6, 8),
                 VerticalContentAlignment = VerticalAlignment.Top,
@@ -100,43 +104,70 @@ public partial class ObsSetupWindow : FluentWindow
             .Select(s => new Choice<int>(s, s < 120 ? $"{s} Sekunden" : $"{s / 60} Minuten"))
             .ToList();
         LengthCombo.SelectedIndex = 1;
+        Select(LengthCombo, _previous?.ClipSeconds);
 
         FpsCombo.ItemsSource = new[] { new Choice<int>(60, "60"), new Choice<int>(30, "30") };
         FpsCombo.SelectedIndex = 0;
+        Select(FpsCombo, _previous?.Fps);
         FolderText.Text = _clipFolder;
 
-        MicCombo.ItemsSource = ObsInstall.Microphones();
-        MicCombo.SelectedIndex = MicCombo.Items.Count > 1 ? 1 : 0;
+        // Monitore: zuletzt gewählter, sonst Hauptmonitor; Auflösung hängt am Monitor
+        _monitors = ObsInstall.Monitors();
+        MonitorCombo.ItemsSource = _monitors;
+        MonitorCombo.SelectedItem = _monitors.FirstOrDefault(m => m.Id == _previous?.MonitorId) ?? _monitors.FirstOrDefault();
+
+        var mics = ObsInstall.Microphones();
+        MicCombo.ItemsSource = mics;
+        MicCombo.SelectedItem = _previous is null
+            ? mics.ElementAtOrDefault(1) ?? mics[0]
+            : mics.FirstOrDefault(m => m.Id == _previous.MicrophoneId) ?? mics.ElementAtOrDefault(1) ?? mics[0];
 
         var hasDiscord = ObsInstall.HasDiscord();
-        DiscordSwitch.IsChecked = hasDiscord;
+        DiscordSwitch.IsChecked = _previous?.Discord ?? hasDiscord;
         DiscordText.Text = hasDiscord ? "Gefunden, kommt auf eine eigene Spur" : "Nicht gefunden (trotzdem einschalten geht)";
 
         // Spotify (auch wenn nicht gefunden: ist schnell nachinstalliert) + alle installierten Browser auf einer Spur
         _mediaApps = new[] { ObsSetupPlan.Spotify }.Concat(ObsInstall.InstalledBrowsers()).ToList();
-        MediaSwitch.IsChecked = true;
+        MediaSwitch.IsChecked = _previous is null || _previous.MediaApps.Count > 0;
         MediaText.Text = (ObsInstall.HasSpotify() ? "" : "Spotify nicht gefunden, wird trotzdem eingerichtet. ")
             + "Zusammen auf einer Spur: " + string.Join(", ", _mediaApps.Select(a => a.Name));
 
+        if (_previous is not null && !string.IsNullOrWhiteSpace(_previous.Hotkey))
+        {
+            _hotkey = new ObsKey(_previous.Hotkey, _previous.HotkeyLabel ?? ObsHotkeys.LabelOf(_previous.Hotkey));
+            (_ctrl, _shift, _alt) = (_previous.HotkeyCtrl, _previous.HotkeyShift, _previous.HotkeyAlt);
+        }
+
         ShowHotkey();
-        AutostartSwitch.IsChecked = true;
-        TraySwitch.IsChecked = true;
+        AutostartSwitch.IsChecked = _previous?.AutostartWithWindows ?? true;
+        TraySwitch.IsChecked = _previous?.StartInTray ?? true;
+        AdminSwitch.IsChecked = _previous?.RunAsAdmin ?? false;
+        ReplaySwitch.IsChecked = _previous?.StartReplayBuffer ?? true;
+
+        // Clip-Ton: zuletzt gewählter, sonst der Clippy-Ton
+        ObsScripts.Sync(Path.Combine(App.AppDirectory, "obs"), ObsScripts.DefaultTarget);
+        _soundPath = _previous?.ClipSound ?? ObsScripts.ClipSound(ObsScripts.DefaultTarget);
+        FillSounds();
 
         _timer.Tick += (_, _) => RefreshObsState();
         Loaded += async (_, _) =>
         {
             RefreshObsState();
             _timer.Start();
-            await DetectEncoderAsync();
+            await DetectEncoderAsync(_previous is null);
         };
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            ClipSounds.Stop();
+        };
 
         ShowTracks();
         ShowStep(0);
     }
 
     /// <summary>Welche Grafikkarte? Nimmt das Ergebnis von Clippys GPU-Test (NVIDIA vor AMD vor Prozessor).</summary>
-    private async Task DetectEncoderAsync()
+    private async Task DetectEncoderAsync(bool select)
     {
         try
         {
@@ -144,7 +175,7 @@ public partial class ObsSetupWindow : FluentWindow
             var kind = status.Nvidia == GpuEncoderState.Available ? ObsEncoderKind.Nvidia
                 : status.Amd == GpuEncoderState.Available ? ObsEncoderKind.Amd
                 : ObsEncoderKind.Cpu;
-            EncoderCombo.SelectedIndex = (int)kind;
+            EncoderCombo.SelectedIndex = select ? (int)kind : (int)_previous!.Encoder;
             EncoderHint.Text = kind switch
             {
                 ObsEncoderKind.Nvidia => "Erkannt: NVIDIA-Grafikkarte. OBS nimmt damit über NVENC auf, das kostet im Spiel kaum Leistung.",
@@ -255,7 +286,17 @@ public partial class ObsSetupWindow : FluentWindow
             HotkeyShift = _shift,
             HotkeyAlt = _alt,
             ScriptsFolder = hasScripts ? scripts : null,
-            ClipSound = File.Exists(sound) ? sound : null,
+            ClipSound = _soundPath is not null && File.Exists(_soundPath) ? _soundPath : File.Exists(sound) ? sound : null,
+            HotkeyLabel = _hotkey.Label,
+            MonitorId = (MonitorCombo.SelectedItem as MonitorChoice)?.Id,
+            MonitorName = (MonitorCombo.SelectedItem as MonitorChoice)?.Name,
+            BaseWidth = (MonitorCombo.SelectedItem as MonitorChoice)?.Width ?? 0,
+            BaseHeight = (MonitorCombo.SelectedItem as MonitorChoice)?.Height ?? 0,
+            OutputHeight = (ResolutionCombo.SelectedItem as Choice<int>)?.Value ?? 0,
+            AutostartWithWindows = AutostartSwitch.IsChecked == true,
+            StartInTray = TraySwitch.IsChecked == true,
+            RunAsAdmin = AdminSwitch.IsChecked == true,
+            StartReplayBuffer = ReplaySwitch.IsChecked == true,
         };
     }
 
@@ -303,6 +344,79 @@ public partial class ObsSetupWindow : FluentWindow
     }
 
     private void Audio_Changed(object sender, RoutedEventArgs e) => ShowTracks();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
+
+    private static void Select(ComboBox combo, int? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        foreach (var item in combo.Items)
+        {
+            if (item is Choice<int> c && c.Value == value)
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    /// <summary>Monitor gewechselt: Auflösungen bis zur Monitorhöhe anbieten.</summary>
+    private void MonitorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var monitor = MonitorCombo.SelectedItem as MonitorChoice;
+        var height = monitor?.Height ?? 0;
+        var choices = ObsSetupPlan.OutputHeights(height)
+            .Select(h => new Choice<int>(h, h == 0
+                ? monitor is null ? "Wie der Monitor" : $"Wie der Monitor ({monitor.Width}×{monitor.Height})"
+                : $"{ObsSetupPlan.OutputSize(monitor?.Width ?? h * 16 / 9, height > 0 ? height : h, h).Width}×{h}"))
+            .ToList();
+        var old = (ResolutionCombo.SelectedItem as Choice<int>)?.Value ?? _previous?.OutputHeight ?? 0;
+        ResolutionCombo.ItemsSource = choices;
+        ResolutionCombo.SelectedItem = choices.FirstOrDefault(c => c.Value == old) ?? choices[0];
+    }
+
+    // ---------- Clip-Ton ----------
+
+    private bool _fillingSounds;
+
+    private void FillSounds()
+    {
+        _fillingSounds = true;
+        var list = ClipSounds.List(_soundPath);
+        SoundCombo.ItemsSource = list;
+        SoundCombo.SelectedItem = list.FirstOrDefault(c => ClipSounds.SamePath(c.Path, _soundPath)) ?? list[0];
+        _fillingSounds = false;
+    }
+
+    private void SoundCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingSounds || SoundCombo.SelectedItem is not ClipSoundChoice choice)
+        {
+            return;
+        }
+
+        if (choice.Path is null)
+        {
+            var dialog = new OpenFileDialog { Filter = "WAV-Dateien (*.wav)|*.wav", Title = "Eigenen Clip-Ton wählen" };
+            if (dialog.ShowDialog(this) == true)
+            {
+                _soundPath = dialog.FileName;
+            }
+
+            FillSounds();
+            return;
+        }
+
+        _soundPath = choice.Path;
+        ClipSounds.Play(_soundPath);
+    }
+
+    private void PlaySound_Click(object sender, RoutedEventArgs e) => ClipSounds.Play(_soundPath);
 
     // ---------- Clip-Taste aufnehmen ----------
 
@@ -423,6 +537,16 @@ public partial class ObsSetupWindow : FluentWindow
 
         if (ObsHotkeys.FromWpf(key.ToString()) is { } obsKey)
         {
+            // Sondertasten: Zeichen anzeigen, das auf dieser Tastatur wirklich draufsteht (z.B. Ü)
+            if (key.ToString().StartsWith("Oem", StringComparison.Ordinal))
+            {
+                var ch = MapVirtualKey((uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(key), 2) & 0x7FFF;
+                if (ch > 32)
+                {
+                    obsKey = obsKey with { Label = char.ToUpper((char)ch).ToString() };
+                }
+            }
+
             _pending = (obsKey, ctrl, shift, alt);
             ShowHotkey();
         }
@@ -502,11 +626,10 @@ public partial class ObsSetupWindow : FluentWindow
             var backupRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipManager", "OBS-Sicherung");
             var result = ObsConfigWriter.Write(ObsConfigWriter.DefaultConfigRoot, options, backupRoot, DateTime.Now);
 
-            var tray = TraySwitch.IsChecked == true;
-            ObsConfigWriter.SetTray(ObsConfigWriter.DefaultConfigRoot, _obs.MajorVersion, tray);
-            _obs.SetAutostart(AutostartSwitch.IsChecked == true, tray);
+            var startProblem = _obs.ApplyStartOptions(options);
 
             ObsSetupPlan.ApplyToClippy(App.Settings, result.Tracks, _clipFolder);
+            App.Settings.ObsSetup = options;
             App.SaveSettings();
             Applied = true;
 
@@ -516,7 +639,8 @@ public partial class ObsSetupWindow : FluentWindow
             DoneText.Text =
                 $"Profil und Szenensammlung „Clippy“ sind angelegt, {result.Tracks.Count} Tonspuren, Clip-Ton und Spiel-Erfassung sind eingebunden. "
                 + $"Clips landen in {_clipFolder}. Zum Clippen {key} drücken."
-                + (options.ScriptsFolder is null ? "\nHinweis: Die Skripte wurden nicht gefunden und fehlen deshalb." : "");
+                + (options.ScriptsFolder is null ? "\nHinweis: Die Skripte wurden nicht gefunden und fehlen deshalb." : "")
+                + (startProblem is null ? "" : "\n" + startProblem);
             DoneBox.Visibility = Visibility.Visible;
             _done = true;
             UpdateButtons();
@@ -533,7 +657,7 @@ public partial class ObsSetupWindow : FluentWindow
     {
         try
         {
-            _obs?.Start(TraySwitch.IsChecked == true);
+            _obs?.Start(Options());
             Close();
         }
         catch (Exception ex)

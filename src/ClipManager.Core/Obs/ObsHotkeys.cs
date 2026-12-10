@@ -33,6 +33,33 @@ public static class ObsHotkeys
         ["Subtract"] = new("OBS_KEY_NUMMINUS", "Num -"),
         ["Divide"] = new("OBS_KEY_NUMSLASH", "Num /"),
         ["Decimal"] = new("OBS_KEY_NUMPERIOD", "Num ,"),
+        ["Tab"] = new("OBS_KEY_TAB", "Tab"),
+        ["Return"] = new("OBS_KEY_RETURN", "Enter"),
+        ["Back"] = new("OBS_KEY_BACKSPACE", "Rück"),
+        ["Snapshot"] = new("OBS_KEY_PRINT", "Druck"),
+        ["PrintScreen"] = new("OBS_KEY_PRINT", "Druck"),
+        ["Capital"] = new("OBS_KEY_CAPSLOCK", "Feststell"),
+        // Sondertasten (Namen in OBS nach US-Tastatur, Anzeige wie auf der deutschen; Clippy zeigt sonst das echte Zeichen)
+        ["Oem1"] = new("OBS_KEY_SEMICOLON", "Ü"),
+        ["OemSemicolon"] = new("OBS_KEY_SEMICOLON", "Ü"),
+        ["Oem3"] = new("OBS_KEY_ASCIITILDE", "Ö"),
+        ["OemTilde"] = new("OBS_KEY_ASCIITILDE", "Ö"),
+        ["Oem7"] = new("OBS_KEY_APOSTROPHE", "Ä"),
+        ["OemQuotes"] = new("OBS_KEY_APOSTROPHE", "Ä"),
+        ["Oem4"] = new("OBS_KEY_BRACKETLEFT", "ß"),
+        ["OemOpenBrackets"] = new("OBS_KEY_BRACKETLEFT", "ß"),
+        ["Oem6"] = new("OBS_KEY_BRACKETRIGHT", "´"),
+        ["OemCloseBrackets"] = new("OBS_KEY_BRACKETRIGHT", "´"),
+        ["Oem5"] = new("OBS_KEY_BACKSLASH", "^"),
+        ["OemPipe"] = new("OBS_KEY_BACKSLASH", "^"),
+        ["Oem2"] = new("OBS_KEY_SLASH", "#"),
+        ["OemQuestion"] = new("OBS_KEY_SLASH", "#"),
+        ["Oem102"] = new("OBS_KEY_BACKSLASH_RT102", "<"),
+        ["OemBackslash"] = new("OBS_KEY_BACKSLASH_RT102", "<"),
+        ["OemPlus"] = new("OBS_KEY_PLUS", "+"),
+        ["OemComma"] = new("OBS_KEY_COMMA", ","),
+        ["OemMinus"] = new("OBS_KEY_MINUS", "-"),
+        ["OemPeriod"] = new("OBS_KEY_PERIOD", "."),
         ["Middle"] = new("OBS_KEY_MOUSE3", "Mittlere Maustaste"),
         ["XButton1"] = new("OBS_KEY_MOUSE4", "Maustaste 4 (zurück)"),
         ["XButton2"] = new("OBS_KEY_MOUSE5", "Maustaste 5 (vor)"),
@@ -78,7 +105,8 @@ public static class ObsHotkeys
         return null;
     }
 
-    /// <summary>Anzeigename zu einem OBS-Namen (für gespeicherte Werte), sonst der OBS-Name ohne Vorsilbe.</summary>
+    /// <summary>Anzeigename zu einem OBS-Namen (für gespeicherte Werte), sonst der OBS-Name ohne Vorsilbe.
+    /// Clippy speichert lieber den echten Anzeigenamen mit (<see cref="ObsSetupOptions.HotkeyLabel"/>).</summary>
     public static string LabelOf(string obsName)
     {
         var known = Special.Values.FirstOrDefault(k => k.ObsName == obsName);

@@ -1086,29 +1086,120 @@ public partial class SettingsView : UserControl
 
     // ---------- OBS ----------
 
-    /// <summary>Stand von OBS anzeigen: gefunden? eingerichtet? Autostart/Tray.</summary>
+    private System.Windows.Threading.DispatcherTimer? _obsTimer;
+    private bool? _obsWasRunning;
+    private bool _obsFilling;
+
+    /// <summary>Stand von OBS anzeigen: gefunden? eingerichtet? Was wurde gewählt? Start-Optionen, Clip-Ton.</summary>
     private void ShowObs()
     {
         var obs = ObsInstall.Find();
         var root = ObsConfigWriter.DefaultConfigRoot;
+        var setup = App.Settings.ObsSetup;
+        var configured = ObsConfigWriter.HasClippyProfile(root);
         ObsStatusText.Text = obs is null
             ? "OBS ist auf diesem PC nicht installiert."
-            : ObsConfigWriter.HasClippyProfile(root)
-                ? $"OBS Studio {obs.VersionText} gefunden, Clippy-Profil ist eingerichtet."
-                : $"OBS Studio {obs.VersionText} gefunden, noch nicht von Clippy eingerichtet.";
-        ObsAutostartSwitch.IsEnabled = obs is not null;
-        ObsTraySwitch.IsEnabled = obs is not null;
-        ObsAutostartSwitch.IsChecked = ObsInstall.IsAutostartEnabled;
-        ObsTraySwitch.IsChecked = obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion);
+            : !configured
+                ? $"OBS Studio {obs.VersionText} gefunden, noch nicht von Clippy eingerichtet."
+                : setup is null
+                    ? $"OBS Studio {obs.VersionText}, Clippy-Profil ist eingerichtet (mit einer älteren Version, Details fehlen)."
+                    : $"OBS Studio {obs.VersionText}, so ist OBS eingerichtet:";
+        ObsSetupButton.Content = configured ? "Einrichtung ändern …" : "OBS einrichten …";
+
+        ObsSummaryGrid.Children.Clear();
+        ObsSummaryGrid.RowDefinitions.Clear();
+        if (setup is not null && configured)
+        {
+            var row = 0;
+            foreach (var (label, value) in ObsSetupPlan.Summary(setup))
+            {
+                ObsSummaryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var l = new TextBlock { Text = label, Opacity = 0.65, Margin = new Thickness(0, 3, 16, 3) };
+                var v = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) };
+                Grid.SetRow(l, row);
+                Grid.SetRow(v, row);
+                Grid.SetColumn(v, 1);
+                ObsSummaryGrid.Children.Add(l);
+                ObsSummaryGrid.Children.Add(v);
+                row++;
+            }
+        }
+
+        _obsFilling = true;
+        ObsAutostartSwitch.IsChecked = setup?.AutostartWithWindows ?? (ObsInstall.IsAutostartEnabled || ObsInstall.TaskExists());
+        ObsTraySwitch.IsChecked = setup?.StartInTray ?? (obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion));
+        ObsAdminSwitch.IsChecked = setup?.RunAsAdmin ?? ObsInstall.TaskExists();
+        ObsReplaySwitch.IsChecked = setup?.StartReplayBuffer ?? true;
+        ObsScripts.Sync(Path.Combine(App.AppDirectory, "obs"), ObsScripts.DefaultTarget);
+        var sound = setup?.ClipSound ?? ObsScripts.ClipSound(ObsScripts.DefaultTarget);
+        var sounds = ClipSounds.List(sound);
+        ObsSoundCombo.ItemsSource = sounds;
+        ObsSoundCombo.SelectedItem = sounds.FirstOrDefault(c => ClipSounds.SamePath(c.Path, sound)) ?? sounds[0];
+        _obsFilling = false;
+
+        _obsWasRunning = null;
+        UpdateObsRunning(obs);
+        if (_obsTimer is null)
+        {
+            _obsTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _obsTimer.Tick += (_, _) =>
+            {
+                if (!IsVisible)
+                {
+                    _obsTimer.Stop();
+                    ClipSounds.Stop();
+                    return;
+                }
+
+                if (SecObs.Visibility == Visibility.Visible)
+                {
+                    UpdateObsRunning(ObsInstall.Find());
+                }
+            };
+            IsVisibleChanged += (_, _) =>
+            {
+                if (IsVisible)
+                {
+                    _obsTimer.Start();
+                }
+            };
+        }
+
+        _obsTimer.Start();
+    }
+
+    /// <summary>Ändern geht nur, wenn OBS zu ist (OBS schreibt seine Einstellungen beim Beenden zurück).</summary>
+    private void UpdateObsRunning(ObsInstall? obs)
+    {
+        var running = obs is not null && ObsInstall.IsRunning();
+        if (_obsWasRunning == running)
+        {
+            return;
+        }
+
+        _obsWasRunning = running;
+        var canChange = obs is not null && !running;
+        ObsRunningBox.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        ObsSetupButton.IsEnabled = obs is not null;
+        ObsAutostartSwitch.IsEnabled = canChange;
+        ObsTraySwitch.IsEnabled = canChange;
+        ObsAdminSwitch.IsEnabled = canChange;
+        ObsReplaySwitch.IsEnabled = canChange;
+        ObsSoundCombo.IsEnabled = canChange && ObsConfigWriter.HasClippyProfile(ObsConfigWriter.DefaultConfigRoot);
     }
 
     private void ObsSetup_Click(object sender, RoutedEventArgs e)
     {
+        ClipSounds.Stop();
         var window = new ObsSetupWindow { Owner = Window.GetWindow(this) };
         window.ShowDialog();
         if (window.Applied)
         {
             Refresh();
+        }
+        else
+        {
+            ShowObs();
         }
     }
 
@@ -1126,29 +1217,10 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private void ObsAutostart_Changed(object sender, RoutedEventArgs e)
+    /// <summary>Einer der Start-Schalter wurde umgelegt: alle vier zusammen anwenden.</summary>
+    private void ObsStart_Changed(object sender, RoutedEventArgs e)
     {
-        if (_loading)
-        {
-            return;
-        }
-
-        try
-        {
-            ObsInstall.Find()?.SetAutostart(ObsAutostartSwitch.IsChecked == true, ObsTraySwitch.IsChecked == true);
-            ObsStartHint.Visibility = Visibility.Collapsed;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("OBS-Autostart ändern", ex);
-            ObsStartHint.Text = "Autostart ließ sich nicht ändern: " + ex.Message;
-            ObsStartHint.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void ObsTray_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loading)
+        if (_loading || _obsFilling)
         {
             return;
         }
@@ -1159,33 +1231,95 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var tray = ObsTraySwitch.IsChecked == true;
+        var before = App.Settings.ObsSetup ?? new ObsSetupOptions { ObsMajorVersion = obs.MajorVersion };
         if (ObsInstall.IsRunning())
         {
-            // OBS schreibt seine Einstellungen beim Beenden zurück und würde die Änderung überschreiben.
-            ObsStartHint.Text = "Bitte erst OBS schließen, dann nochmal umschalten. OBS überschreibt die Einstellung sonst beim Beenden.";
+            ShowObs();
+            return;
+        }
+
+        var options = before with
+        {
+            AutostartWithWindows = ObsAutostartSwitch.IsChecked == true,
+            StartInTray = ObsTraySwitch.IsChecked == true,
+            RunAsAdmin = ObsAdminSwitch.IsChecked == true,
+            StartReplayBuffer = ObsReplaySwitch.IsChecked == true,
+        };
+
+        try
+        {
+            var problem = obs.ApplyStartOptions(options);
+            if (problem is not null && options.RunAsAdmin)
+            {
+                // Admin-Aufgabe ging nicht: Schalter zurück, ohne Admin weiter
+                options = options with { RunAsAdmin = false };
+                obs.ApplyStartOptions(options);
+                _obsFilling = true;
+                ObsAdminSwitch.IsChecked = false;
+                _obsFilling = false;
+            }
+
+            App.Settings.ObsSetup = options;
+            App.SaveSettings();
+            ObsStartHint.Text = problem ?? "";
+            ObsStartHint.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OBS-Start ändern", ex);
+            ObsStartHint.Text = "Das ließ sich nicht ändern: " + ex.Message;
             ObsStartHint.Visibility = Visibility.Visible;
-            _loading = true;
-            ObsTraySwitch.IsChecked = !tray;
-            _loading = false;
+        }
+    }
+
+    private void ObsSound_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _obsFilling || ObsSoundCombo.SelectedItem is not ClipSoundChoice choice)
+        {
+            return;
+        }
+
+        var path = choice.Path;
+        if (path is null)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "WAV-Dateien (*.wav)|*.wav", Title = "Eigenen Clip-Ton wählen" };
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+            {
+                ShowObs();
+                return;
+            }
+
+            path = dialog.FileName;
+        }
+
+        if (ObsInstall.IsRunning())
+        {
+            ShowObs();
             return;
         }
 
         try
         {
-            ObsConfigWriter.SetTray(ObsConfigWriter.DefaultConfigRoot, obs.MajorVersion, tray);
-            if (ObsInstall.IsAutostartEnabled)
+            ObsConfigWriter.SetScriptSetting(ObsConfigWriter.DefaultConfigRoot, "clip-ton.lua", "sound", path.Replace('\\', '/'));
+            if (App.Settings.ObsSetup is { } setup)
             {
-                obs.SetAutostart(true, tray);
+                App.Settings.ObsSetup = setup with { ClipSound = path };
+                App.SaveSettings();
             }
 
-            ObsStartHint.Visibility = Visibility.Collapsed;
+            if (choice.Path is null)
+            {
+                ShowObs();
+            }
+
+            ClipSounds.Play(path);
         }
         catch (Exception ex)
         {
-            Log.Error("OBS-Tray ändern", ex);
-            ObsStartHint.Text = "Das ließ sich nicht ändern: " + ex.Message;
-            ObsStartHint.Visibility = Visibility.Visible;
+            Log.Error("Clip-Ton ändern", ex);
         }
     }
+
+    private void ObsSoundPlay_Click(object sender, RoutedEventArgs e)
+        => ClipSounds.Play((ObsSoundCombo.SelectedItem as ClipSoundChoice)?.Path);
 }

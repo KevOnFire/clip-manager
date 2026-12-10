@@ -7,6 +7,12 @@ using NAudio.CoreAudioApi;
 
 namespace ClipManager.ObsSetup;
 
+/// <summary>Ein Monitor zur Auswahl (Id = Geräte-ID wie OBS sie für die Bildschirmaufnahme speichert).</summary>
+internal sealed record MonitorChoice(string Id, string Name, int Width, int Height, bool Primary)
+{
+    public override string ToString() => Name;
+}
+
 /// <summary>Ein Mikrofon zur Auswahl (Id = WASAPI-Geräte-ID wie OBS sie speichert).</summary>
 internal sealed record MicrophoneChoice(string? Id, string Name)
 {
@@ -113,17 +119,117 @@ internal sealed class ObsInstall
         }
     }
 
-    /// <summary>Startargumente: Replaypuffer gleich an, auf Wunsch nur im Tray.</summary>
-    public static string Arguments(bool tray) => tray ? "--startreplaybuffer --minimize-to-tray" : "--startreplaybuffer";
+    public string WorkingDirectory => Path.GetDirectoryName(Executable)!;
 
-    /// <summary>OBS starten. Der Arbeitsordner muss der exe-Ordner sein, sonst findet OBS seine Dateien nicht.</summary>
-    public void Start(bool tray)
+    /// <summary>
+    /// OBS starten. Mit Admin-Option über die Windows-Aufgabe (dann ohne Nachfrage), sonst direkt.
+    /// Der Arbeitsordner muss der exe-Ordner sein, sonst findet OBS seine Dateien nicht.
+    /// </summary>
+    public void Start(ObsSetupOptions options)
     {
-        Process.Start(new ProcessStartInfo(Executable, Arguments(tray))
+        if (options.RunAsAdmin && TaskExists() && RunHidden("schtasks", $"/Run /TN \"{ObsTask.Name}\"") == 0)
         {
-            WorkingDirectory = Path.GetDirectoryName(Executable)!,
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(Executable, ObsSetupPlan.StartArguments(options.StartReplayBuffer, options.StartInTray))
+        {
+            WorkingDirectory = WorkingDirectory,
             UseShellExecute = true,
         })?.Dispose();
+    }
+
+    /// <summary>
+    /// Start-Optionen anwenden: Tray (OBS-Einstellung), Replaypuffer automatisch (Skript-Einstellung),
+    /// Autostart mit Windows und Admin-Rechte. Admin geht über eine Windows-Aufgabe; Anlegen/Entfernen fragt einmal nach Admin-Rechten.
+    /// OBS muss zu sein. Gibt einen Hinweis zurück, wenn etwas nicht ging (null = alles gut).
+    /// </summary>
+    public string? ApplyStartOptions(ObsSetupOptions options)
+    {
+        var root = ObsConfigWriter.DefaultConfigRoot;
+        ObsConfigWriter.SetTray(root, MajorVersion, options.StartInTray);
+        ObsConfigWriter.SetScriptSetting(root, "clip-ton.lua", "auto_replay", options.StartReplayBuffer);
+
+        var args = ObsSetupPlan.StartArguments(options.StartReplayBuffer, options.StartInTray);
+        if (options.RunAsAdmin)
+        {
+            SetAutostart(false, options);
+            var xml = ObsTask.Xml(Executable, args, WorkingDirectory, $"{Environment.UserDomainName}\\{Environment.UserName}", options.AutostartWithWindows);
+            var file = Path.Combine(Path.GetTempPath(), "clippy-obs-aufgabe.xml");
+            File.WriteAllText(file, xml, System.Text.Encoding.Unicode);
+            try
+            {
+                var code = RunElevated("schtasks", $"/Create /TN \"{ObsTask.Name}\" /XML \"{file}\" /F");
+                return code == 0 ? null : "Die Admin-Aufgabe konnte nicht angelegt werden (Nachfrage abgelehnt?). OBS startet ohne Admin-Rechte.";
+            }
+            finally
+            {
+                try { File.Delete(file); } catch { /* egal */ }
+            }
+        }
+
+        if (TaskExists())
+        {
+            RunElevated("schtasks", $"/Delete /TN \"{ObsTask.Name}\" /F");
+        }
+
+        SetAutostart(options.AutostartWithWindows, options);
+        return null;
+    }
+
+    public static bool TaskExists() => RunHidden("schtasks", $"/Query /TN \"{ObsTask.Name}\"") == 0;
+
+    private static int RunHidden(string exe, string args)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(exe, args)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (p is null)
+            {
+                return -1;
+            }
+
+            p.StandardOutput.ReadToEnd();
+            p.WaitForExit(10000);
+            return p.HasExited ? p.ExitCode : -1;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"{exe} {args}", ex);
+            return -1;
+        }
+    }
+
+    /// <summary>Mit Admin-Rechten ausführen (Windows fragt nach). -1 = abgelehnt oder Fehler.</summary>
+    private static int RunElevated(string exe, string args)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(exe, args)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            if (p is null)
+            {
+                return -1;
+            }
+
+            p.WaitForExit(30000);
+            return p.HasExited ? p.ExitCode : -1;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Als Admin: {exe} {args}", ex);
+            return -1;
+        }
     }
 
     // ---------- Autostart mit Windows (Verknüpfung im Autostart-Ordner, mit richtigem Arbeitsordner) ----------
@@ -133,7 +239,7 @@ internal sealed class ObsInstall
 
     public static bool IsAutostartEnabled => File.Exists(AutostartShortcut);
 
-    public void SetAutostart(bool on, bool tray)
+    public void SetAutostart(bool on, ObsSetupOptions options)
     {
         if (!on)
         {
@@ -151,11 +257,11 @@ internal sealed class ObsInstall
         {
             dynamic link = shell.CreateShortcut(AutostartShortcut);
             link.TargetPath = Executable;
-            link.Arguments = Arguments(tray);
-            link.WorkingDirectory = Path.GetDirectoryName(Executable)!;
+            link.Arguments = ObsSetupPlan.StartArguments(options.StartReplayBuffer, options.StartInTray);
+            link.WorkingDirectory = WorkingDirectory;
             link.Description = "OBS Studio mit Replaypuffer (eingerichtet von Clippy)";
             link.IconLocation = Executable + ",0";
-            link.WindowStyle = tray ? 7 : 1; // 7 = minimiert
+            link.WindowStyle = options.StartInTray ? 7 : 1; // 7 = minimiert
             link.Save();
         }
         finally
@@ -213,6 +319,7 @@ internal sealed class ObsInstall
                     var path = line.StartsWith('"') ? line[1..Math.Max(1, line.IndexOf('"', 1))] : line.Split(' ')[0];
                     var app = ObsSetupPlan.BrowserFor(path);
                     if (!app.Exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        || ObsSetupPlan.IsIgnoredBrowser(app)
                         || result.Any(r => string.Equals(r.Exe, app.Exe, StringComparison.OrdinalIgnoreCase)))
                     {
                         continue;
@@ -235,6 +342,109 @@ internal sealed class ObsInstall
         }
 
         return result;
+    }
+
+    // ---------- Monitore ----------
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int Size;
+        public Rect Monitor;
+        public Rect Work;
+        public uint Flags;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string Device;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct DisplayDevice
+    {
+        public int Size;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceString;
+        public int StateFlags;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceID;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceKey;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct DevMode
+    {
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
+        public short SpecVersion, DriverVersion, Size, DriverExtra;
+        public int Fields, PositionX, PositionY, DisplayOrientation, DisplayFixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string FormName;
+        public short LogPixels;
+        public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency;
+        public int IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+
+    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfoEx info);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool EnumDisplayDevices(string? device, uint index, ref DisplayDevice dd, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(string device, int mode, ref DevMode dm);
+
+    /// <summary>
+    /// Alle Monitore mit echter Auflösung. Die ID ist dieselbe, die OBS bei der Bildschirmaufnahme speichert
+    /// (EnumDisplayDevices mit EDD_GET_DEVICE_INTERFACE_NAME).
+    /// </summary>
+    public static IReadOnlyList<MonitorChoice> Monitors()
+    {
+        var list = new List<MonitorChoice>();
+        try
+        {
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (handle, _, _, _) =>
+            {
+                var info = new MonitorInfoEx { Size = System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfoEx>() };
+                if (!GetMonitorInfo(handle, ref info))
+                {
+                    return true;
+                }
+
+                var mode = new DevMode { Size = (short)System.Runtime.InteropServices.Marshal.SizeOf<DevMode>() };
+                int width = info.Monitor.Right - info.Monitor.Left, height = info.Monitor.Bottom - info.Monitor.Top;
+                if (EnumDisplaySettings(info.Device, -1, ref mode) && mode.PelsWidth > 0)
+                {
+                    (width, height) = (mode.PelsWidth, mode.PelsHeight);
+                }
+
+                var device = new DisplayDevice { Size = System.Runtime.InteropServices.Marshal.SizeOf<DisplayDevice>() };
+                var id = EnumDisplayDevices(info.Device, 0, ref device, 1) ? device.DeviceID : info.Device;
+                var primary = (info.Flags & 1) != 0;
+                // Nummer wie in Windows (\\.\DISPLAY2 → 2)
+                var digits = new string(info.Device.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
+                var number = digits.Length > 0 ? digits : (list.Count + 1).ToString();
+                var name = $"Monitor {number}: {width}×{height}" + (primary ? " (Hauptmonitor)" : "");
+                list.Add(new MonitorChoice(id, name, width, height, primary));
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Monitore auflisten", ex);
+        }
+
+        return list.OrderByDescending(m => m.Primary).ToList();
     }
 
     /// <summary>Mikrofone (aktive Aufnahmegeräte) für die Auswahl; vorne „kein Mikro“ und „Standard“.</summary>

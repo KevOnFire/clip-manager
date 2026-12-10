@@ -525,14 +525,32 @@
                 <StackPanel x:Name="SecObs" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource SectionTitle}" Text="OBS" />
                     <TextBlock Style="{StaticResource SectionHint}" Text="OBS nimmt deine Clips auf. Clippy kann es für dich fertig einrichten." />
+                    <!-- Hinweis: OBS läuft -->
+                    <Border
+                        x:Name="ObsRunningBox"
+                        Margin="0,0,0,12"
+                        Padding="14,10"
+                        Background="#33FFB454"
+                        BorderBrush="#66FFB454"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="Collapsed">
+                        <TextBlock Foreground="#FFFFD9A0" TextWrapping="Wrap" Text="OBS läuft gerade. Zum Ändern bitte OBS schließen, sonst überschreibt OBS die Einstellungen beim Beenden." />
+                    </Border>
                     <!-- Einrichtung -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Einrichtung" />
-                            <TextBlock Style="{StaticResource Hint}" Text="Ein paar Fragen, dann stellt Clippy OBS komplett ein: Replaypuffer, Qualität, eine Tonspur pro Quelle (Spiel, Mikro, Discord, Spotify &amp; Browser), Clip-Taste und die Clippy-Skripte. Die Spur-Namen übernimmt Clippy auch hier in die Tonspuren." />
-                            <TextBlock x:Name="ObsStatusText" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Deine Einrichtung" />
+                            <TextBlock x:Name="ObsStatusText" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                            <Grid x:Name="ObsSummaryGrid" Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" MinWidth="110" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
                             <WrapPanel Margin="0,12,0,0">
                                 <ui:Button
+                                    x:Name="ObsSetupButton"
                                     Margin="0,0,8,8"
                                     Appearance="Primary"
                                     Click="ObsSetup_Click"
@@ -551,24 +569,56 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Start von OBS" />
-                            <TextBlock Style="{StaticResource Hint}" Text="Startet OBS mit Windows, mit laufendem Replaypuffer. Im Tray heißt: nur ein kleines Symbol unten rechts neben der Uhr, kein Fenster in der Taskleiste." />
+                            <TextBlock Style="{StaticResource Hint}" Text="Im Tray heißt: nur ein kleines Symbol unten rechts neben der Uhr, kein Fenster in der Taskleiste. Als Admin fragt Windows nur beim Umschalten einmal nach, danach startet OBS ohne Nachfrage." />
                             <ui:ToggleSwitch
                                 x:Name="ObsAutostartSwitch"
-                                Checked="ObsAutostart_Changed"
+                                Checked="ObsStart_Changed"
                                 Content="OBS mit Windows starten"
-                                Unchecked="ObsAutostart_Changed" />
+                                Unchecked="ObsStart_Changed" />
                             <ui:ToggleSwitch
                                 x:Name="ObsTraySwitch"
                                 Margin="0,12,0,0"
-                                Checked="ObsTray_Changed"
+                                Checked="ObsStart_Changed"
                                 Content="OBS minimiert im Tray starten"
-                                Unchecked="ObsTray_Changed" />
+                                Unchecked="ObsStart_Changed" />
+                            <ui:ToggleSwitch
+                                x:Name="ObsAdminSwitch"
+                                Margin="0,12,0,0"
+                                Checked="ObsStart_Changed"
+                                Content="OBS als Admin starten (ohne Nachfrage)"
+                                Unchecked="ObsStart_Changed" />
+                            <ui:ToggleSwitch
+                                x:Name="ObsReplaySwitch"
+                                Margin="0,12,0,0"
+                                Checked="ObsStart_Changed"
+                                Content="Replaypuffer beim Start von OBS gleich starten"
+                                Unchecked="ObsStart_Changed" />
                             <TextBlock
                                 x:Name="ObsStartHint"
                                 Margin="0,10,0,0"
                                 Foreground="#FFFFB454"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Clip-Ton -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Clip-Ton" />
+                            <TextBlock Style="{StaticResource Hint}" Text="Dieser Ton kommt, wenn OBS einen Clip gespeichert hat. Eigene Töne gehen als WAV-Datei." />
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox
+                                    x:Name="ObsSoundCombo"
+                                    MinWidth="260"
+                                    DisplayMemberPath="Name"
+                                    SelectionChanged="ObsSound_Changed" />
+                                <ui:Button
+                                    Margin="8,0,0,0"
+                                    Click="ObsSoundPlay_Click"
+                                    Content="Anhören"
+                                    Icon="{ui:SymbolIcon Play24}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

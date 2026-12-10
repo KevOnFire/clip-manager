@@ -120,6 +120,24 @@
                 <UniformGrid x:Name="QualityGrid" Margin="0,0,0,10" Rows="1" />
                 <Border Style="{StaticResource Row}">
                     <DockPanel>
+                        <ComboBox x:Name="MonitorCombo" Width="300" DisplayMemberPath="Name" DockPanel.Dock="Right" SelectionChanged="MonitorCombo_SelectionChanged" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Monitor" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="Den nimmt OBS auf, wenn ein Spiel mal nicht erkannt wird." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ComboBox x:Name="ResolutionCombo" Width="300" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Auflösung der Clips" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="Kleiner = kleinere Dateien, wird beim Aufnehmen runtergerechnet." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
                         <ComboBox x:Name="EncoderCombo" Width="230" DockPanel.Dock="Right" />
                         <TextBlock Style="{StaticResource RowLabel}" Text="Kodierer" />
                     </DockPanel>
@@ -196,7 +214,7 @@
             <!-- Schritt 4: Fertig -->
             <StackPanel x:Name="Step3" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource StepTitle}" Text="Taste und Start" />
-                <TextBlock Style="{StaticResource StepHint}" Text="Mit dieser Taste speicherst du einen Clip, auch mitten im Spiel. Der Replaypuffer startet ab jetzt automatisch mit OBS." />
+                <TextBlock Style="{StaticResource StepHint}" Text="Mit dieser Taste speicherst du einen Clip, auch mitten im Spiel." />
                 <Border Style="{StaticResource Row}">
                     <DockPanel>
                         <ui:Button
@@ -228,6 +246,40 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource RowLabel}" Text="OBS unten rechts im Tray" />
                             <TextBlock Style="{StaticResource RowValue}" Text="OBS startet minimiert als kleines Symbol neben der Uhr statt als Fenster in der Taskleiste." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch x:Name="AdminSwitch" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="OBS als Administrator starten" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="Hilft bei Spielen, die sich sonst nicht aufnehmen lassen. Windows fragt einmal beim Einrichten nach, danach nie wieder." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch x:Name="ReplaySwitch" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Replaypuffer automatisch starten" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="Aus = OBS startet, aber du schaltest den Replaypuffer selbst ein." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:Button
+                            Margin="8,0,0,0"
+                            Click="PlaySound_Click"
+                            DockPanel.Dock="Right"
+                            Icon="{ui:SymbolIcon Play24}"
+                            ToolTip="Anhören" />
+                        <ComboBox x:Name="SoundCombo" Width="230" DisplayMemberPath="Name" DockPanel.Dock="Right" SelectionChanged="SoundCombo_SelectionChanged" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Clip-Ton" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="Kommt, sobald ein Clip gespeichert ist." />
                         </StackPanel>
                     </DockPanel>
                 </Border>
