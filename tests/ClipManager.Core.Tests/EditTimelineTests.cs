@@ -245,6 +245,7 @@ public class EditTimelineTests
         Assert.Equal(9, loaded!.Out);
         Assert.Equal(new[] { 4.0 }, loaded.Removed);
         Assert.Contains("a.mp4", db.GetEditedPaths());
+        Assert.Equal(1, db.GetEdits()["A.MP4"].In);
 
         db.MovePath("a.mp4", "b.mp4");
         Assert.Null(db.GetEdit("a.mp4"));
@@ -256,6 +257,7 @@ public class EditTimelineTests
         db.SaveEdit("c.mp4", new ClipEditState { Out = 3 });
         db.RemovePath("c.mp4");
         Assert.Empty(db.GetEditedPaths());
+        Assert.Empty(db.GetEdits());
     }
 
     [Fact]

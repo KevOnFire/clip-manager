@@ -65,6 +65,11 @@ public class MediaInfoTests
         var clip = new ClipFile("C:/a.mp4", "C:/", 100, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         Assert.Equal(cache.PathFor(clip), cache.PathFor(clip with { Path = "c:/A.MP4" }));
         Assert.NotEqual(cache.PathFor(clip), cache.PathFor(clip with { SizeBytes = 101 }));
+
+        // Geschnittener Clip: eigenes Bild je Stelle, ohne Stelle bleibt der alte Name
+        Assert.NotEqual(cache.PathFor(clip), cache.PathFor(clip, TimeSpan.FromSeconds(12.05)));
+        Assert.Equal(cache.PathFor(clip, TimeSpan.FromSeconds(12.05)), cache.PathFor(clip, TimeSpan.FromSeconds(12.051)));
+        Assert.NotEqual(cache.PathFor(clip, TimeSpan.FromSeconds(12.05)), cache.PathFor(clip, TimeSpan.FromSeconds(13)));
     }
 
     [Fact]
@@ -88,6 +93,25 @@ public class MediaInfoTests
         Assert.Equal(first, second);
         Assert.True(File.Exists(first));
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Thumbnail_GeschnittenerClip_BildVomNeuenAnfang()
+    {
+        using var dir = new TempDir();
+        string? seek = null;
+        var runner = new CallbackRunner(args =>
+        {
+            seek = args[Array.IndexOf(args.ToArray(), "-ss") + 1];
+            File.WriteAllText(args[^1], "jpg");
+            return new ProcessResult(0, "", "");
+        });
+        var cache = new ThumbnailCache(Path.Combine(dir.Path, "thumbs"), runner);
+        var clip = new ClipFile(dir.File("a.mp4"), dir.Path, 1, DateTime.UtcNow);
+
+        var cut = await cache.GetOrCreateAsync("ffmpeg", clip, TimeSpan.FromSeconds(30), at: TimeSpan.FromSeconds(12.05));
+        Assert.Equal("12.05", seek);
+        Assert.Equal(cache.PathFor(clip, TimeSpan.FromSeconds(12.05)), cut);
     }
 
     [Fact]
