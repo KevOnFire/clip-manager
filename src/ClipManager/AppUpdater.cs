@@ -60,6 +60,19 @@ internal static class AppUpdater
         }
     }
 
+    /// <summary>
+    /// Mit dem Installer (Clippy-Setup.exe) installiert? Inno Setup legt dann den Deinstaller in den Programmordner.
+    /// Solche Versionen aktualisieren sich über den neuen Installer, damit Windows die richtige Version kennt
+    /// und auch Installationen unter "Programme" klappen (Windows fragt dann einmal nach Adminrechten).
+    /// </summary>
+    public static bool IsInstalled => File.Exists(Path.Combine(App.AppDirectory, "unins000.exe"));
+
+    /// <summary>Läuft dieses Update über den Installer (statt über die ZIP)?</summary>
+    public static bool UsesInstaller(ReleaseInfo release) => IsInstalled && release.SetupUrl != null;
+
+    /// <summary>Kann dieses Update hier installiert werden?</summary>
+    public static bool CanInstall(ReleaseInfo release) => UsesInstaller(release) || CanWriteAppDirectory();
+
     /// <summary>Kann das Programm in seinen eigenen Ordner schreiben? (Nicht der Fall z.B. unter C:\Program Files.)</summary>
     public static bool CanWriteAppDirectory()
     {
@@ -89,28 +102,31 @@ internal static class AppUpdater
         }
 
         Directory.CreateDirectory(root);
-        var zipPath = Path.Combine(root, "update.zip");
-        var staging = Path.Combine(root, "files");
 
-        using (var response = await Http.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+        if (UsesInstaller(release))
         {
-            response.EnsureSuccessStatusCode();
-            var total = response.Content.Headers.ContentLength ?? release.SizeBytes;
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var target = File.Create(zipPath);
-            var buffer = new byte[81920];
-            long done = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            var setupPath = Path.Combine(root, UpdateChecker.SetupAssetName);
+            try
             {
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                done += read;
-                if (total > 0)
-                {
-                    progress.Report((double)done / total);
-                }
+                await DownloadAsync(release.SetupUrl!, setupPath, 0, progress, cancellationToken);
+                var setupScript = Path.Combine(root, "update.cmd");
+                await File.WriteAllTextAsync(
+                    setupScript,
+                    UpdateScript.BuildSetup(Environment.ProcessId, setupPath),
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                    cancellationToken);
+                StartScript(setupScript);
+                return;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound && CanWriteAppDirectory())
+            {
+                // Release ohne Installer (nur über den Ausweg-Feed möglich): dann eben wie bisher mit der ZIP.
             }
         }
+
+        var zipPath = Path.Combine(root, "update.zip");
+        var staging = Path.Combine(root, "files");
+        await DownloadAsync(release.DownloadUrl, zipPath, release.SizeBytes, progress, cancellationToken);
 
         await Task.Run(() => ZipFile.ExtractToDirectory(zipPath, staging), cancellationToken);
 
@@ -127,11 +143,37 @@ internal static class AppUpdater
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             cancellationToken);
 
+        StartScript(script);
+    }
+
+    private static void StartScript(string script)
+    {
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{script}\"\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
         });
+    }
+
+    private static async Task DownloadAsync(string url, string path, long expectedSize, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var total = response.Content.Headers.ContentLength ?? expectedSize;
+        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var target = File.Create(path);
+        var buffer = new byte[81920];
+        long done = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            done += read;
+            if (total > 0)
+            {
+                progress.Report((double)done / total);
+            }
+        }
     }
 }

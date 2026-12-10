@@ -39,6 +39,7 @@ public class UpdateFeedTests
         Assert.Equal(new Version(0, 114, 0, 0), releases[0].Version);
         Assert.True(releases[0].IsBeta);
         Assert.Equal("https://github.com/KevOnFire/clip-manager/releases/download/v0.114.0-beta/ClipManager-win-x64.zip", releases[0].DownloadUrl);
+        Assert.Equal("https://github.com/KevOnFire/clip-manager/releases/download/v0.114.0-beta/Clippy-Setup.exe", releases[0].SetupUrl);
         Assert.False(releases[1].IsBeta);
         Assert.Equal(new DateTimeOffset(2026, 11, 30, 15, 26, 13, TimeSpan.Zero), releases[1].PublishedAt);
     }

@@ -388,17 +388,21 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        if (!AppUpdater.CanWriteAppDirectory())
+        if (!AppUpdater.CanInstall(release))
         {
             await Dialogs.ErrorAsync(
                 "Das Programm liegt in einem geschützten Ordner (z.B. \"Programme\") und kann sich dort nicht selbst aktualisieren. " +
-                "Verschieb den ClipManager-Ordner z.B. auf den Desktop oder nach Dokumente.");
+                "Installier Clippy am besten mit Clippy-Setup.exe von der GitHub-Seite, dann klappt der Update-Knopf auch dort.");
             return;
         }
 
+        // Unter "Programme" installiert: Der Installer braucht Adminrechte, Windows fragt einmal nach.
+        var adminHint = AppUpdater.UsesInstaller(release) && !AppUpdater.CanWriteAppDirectory()
+            ? " Windows fragt dabei einmal nach Adminrechten."
+            : "";
         var ok = await Dialogs.ConfirmAsync(
             "Update installieren?",
-            $"Version {release.Version.ToString(3)} wird heruntergeladen. Danach startet Clippy kurz neu.",
+            $"Version {release.Version.ToString(3)} wird heruntergeladen. Danach startet Clippy kurz neu.{adminHint}",
             "Installieren");
         if (!ok)
         {

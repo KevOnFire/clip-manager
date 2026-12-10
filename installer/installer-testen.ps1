@@ -1,0 +1,110 @@
+﻿# Testet den fertigen Installer im GitHub-Workflow (Windows-Runner) und macht Bildschirmfotos jeder Seite:
+# normal installieren, Update-Modus wie der Update-Knopf, wieder deinstallieren.
+# Aufruf: pwsh installer/installer-testen.ps1 -Setup setup-out/Clippy-Setup.exe -Out installer-bilder
+param(
+    [Parameter(Mandatory)] [string] $Setup,
+    [Parameter(Mandatory)] [string] $Out
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Setup = (Resolve-Path $Setup).Path
+$log = Join-Path $Out 'ergebnis.txt'
+$shell = New-Object -ComObject WScript.Shell
+$fehler = 0
+
+function Notiz([string] $text) { Write-Host $text; Add-Content -Path $log -Value $text -Encoding utf8 }
+function Pruefe([bool] $ok, [string] $was) {
+    if ($ok) { Notiz "OK     $was" } else { Notiz "FEHLER $was"; $script:fehler++ }
+}
+
+function Foto([string] $name) {
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $bmp.Save((Join-Path $Out "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+}
+
+# Holt das Fenster des Installers/Deinstallers nach vorne und drückt eine Taste.
+function Taste([string] $muster, [string] $taste) {
+    # Ohne Muster bekommt das Fenster im Vordergrund die Taste (neue Dialoge kommen von selbst nach vorne).
+    if ($muster) {
+        $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -like $muster } | Select-Object -Last 1
+        if ($p) { [void] $shell.AppActivate($p.Id) }
+    }
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait($taste)
+}
+
+$appDir = Join-Path $env:LOCALAPPDATA 'Programs\Clippy'
+$exe = Join-Path $appDir 'ClipManager.exe'
+$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clippy.lnk'
+$startmenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clippy.lnk'
+
+# 1) Normale Installation, Seite für Seite mit Enter (= Standard-Knopf)
+Notiz "Installer: $Setup ($([math]::Round((Get-Item $Setup).Length / 1MB, 1)) MB)"
+$proc = Start-Process $Setup -PassThru
+Start-Sleep 6; Foto '1-fuer-wen'
+Taste 'Clippy-Setup*' '{ENTER}'   # Nur für mich (empfohlen)
+Start-Sleep 4; Foto '2-willkommen'
+Taste 'Clippy-Setup*' '{ENTER}'
+Start-Sleep 2; Foto '3-zielordner'
+Taste 'Clippy-Setup*' '{ENTER}'
+Start-Sleep 2; Foto '4-symbole'
+Taste 'Clippy-Setup*' '{ENTER}'
+Start-Sleep 2; Foto '5-bereit'
+Taste 'Clippy-Setup*' '{ENTER}'
+Start-Sleep 2; Foto '6-installiere'
+for ($i = 0; $i -lt 90 -and -not (Test-Path (Join-Path $appDir 'unins000.exe')); $i++) { Start-Sleep 1 }
+Start-Sleep 5; Foto '7-fertig'
+Taste 'Clippy-Setup*' ' '         # Haken "Clippy jetzt starten" raus
+Taste 'Clippy-Setup*' '{ENTER}'
+$proc.WaitForExit(30000) | Out-Null
+
+Pruefe (Test-Path $exe) "ClipManager.exe in $appDir"
+Pruefe (Test-Path (Join-Path $appDir 'ffmpeg\ffmpeg.exe')) 'ffmpeg mitinstalliert'
+Pruefe (Test-Path (Join-Path $appDir 'unins000.exe')) 'Deinstaller vorhanden (daran erkennt Clippy die Installation)'
+Pruefe (Test-Path $desktop) 'Desktop-Symbol'
+Pruefe (Test-Path $startmenu) 'Startmenü-Eintrag'
+$uninstallKey = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+    Where-Object { $_.PSChildName -like '*7CFDA170-CA07-4BE1-9736-51909BF275F5*' }
+Pruefe ($null -ne $uninstallKey) 'Eintrag unter "Apps & Features"'
+if ($uninstallKey) { Notiz ("       Version dort: " + (Get-ItemProperty $uninstallKey.PSPath).DisplayVersion) }
+
+# 2) Update wie der Update-Knopf: Desktop-Symbol vorher löschen, es darf nicht wiederkommen
+Remove-Item $desktop -ErrorAction SilentlyContinue
+Get-Process ClipManager -ErrorAction SilentlyContinue | Stop-Process -Force
+$upd = Start-Process $Setup -ArgumentList '/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATE' -PassThru
+Start-Sleep 3; Foto '8-update-fortschritt'
+$upd.WaitForExit(180000) | Out-Null
+Pruefe ($upd.ExitCode -eq 0) "Update-Modus beendet (Code $($upd.ExitCode))"
+Start-Sleep 8
+$laeuft = Get-Process ClipManager -ErrorAction SilentlyContinue
+Pruefe ($null -ne $laeuft) 'Clippy startet nach dem Update von selbst'
+Foto '9-clippy-nach-update'
+$laeuft | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep 2
+Pruefe (-not (Test-Path $desktop)) 'Gelöschtes Desktop-Symbol bleibt nach Update weg'
+Pruefe (Test-Path $startmenu) 'Startmenü-Eintrag bleibt nach Update'
+
+# 3) Deinstallieren: Nachfrage, dann Frage nach den eigenen Daten (Standard: behalten)
+$dataDir = Join-Path $env:APPDATA 'ClipManager'
+New-Item -ItemType Directory -Force $dataDir | Out-Null
+Set-Content (Join-Path $dataDir 'test.txt') 'bleibt' -Encoding utf8
+$un = Start-Process (Join-Path $appDir 'unins000.exe') -PassThru
+Start-Sleep 4; Foto '10-deinstallieren'
+Taste '' '{ENTER}'               # Ja, entfernen
+Start-Sleep 4; Foto '11-daten-frage'
+Taste '' '{ENTER}'               # Nein, behalten (Standard)
+Start-Sleep 4; Foto '12-entfernt'
+Taste '' '{ENTER}'
+Start-Sleep 5
+Pruefe (-not (Test-Path $exe)) 'Programm entfernt'
+Pruefe (-not (Test-Path $startmenu)) 'Startmenü-Eintrag entfernt'
+Pruefe (Test-Path (Join-Path $dataDir 'test.txt')) 'Eigene Daten bei "Nein" behalten'
+
+Notiz "Fehler: $fehler"
+exit $fehler
