@@ -92,7 +92,7 @@
                     x:Name="DragCard"
                     Margin="0,14,0,0"
                     Background="Black"
-                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource AccentFrameBrush}"
                     BorderThickness="2"
                     ClipToBounds="True"
                     Cursor="SizeAll"

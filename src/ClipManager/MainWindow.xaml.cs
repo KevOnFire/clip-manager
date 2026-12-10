@@ -25,6 +25,7 @@ public partial class MainWindow : FluentWindow
     {
         InitializeComponent();
         VersionText.Text = $"Version {AppUpdater.CurrentVersionText}";
+        _library.SettingsRequested += (_, _) => ShowSettings();
         FirstLoad = ShowLibrary();
         ApplySavedBounds();
         ApplyTheme();
@@ -39,6 +40,120 @@ public partial class MainWindow : FluentWindow
         Loaded += (_, _) => RefreshGameAudio();
         _gameAudioTimer.Tick += (_, _) => RefreshGameAudio();
         _gameAudioTimer.Start();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        try
+        {
+            // Clippy ist nie ein Vollbild-Spiel: Taskleiste darf maximiert hochkommen
+            NativeScreen.MarkNeverFullscreen(hwnd);
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("NonRudeHWND", ex);
+        }
+
+        System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+        StateChanged += (_, _) => QueueMaximizedPadding();
+        SizeChanged += (_, _) => QueueMaximizedPadding();
+        LocationChanged += (_, _) => QueueMaximizedPadding();
+    }
+
+    /// <summary>
+    /// Maximiert: an der Kante einer automatisch ausgeblendeten Taskleiste 2 Pixel frei lassen,
+    /// damit sie beim Drüberfahren mit der Maus wieder hochkommt.
+    /// </summary>
+    private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        try
+        {
+            if (msg == NativeScreen.WmGetMinMaxInfo)
+            {
+                NativeScreen.FitMaximized(hwnd, lParam);
+            }
+            else if (msg == NativeScreen.WmWindowPosChanging && NativeScreen.IsZoomed(hwnd))
+            {
+                NativeScreen.KeepTaskbarReachable(lParam);
+            }
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("Fenstergröße für die Taskleiste konnte nicht angepasst werden", ex);
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private bool _paddingQueued;
+    private Wpf.Ui.Controls.ClientAreaBorder? _clientArea;
+
+    private void QueueMaximizedPadding()
+    {
+        if (_paddingQueued)
+        {
+            return;
+        }
+
+        _paddingQueued = true;
+        // Nach WPF-UI, das beim Maximieren rundum den ganzen Rahmen als Abstand setzt
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _paddingQueued = false;
+            FixMaximizedPadding();
+        }), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// WPF-UI rückt den Inhalt maximiert rundum um den Rahmen ein (der ragt über den Bildschirm). An der Kante mit
+    /// den 2 freien Pixeln ragt nichts raus, dort wäre sonst ein leerer Streifen. Deshalb Abstand = echter Überhang.
+    /// </summary>
+    private void FixMaximizedPadding()
+    {
+        if (WindowState != WindowState.Maximized)
+        {
+            return;
+        }
+
+        _clientArea ??= FindChild<Wpf.Ui.Controls.ClientAreaBorder>(this, 4);
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (_clientArea == null || hwnd == IntPtr.Zero || NativeScreen.OverhangOf(hwnd) is not { } over)
+        {
+            return;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var padding = new Thickness(over.Left / dpi.DpiScaleX, over.Top / dpi.DpiScaleY, over.Right / dpi.DpiScaleX, over.Bottom / dpi.DpiScaleY);
+        if (_clientArea.Padding != padding)
+        {
+            _clientArea.SetCurrentValue(System.Windows.Controls.Border.PaddingProperty, padding);
+        }
+    }
+
+    private static T? FindChild<T>(DependencyObject parent, int depth) where T : DependencyObject
+    {
+        if (depth < 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found)
+            {
+                return found;
+            }
+
+            if (FindChild<T>(child, depth - 1) is { } deeper)
+            {
+                return deeper;
+            }
+        }
+
+        return null;
     }
 
     // ---------- Game-Audio (was OBS gerade erfasst) ----------
@@ -161,13 +276,13 @@ public partial class MainWindow : FluentWindow
         var item = new Wc.Border
         {
             Padding = new Thickness(8, 3, 8, 3),
-            Margin = new Thickness(6, 0, 0, 0),
+            Margin = new Thickness(2, 0, 0, 0),
             CornerRadius = new CornerRadius(6),
+            Background = System.Windows.Media.Brushes.Transparent,
             Child = panel,
             ToolTip = $"Laufwerk {usage.Label}: {usage.UsedPercent:0} % belegt, {DiskUsage.FormatBytes(usage.FreeBytes)} von {DiskUsage.FormatBytes(usage.TotalBytes)} frei" +
                 (warn ? " – fast voll!" : ""),
         };
-        item.SetResourceReference(Wc.Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         return item;
     }
 
@@ -344,8 +459,10 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        var r = info.Monitor;
-        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+        // Bei automatisch ausgeblendeter Taskleiste unten (oder an einer anderen Kante) 2 Pixel frei lassen,
+        // sonst kommt sie im Vollbild beim Drüberfahren nicht hoch.
+        var r = Core.Screen.TaskbarGap.Fit(NativeScreen.ToPixel(info.Monitor), NativeScreen.ToPixel(info.Monitor), NativeScreen.AutoHideEdges(info.Monitor));
+        NativeScreen.SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height,
             NativeScreen.SwpNoZOrder | NativeScreen.SwpFrameChanged | NativeScreen.SwpNoOwnerZOrder);
     }
 
@@ -381,8 +498,6 @@ public partial class MainWindow : FluentWindow
         editor.SetNeighbors(_library.Neighbor(clip.Path, -1) != null, _library.Neighbor(clip.Path, 1) != null);
         _editor = editor;
         PageHost.Content = editor;
-        LibraryNav.Appearance = ControlAppearance.Primary;
-        SettingsNav.Appearance = ControlAppearance.Transparent;
         UpdateChrome();
     }
 
@@ -576,8 +691,13 @@ public partial class MainWindow : FluentWindow
     /// Eigenes Design anwenden (oder wieder das normale). Mit Farbverlauf ohne Mica, sonst würde der
     /// durchscheinende Windows-Hintergrund die Farben verfälschen.
     /// </summary>
-    public void ApplyTheme()
+    public void ApplyTheme(bool updateAccent = true)
     {
+        if (updateAccent)
+        {
+            App.ApplyAccent();
+        }
+
         UpdateThemeBrushes();
         var theme = App.Settings.Theme;
         if (theme.Enabled)
@@ -615,13 +735,51 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    /// <summary>Im Editor keine Navigation (mehr Platz fürs Video), sonst schon.</summary>
+    /// <summary>
+    /// Im Editor keine Navigation (mehr Platz fürs Video). In der Bibliothek hat die Glas-Leiste eigene Knöpfe
+    /// und das Logo; Game-Audio, Speicher und Update wandern dort ins Dock unten. In den Einstellungen die Leiste oben.
+    /// </summary>
     private void UpdateChrome()
     {
         var inEditor = _editor != null && ReferenceEquals(PageHost.Content, _editor);
-        NavBar.Visibility = inEditor ? Visibility.Collapsed : Visibility.Visible;
+        var inLibrary = ReferenceEquals(PageHost.Content, _library);
+        var inSettings = ReferenceEquals(PageHost.Content, _settings);
+        NavBar.Visibility = inSettings ? Visibility.Visible : Visibility.Collapsed;
+        TitleLogo.Visibility = inEditor ? Visibility.Visible : Visibility.Collapsed;
+        PlaceStatus(inLibrary ? _library.StatusHost : NavStatusHost);
         var fullscreen = _editor?.IsFullscreen == true && inEditor;
-        PageHost.Margin = fullscreen ? new Thickness(0) : inEditor ? new Thickness(0, 0, 0, 0) : new Thickness(16, 4, 16, 16);
+        PageHost.Margin = fullscreen || inEditor ? new Thickness(0) : inSettings ? new Thickness(16, 0, 16, 16) : new Thickness(16, 4, 16, 16);
+
+        // Wechsel zwischen Bibliothek, Editor und Einstellungen: neue Seite weich einblenden
+        var kind = inEditor ? 1 : inLibrary ? 2 : inSettings ? 3 : 0;
+        if (kind != _pageKind)
+        {
+            var first = _pageKind == 0;
+            _pageKind = kind;
+            if (!first && !fullscreen && kind != 0)
+            {
+                Motion.FadeIn(PageHost, 10, 220, cache: true);
+            }
+        }
+    }
+
+    /// <summary>Welche Seite zuletzt zu sehen war (1 Editor, 2 Bibliothek, 3 Einstellungen), für das Einblenden.</summary>
+    private int _pageKind;
+
+    /// <summary>Hängt die Status-Anzeigen (Game-Audio, Speicher, Update, Version) in <paramref name="host"/> um.</summary>
+    private void PlaceStatus(Wc.ContentControl host)
+    {
+        if (ReferenceEquals(host.Content, StatusPanel))
+        {
+            return;
+        }
+
+        if (StatusPanel.Parent is Wc.ContentControl old)
+        {
+            old.Content = null;
+        }
+
+        host.Content = StatusPanel;
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -663,25 +821,26 @@ public partial class MainWindow : FluentWindow
         CloseFullscreenWindow();
         CloseEditor();
         PageHost.Content = _library;
-        LibraryNav.Appearance = ControlAppearance.Primary;
-        SettingsNav.Appearance = ControlAppearance.Transparent;
         UpdateChrome();
         if (IsLoaded)
         {
             RefreshDisk();
         }
 
-        return _library.RefreshAsync();
+        return _library.ShowAgainAsync();
     }
 
     private void ShowSettings()
     {
         CloseFullscreenWindow();
         CloseEditor();
+        var wasShown = ReferenceEquals(PageHost.Content, _settings);
         PageHost.Content = _settings;
-        LibraryNav.Appearance = ControlAppearance.Transparent;
-        SettingsNav.Appearance = ControlAppearance.Primary;
         UpdateChrome();
         _settings.Refresh();
+        if (!wasShown)
+        {
+            _settings.AnimateIn();
+        }
     }
 }

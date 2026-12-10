@@ -69,6 +69,49 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Zweite Zeile auf dem Glasstreifen der Kachel, kurz genug, dass die Größe immer zu sehen ist: Datum · Format · Größe.</summary>
+    public string MetaText => ClipLabels.TileLine(
+        Clip.ModifiedUtc.ToLocalTime(),
+        DateTime.Now,
+        _info is { } info ? ClipLabels.Format(info.Height, info.Fps) : null,
+        Clip.SizeBytes);
+
+    /// <summary>Alles ausführlich beim Drüberfahren über die zweite Zeile.</summary>
+    public string MetaToolTip => $"{DateText} · {Details}";
+
+    private bool _isPreviewing;
+
+    /// <summary>Die stumme Hover-Vorschau läuft gerade in dieser Kachel (Fortschrittsbalken + „Vorschau“).</summary>
+    public bool IsPreviewing
+    {
+        get => _isPreviewing;
+        set
+        {
+            if (_isPreviewing != value)
+            {
+                _isPreviewing = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    private double _previewProgress;
+
+    /// <summary>Wie weit die Hover-Vorschau ist (0..1), für den dünnen Balken über dem Glasstreifen.</summary>
+    public double PreviewProgress
+    {
+        get => _previewProgress;
+        set
+        {
+            var v = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+            if (Math.Abs(_previewProgress - v) > 0.0001)
+            {
+                _previewProgress = v;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public string DurationText => _info is { } i && i.Duration > TimeSpan.Zero ? FormatDuration(i.Duration) : string.Empty;
 
     public bool HasDuration => DurationText.Length > 0;
@@ -120,6 +163,12 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
             }
         }
     }
+
+    /// <summary>
+    /// Kachel ist neu auf der Seite und soll eingeblendet werden; Wert = Verzögerung in ms (gestaffelt), null = nicht animieren.
+    /// Wird nach dem Einblenden gelöscht.
+    /// </summary>
+    public int? EnterDelayMs { get; set; }
 
     private bool _isFlashing;
 
@@ -175,7 +224,7 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
     public ImageSource? Thumbnail
     {
         get => _thumbnail;
-        private set
+        set
         {
             _thumbnail = value;
             OnPropertyChanged();
@@ -194,24 +243,9 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(DurationText));
             OnPropertyChanged(nameof(HasDuration));
             OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(MetaText));
+            OnPropertyChanged(nameof(MetaToolTip));
         }
-    }
-
-    /// <summary>Lädt das Bild so, dass die Datei danach nicht gesperrt bleibt.</summary>
-    public void SetThumbnailFile(string path)
-    {
-        var bitmap = new BitmapImage();
-        using (var stream = File.OpenRead(path))
-        {
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = ThumbnailCache.Width;
-            bitmap.StreamSource = stream;
-            bitmap.EndInit();
-        }
-
-        bitmap.Freeze();
-        Thumbnail = bitmap;
     }
 
     public static string FormatDuration(TimeSpan d) =>

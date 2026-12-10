@@ -108,6 +108,67 @@ public sealed class AppSettings
     /// <summary>Eigenes Design mit Farbverlauf (standardmäßig aus).</summary>
     public ThemeSettings Theme { get; set; } = new();
 
+    /// <summary>
+    /// Akzentfarbe (Reiter, Ränder, Knöpfe): <see cref="AccentColors.Auto"/> = passend zum Farbverlauf
+    /// (ohne Farbverlauf die Windows-Farbe), <see cref="AccentColors.Windows"/> = Windows-Farbe, sonst "#RRGGBB".
+    /// </summary>
+    public string AccentColor { get; set; } = AccentColors.Auto;
+
+    /// <summary>
+    /// Farben zur Auswahl unter „Akzentfarbe“ ("#RRGGBB"). Eigene kommen per Farbkreis dazu, entfernen per Rechtsklick.
+    /// Null = Standardauswahl (<see cref="AccentColors.Choices"/>).
+    /// </summary>
+    public List<string>? AccentChoices { get; set; }
+
+    /// <summary>So viele Akzentfarben passen höchstens in die Auswahl.</summary>
+    public const int MaxAccentChoices = 30;
+
+    /// <summary>Die aktuelle Auswahl an Akzentfarben (eigene Liste oder die Standardfarben).</summary>
+    public IReadOnlyList<string> AccentChoiceList() =>
+        AccentChoices?.Where(IsHexColor).ToList() ?? AccentColors.Choices.ToList();
+
+    /// <summary>Nimmt eine Farbe in die Auswahl auf (hinten, keine doppelten). Bei vollem Platz fällt die älteste raus.</summary>
+    public void AddAccentChoice(string hex)
+    {
+        hex = hex.Trim().ToUpperInvariant();
+        if (!IsHexColor(hex))
+        {
+            return;
+        }
+
+        var list = AccentChoiceList().ToList();
+        if (!list.Contains(hex, StringComparer.OrdinalIgnoreCase))
+        {
+            list.Add(hex);
+            if (list.Count > MaxAccentChoices)
+            {
+                list.RemoveRange(0, list.Count - MaxAccentChoices);
+            }
+        }
+
+        AccentChoices = list;
+    }
+
+    /// <summary>
+    /// Entfernt eine Farbe aus der Auswahl. War sie gerade die Akzentfarbe, gilt wieder „passend zum Design“.
+    /// True, wenn sie dabei war.
+    /// </summary>
+    public bool RemoveAccentChoice(string hex)
+    {
+        var list = AccentChoiceList().ToList();
+        var removed = list.RemoveAll(c => string.Equals(c, hex.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
+        AccentChoices = list;
+        if (string.Equals(AccentColor?.Trim(), hex.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            AccentColor = AccentColors.Auto;
+        }
+
+        return removed;
+    }
+
+    /// <summary>Standardfarben wiederherstellen (eigene Farben weg).</summary>
+    public void ResetAccentChoices() => AccentChoices = null;
+
     /// <summary>Eigener Ordner für den Zwischenspeicher (Tonspuren, Vorschaubilder). Null = %LocalAppData%\ClipManager.</summary>
     public string? CacheFolder { get; set; }
 

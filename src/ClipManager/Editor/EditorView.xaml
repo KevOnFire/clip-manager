@@ -189,6 +189,47 @@
                     FontSize="16"
                     Foreground="#AAFFFFFF"
                     Text="Lädt …" />
+                <!-- Beim Öffnen: Ton der Spuren wird geholt, erst danach startet der Clip von selbst -->
+                <Border
+                    x:Name="AudioLoadingPill"
+                    Margin="0,0,0,22"
+                    Padding="14,9,14,11"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Background="#D9141418"
+                    BorderBrush="{DynamicResource AccentLineBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed">
+                    <StackPanel Width="190">
+                        <DockPanel Margin="0,0,0,7">
+                            <TextBlock
+                                x:Name="AudioLoadingPercent"
+                                DockPanel.Dock="Right"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="Lade Audio …" />
+                        </DockPanel>
+                        <Border Height="4" Background="#26FFFFFF" CornerRadius="2">
+                            <Border
+                                x:Name="AudioLoadingBar"
+                                HorizontalAlignment="Left"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                CornerRadius="2"
+                                RenderTransformOrigin="0,0.5"
+                                Width="190">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="AudioLoadingScale" ScaleX="0" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Border>
+                    </StackPanel>
+                </Border>
 
                 <!-- Eigenschaften des ausgewählten Objekts -->
                 <Border

@@ -36,10 +36,44 @@ public partial class SettingsView : UserControl
         _lastSection = SectionList.SelectedIndex;
         foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecApp })
         {
-            section.Visibility = section.Name == name ? Visibility.Visible : Visibility.Collapsed;
+            var show = section.Name == name;
+            var wasVisible = section.Visibility == Visibility.Visible;
+            section.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show && !wasVisible)
+            {
+                AnimateSection(section);
+            }
         }
 
         SectionScroller.ScrollToTop();
+    }
+
+    /// <summary>Überschrift und Karten des gewählten Bereichs erscheinen kurz nacheinander (beim Öffnen der Einstellungen).</summary>
+    public void AnimateIn()
+    {
+        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecApp })
+        {
+            if (section.Visibility == Visibility.Visible)
+            {
+                AnimateSection(section);
+            }
+        }
+    }
+
+    /// <summary>Überschrift und Karten erscheinen kurz nacheinander und gleiten dabei leicht hoch.</summary>
+    private static void AnimateSection(StackPanel section)
+    {
+        var delay = 0;
+        foreach (UIElement child in section.Children)
+        {
+            if (child.Visibility != Visibility.Visible)
+            {
+                continue;
+            }
+
+            Motion.FadeIn(child, 14, 280, delay);
+            delay = Math.Min(delay + 55, 400);
+        }
     }
 
     /// <summary>Überträgt die gespeicherten Einstellungen in die Felder.</summary>
@@ -574,13 +608,6 @@ public partial class SettingsView : UserControl
 
     // ---------- Design (Farbverlauf) ----------
 
-    private static readonly string[] ThemePalette =
-    {
-        "#2B1055", "#3A1C71", "#41295A", "#7597DE", "#3F5EFB", "#0F2027", "#203A43", "#2C5364",
-        "#0B3D2E", "#3A7D44", "#A8C686", "#FC466B", "#FF5FA2", "#D76D77", "#FFAF7B", "#6F0000",
-        "#200122", "#F7971E", "#FFD200", "#00C9FF", "#92FE9D", "#8E2DE2", "#4A00E0", "#1A1A1A",
-    };
-
     private System.Windows.Threading.DispatcherTimer? _themeSaveTimer;
 
     private void ThemeSwitch_Changed(object sender, RoutedEventArgs e)
@@ -633,8 +660,170 @@ public partial class SettingsView : UserControl
         return timer;
     }
 
+    /// <summary>Auswahl der Akzentfarbe: passend zum Design, Windows-Farbe oder eine feste/eigene Farbe.</summary>
+    private void ShowAccent()
+    {
+        var current = App.Settings.AccentColor?.Trim() ?? AccentColors.Auto;
+        var isWindows = string.Equals(current, AccentColors.Windows, StringComparison.OrdinalIgnoreCase);
+        var isOwn = AppSettings.IsHexColor(current);
+        var isAuto = !isWindows && !isOwn;
+
+        AccentModeList.Children.Clear();
+        AccentModeList.Children.Add(AccentChip("Passend zum Design", isAuto, AccentColors.Auto,
+            App.Settings.Theme.Enabled ? "Knöpfe in der kräftigsten Farbe deines Designs, Ränder mit seinem Farbverlauf" : "Ohne eigenes Design wird die Windows-Farbe genommen"));
+        AccentModeList.Children.Add(AccentChip("Windows-Farbe", isWindows, AccentColors.Windows, "Akzentfarbe aus den Windows-Einstellungen"));
+
+        AccentColorList.Children.Clear();
+        var choices = App.Settings.AccentChoiceList();
+        foreach (var hex in choices)
+        {
+            AccentColorList.Children.Add(AccentSwatch(hex, isOwn && string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        // Gewählte Farbe, die (nicht mehr) in der Auswahl ist, trotzdem zeigen
+        if (isOwn && !choices.Contains(current, StringComparer.OrdinalIgnoreCase))
+        {
+            AccentColorList.Children.Add(AccentSwatch(current.ToUpperInvariant(), true));
+        }
+
+        var custom = new Button
+        {
+            Height = 36,
+            Margin = new Thickness(4, 0, 0, 8),
+            Content = "+ Farbe",
+            Style = (Style)FindResource("ChipButtonAdd"),
+            ToolTip = "Eigene Akzentfarbe im Farbkreis aussuchen. Sie bleibt in der Auswahl gespeichert.",
+        };
+        custom.Click += (_, _) =>
+        {
+            var before = App.Settings.AccentColor;
+            var start = AppSettings.IsHexColor(before) ? before : AccentColors.PaletteOf(AccentColors.Stops(App.Settings, "#3DA5FF")).Main.Primary;
+            var picked = (string?)null;
+            OpenColorWheel(
+                custom,
+                start,
+                hex =>
+                {
+                    picked = hex;
+                    App.Settings.AccentColor = hex;
+                    QueueAccent();
+                },
+                () =>
+                {
+                    if (picked != null)
+                    {
+                        // Neue Farbe bleibt in der Auswahl und ist gleich gewählt
+                        App.Settings.AddAccentChoice(picked);
+                        App.ApplyAccent();
+                        App.SaveSettings();
+                    }
+
+                    ShowAccent();
+                });
+        };
+        AccentColorList.Children.Add(custom);
+
+        // Standardfarben zurückholen, wenn die Auswahl verändert wurde
+        if (App.Settings.AccentChoices != null && !choices.SequenceEqual(AccentColors.Choices, StringComparer.OrdinalIgnoreCase))
+        {
+            var reset = new Button
+            {
+                Height = 36,
+                Margin = new Thickness(4, 0, 0, 8),
+                Content = "Standardfarben",
+                Style = (Style)FindResource("ChipButton"),
+                ToolTip = "Auswahl auf die Standardfarben zurücksetzen (eigene Farben fallen weg)",
+            };
+            reset.Click += (_, _) =>
+            {
+                App.Settings.ResetAccentChoices();
+                App.SaveSettings();
+                ShowAccent();
+            };
+            AccentColorList.Children.Add(reset);
+        }
+    }
+
+    private Button AccentChip(string text, bool active, string value, string tip)
+    {
+        var chip = new Button
+        {
+            Height = 32,
+            Margin = new Thickness(0, 0, 8, 0),
+            Content = text,
+            ToolTip = tip,
+            Style = (Style)FindResource(active ? "ChipButtonActive" : "ChipButton"),
+        };
+        chip.Click += (_, _) => SetAccent(value);
+        return chip;
+    }
+
+    private Button AccentSwatch(string hex, bool selected)
+    {
+        var swatch = new Button
+        {
+            Width = 36,
+            Height = 36,
+            Margin = new Thickness(0, 0, 8, 8),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = $"{hex} (Rechtsklick: entfernen)",
+            Template = RoundSwatchTemplate(ToBrush(hex), selected),
+        };
+        swatch.Click += (_, _) => SetAccent(hex);
+
+        // Rechtsklick = aus der Auswahl entfernen (wie bei den Kategorien)
+        var remove = new MenuItem
+        {
+            Header = "Farbe entfernen",
+            Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Delete24 },
+        };
+        remove.Click += (_, _) =>
+        {
+            var wasCurrent = string.Equals(App.Settings.AccentColor?.Trim(), hex, StringComparison.OrdinalIgnoreCase);
+            App.Settings.RemoveAccentChoice(hex);
+            if (wasCurrent)
+            {
+                ThemeChanged(saveNow: true);
+            }
+            else
+            {
+                App.SaveSettings();
+                ShowAccent();
+            }
+        };
+        swatch.ContextMenu = new ContextMenu { Items = { remove } };
+        return swatch;
+    }
+
+    private void SetAccent(string value)
+    {
+        if (string.Equals(App.Settings.AccentColor, value, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        App.Settings.AccentColor = value;
+        ThemeChanged(saveNow: true);
+    }
+
+    /// <summary>Runder Farbknopf; gewählt = weißer Ring mit Abstand.</summary>
+    private static ControlTemplate RoundSwatchTemplate(System.Windows.Media.Brush brush, bool selected)
+    {
+        var ring = new FrameworkElementFactory(typeof(Border));
+        ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
+        ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        ring.SetValue(Border.PaddingProperty, new Thickness(selected ? 3 : 0));
+        ring.SetValue(Border.BorderBrushProperty, selected ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Transparent);
+        var dot = new FrameworkElementFactory(typeof(Border));
+        dot.SetValue(Border.BackgroundProperty, brush);
+        dot.SetValue(Border.CornerRadiusProperty, new CornerRadius(selected ? 13 : 16));
+        ring.AppendChild(dot);
+        return new ControlTemplate(typeof(Button)) { VisualTree = ring };
+    }
+
     private void ShowTheme()
     {
+        ShowAccent();
         var theme = App.Settings.Theme;
         ThemePanel.Visibility = theme.Enabled ? Visibility.Visible : Visibility.Collapsed;
         ThemePreview.Background = ThemeBrush.Create(theme);
@@ -675,7 +864,7 @@ public partial class SettingsView : UserControl
                 ToolTip = colors[i],
                 Template = SwatchTemplate(ToBrush(colors[i]), false),
             };
-            swatch.Click += (_, _) => ShowThemeColorMenu(swatch, colors, index);
+            swatch.Click += (_, _) => OpenThemeColorWheel(swatch, colors, index);
             ThemeColorList.Children.Add(swatch);
         }
 
@@ -691,82 +880,132 @@ public partial class SettingsView : UserControl
             };
             add.Click += (_, _) =>
             {
+                // Neue Farbe anhängen und gleich im Farbkreis aussuchen lassen
                 colors.Add(colors[^1]);
                 theme.Colors = colors;
                 ThemeChanged(saveNow: true);
+                var swatches = ThemeColorList.Children.OfType<Button>().Where(b => b is not Wpf.Ui.Controls.Button).ToList();
+                if (swatches.Count == colors.Count)
+                {
+                    var newColors = theme.ValidColors().ToList();
+                    Dispatcher.BeginInvoke(
+                        new Action(() => OpenThemeColorWheel(swatches[^1], newColors, newColors.Count - 1)),
+                        System.Windows.Threading.DispatcherPriority.Loaded);
+                }
             };
             ThemeColorList.Children.Add(add);
         }
     }
 
-    private void ShowThemeColorMenu(Button target, List<string> colors, int index)
+    /// <summary>Farbe des Verlaufs per Farbkreis ändern: Hintergrund ändert sich live, gespeichert wird beim Schließen.</summary>
+    private void OpenThemeColorWheel(Button swatch, List<string> colors, int index)
     {
         var theme = App.Settings.Theme;
-        var menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        var swatches = new WrapPanel { Width = 8 * 32 };
-        foreach (var hex in ThemePalette)
-        {
-            var swatch = new Button
-            {
-                Width = 26,
-                Height = 26,
-                Margin = new Thickness(3),
-                Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = hex,
-                Template = SwatchTemplate(ToBrush(hex), string.Equals(hex, colors[index], StringComparison.OrdinalIgnoreCase)),
-            };
-            swatch.Click += (_, _) =>
-            {
-                menu.IsOpen = false;
-                colors[index] = hex;
-                theme.Colors = colors;
-                ThemeChanged(saveNow: true);
-            };
-            swatches.Children.Add(swatch);
-        }
-
-        menu.Items.Add(new MenuItem { Header = swatches, StaysOpenOnClick = true });
-        var custom = new MenuItem { Header = "Eigene Farbe (Hex-Code) …" };
-        custom.Click += async (_, _) =>
-        {
-            var text = await Dialogs.PromptAsync("Eigene Farbe", "Farbe als Hex-Code, z.B. #FF5FA2 (findest du in jedem Farbwähler im Internet):", colors[index], "Übernehmen");
-            if (text == null)
-            {
-                return;
-            }
-
-            text = text.Trim();
-            if (!text.StartsWith('#'))
-            {
-                text = "#" + text;
-            }
-
-            if (!AppSettings.IsHexColor(text))
-            {
-                await Dialogs.ErrorAsync("Das ist kein gültiger Hex-Code. Er sieht so aus: #RRGGBB, z.B. #FF5FA2.");
-                return;
-            }
-
-            colors[index] = text.ToUpperInvariant();
-            theme.Colors = colors;
-            ThemeChanged(saveNow: true);
-        };
-        menu.Items.Add(custom);
-
+        Action? remove = null;
         if (colors.Count > ThemeSettings.MinColors)
         {
-            var remove = new MenuItem { Header = "Farbe entfernen" };
-            remove.Click += (_, _) =>
+            remove = () =>
             {
                 colors.RemoveAt(index);
                 theme.Colors = colors;
-                ThemeChanged(saveNow: true);
             };
-            menu.Items.Add(remove);
         }
 
-        menu.IsOpen = true;
+        OpenColorWheel(
+            swatch,
+            colors[index],
+            hex =>
+            {
+                colors[index] = hex;
+                theme.Colors = colors;
+                swatch.Template = SwatchTemplate(ToBrush(hex), false);
+                swatch.ToolTip = hex;
+                ThemePreview.Background = ThemeBrush.Create(theme);
+                (Window.GetWindow(this) as MainWindow)?.ApplyTheme(updateAccent: false);
+                QueueAccent();
+            },
+            () => ThemeChanged(saveNow: true),
+            remove);
     }
+
+    /// <summary>
+    /// Farbkreis in einem kleinen Fenster unter <paramref name="anchor"/>. <paramref name="changed"/> kommt bei jeder Bewegung,
+    /// <paramref name="closed"/> beim Schließen. Mit <paramref name="remove"/> gibt es darunter „Farbe entfernen“.
+    /// </summary>
+    private void OpenColorWheel(FrameworkElement anchor, string startHex, Action<string> changed, Action closed, Action? remove = null)
+    {
+        var wheel = new Editor.ColorWheel(Editor.OverlayVisuals.ParseColor(startHex));
+        var content = new StackPanel();
+        content.Children.Add(wheel);
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = anchor,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            VerticalOffset = 8,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade,
+            Child = new Border
+            {
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xF5, 0x1D, 0x1A, 0x22)),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(14),
+                Child = content,
+            },
+        };
+
+        var removed = false;
+        if (remove != null)
+        {
+            var removeButton = new Wpf.Ui.Controls.Button
+            {
+                Margin = new Thickness(0, 10, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = "Farbe entfernen",
+                Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Delete24 },
+            };
+            removeButton.Click += (_, _) =>
+            {
+                removed = true;
+                remove();
+                popup.IsOpen = false;
+            };
+            content.Children.Add(removeButton);
+        }
+
+        wheel.ColorChanged += (_, c) =>
+        {
+            if (!removed)
+            {
+                changed(Editor.OverlayVisuals.ToHex(c));
+            }
+        };
+        popup.Closed += (_, _) => closed();
+        popup.IsOpen = true;
+    }
+
+    /// <summary>Akzentfarbe beim Ziehen im Farbkreis nur alle 150 ms neu setzen (das färbt das ganze Programm um).</summary>
+    private void QueueAccent()
+    {
+        if (_accentTimer == null)
+        {
+            _accentTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _accentTimer.Tick += (_, _) =>
+            {
+                _accentTimer.Stop();
+                App.ApplyAccent();
+            };
+        }
+
+        if (!_accentTimer.IsEnabled)
+        {
+            _accentTimer.Start();
+        }
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _accentTimer;
 
     /// <summary>Vorlage: kleines Feld mit dem Verlauf und dem Namen darunter.</summary>
     private static ControlTemplate PresetTemplate(System.Windows.Media.Brush brush, string name)

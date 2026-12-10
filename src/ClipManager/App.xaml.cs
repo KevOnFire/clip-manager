@@ -89,6 +89,177 @@ public partial class App : Application
 
     public static void SaveSettings() => SettingsStore.Save(Settings);
 
+    /// <summary>Zuletzt gesetzte Akzent-Farben (gleich = nichts zu tun, z.B. beim Ziehen am Richtungs-Regler).</summary>
+    private static string? _accentSignature;
+
+    /// <summary>
+    /// Akzentfarbe anwenden: passend zum eigenen Farbverlauf (Knöpfe, Schalter, Rahmen bekommen denselben Verlauf),
+    /// eine gewählte Farbe oder die von Windows.
+    /// WPF-UI legt seine Pinsel (Knöpfe, Haken, Schalter, Regler …) nur einmal an und färbt sie beim Wechsel nicht um.
+    /// Deshalb werden alle Pinsel mit Akzentfarbe hier selbst neu gesetzt; die Oberfläche holt sie sich sofort neu.
+    /// </summary>
+    public static void ApplyAccent(bool force = false)
+    {
+        string windowsHex;
+        try
+        {
+            var c = Wpf.Ui.Appearance.ApplicationAccentColorManager.GetColorizationColor();
+            windowsHex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Windows-Akzentfarbe konnte nicht gelesen werden", ex);
+            windowsHex = "#3DA5FF";
+        }
+
+        var palette = AccentColors.PaletteOf(AccentColors.Stops(Settings, windowsHex));
+        var signature = palette.Signature;
+        if (!force && signature == _accentSignature)
+        {
+            return;
+        }
+
+        _accentSignature = signature;
+        try
+        {
+            // Farb-Schlüssel von WPF-UI (und Schrift auf Akzent) mit der festen Akzentfarbe
+            var shades = palette.Main;
+            Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(
+                ToColor(shades.System), ToColor(shades.Primary), ToColor(shades.Secondary), ToColor(shades.Tertiary));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Akzentfarbe konnte nicht gesetzt werden", ex);
+        }
+
+        // Knöpfe, Schalter, Haken, Regler: eine feste Farbe (Kev, 10.12.: Verlauf auf Knöpfen war zu viel).
+        // Nur Ränder (AccentFrameBrush, AccentLineBrush) bekommen bei „passend zum Design“ den Farbverlauf.
+        var main = palette.Main;
+        var primary = Fill(new[] { main.Primary });
+        var secondary = Fill(new[] { main.Secondary });
+        var tertiary = Fill(new[] { main.Tertiary });
+        var text = Frozen(palette.DarkText ? System.Windows.Media.Color.FromArgb(0xE6, 0, 0, 0) : System.Windows.Media.Colors.White);
+        var textSoft = Frozen(palette.DarkText ? System.Windows.Media.Color.FromArgb(0x99, 0, 0, 0) : System.Windows.Media.Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF));
+
+        var brushes = new Dictionary<string, System.Windows.Media.Brush>
+        {
+            // Eigene Teile: Flächen einfarbig, Ränder/Ringe mit Verlauf
+            ["AccentFillColorDefaultBrush"] = secondary,
+            ["AccentFillColorSecondaryBrush"] = Fill(new[] { main.Secondary }, 0.9),
+            ["AccentFillColorTertiaryBrush"] = Fill(new[] { main.Secondary }, 0.8),
+            ["SystemAccentBrush"] = secondary,
+            ["SystemFillColorAttentionBrush"] = secondary,
+            ["AccentSoftBrush"] = Fill(new[] { main.Secondary }, 0x2E / 255.0),
+            ["AccentFrameBrush"] = Fill(palette.Secondaries),
+            ["AccentLineBrush"] = Fill(palette.Secondaries, 0x66 / 255.0),
+            ["TextOnAccentFillColorPrimaryBrush"] = text,
+            ["TextOnAccentFillColorSecondaryBrush"] = textSoft,
+
+            // WPF-UI-Steuerelemente
+            ["AccentButtonBackground"] = primary,
+            ["AccentButtonBackgroundPointerOver"] = secondary,
+            ["AccentButtonBackgroundPressed"] = tertiary,
+            ["AccentButtonForeground"] = text,
+            ["AccentButtonForegroundPointerOver"] = text,
+            ["AccentButtonForegroundPressed"] = textSoft,
+            ["BadgeBackground"] = primary,
+            ["BadgeForeground"] = text,
+            ["CheckBoxCheckBackgroundFillChecked"] = primary,
+            ["CheckBoxCheckBackgroundFillCheckedPointerOver"] = secondary,
+            ["CheckBoxCheckGlyphForeground"] = text,
+            ["ComboBoxBorderBrushFocused"] = secondary,
+            ["ComboBoxItemPillFillBrush"] = primary,
+            ["HyperlinkButtonForeground"] = Fill(new[] { main.Tertiary }),
+            ["HyperlinkButtonForegroundPointerOver"] = tertiary,
+            ["HyperlinkButtonForegroundPressed"] = secondary,
+            ["InfoBarInformationalSeverityIconBackground"] = primary,
+            ["ListBoxItemSelectedBackgroundThemeBrush"] = primary,
+            ["ListViewItemPillFillBrush"] = primary,
+            ["NavigationViewSelectionIndicatorForeground"] = primary,
+            ["ProgressBarForeground"] = primary,
+            ["ProgressRingForegroundThemeBrush"] = primary,
+            ["RadioButtonOuterEllipseCheckedStroke"] = primary,
+            ["RadioButtonOuterEllipseCheckedStrokePointerOver"] = secondary,
+            ["RatingControlSelectedForeground"] = primary,
+            ["SliderThumbBackground"] = primary,
+            ["SliderThumbBackgroundPointerOver"] = secondary,
+            ["TextControlFocusedBorderBrush"] = primary,
+            ["ThumbRateForeground"] = primary,
+            ["ToggleButtonBackgroundChecked"] = primary,
+            ["ToggleButtonForegroundCheckedPointerOver"] = secondary,
+            ["ToggleButtonBackgroundCheckedPressed"] = tertiary,
+            ["ToggleSwitchStrokeOn"] = primary,
+            ["ToggleSwitchStrokeOnPointerOver"] = secondary,
+            ["ToggleSwitchFillOn"] = primary,
+            ["ToggleSwitchFillOnPointerOver"] = secondary,
+            ["ToggleSwitchKnobFillOn"] = text,
+            ["ToggleSwitchKnobFillOnPointerOver"] = text,
+            ["ToggleSwitchKnobFillOnPressed"] = text,
+            ["TreeViewItemSelectionIndicatorForeground"] = primary,
+        };
+
+        // Alles auf einmal austauschen: ein eigenes Wörterbuch zuletzt eingehängt hat Vorrang vor dem Design von WPF-UI.
+        // Schlüssel, die WPF-UI direkt in die App-Ressourcen schreibt, werden dort entfernt, damit unsere gelten.
+        var resources = Current.Resources;
+        foreach (var key in brushes.Keys)
+        {
+            if (resources.Contains(key))
+            {
+                resources.Remove(key);
+            }
+        }
+
+        var dictionary = new ResourceDictionary();
+        foreach (var (key, brush) in brushes)
+        {
+            dictionary[key] = brush;
+        }
+
+        if (_accentDictionary != null)
+        {
+            resources.MergedDictionaries.Remove(_accentDictionary);
+        }
+
+        _accentDictionary = dictionary;
+        resources.MergedDictionaries.Add(dictionary);
+    }
+
+    private static ResourceDictionary? _accentDictionary;
+
+    /// <summary>Eine Farbe = einfarbig, mehrere = Verlauf von links nach rechts (nur für Ränder).</summary>
+    private static System.Windows.Media.Brush Fill(IReadOnlyList<string> colors, double opacity = 1)
+    {
+        System.Windows.Media.Brush brush;
+        if (colors.Count <= 1)
+        {
+            brush = new System.Windows.Media.SolidColorBrush(ToColor(colors.Count == 0 ? "#3DA5FF" : colors[0]));
+        }
+        else
+        {
+            var stops = new System.Windows.Media.GradientStopCollection();
+            for (var i = 0; i < colors.Count; i++)
+            {
+                stops.Add(new System.Windows.Media.GradientStop(ToColor(colors[i]), (double)i / (colors.Count - 1)));
+            }
+
+            brush = new System.Windows.Media.LinearGradientBrush(stops, new System.Windows.Point(0, 0.5), new System.Windows.Point(1, 0.5));
+        }
+
+        brush.Opacity = opacity;
+        brush.Freeze();
+        return brush;
+    }
+
+    private static System.Windows.Media.Color ToColor(string hex) =>
+        (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+
+    private static System.Windows.Media.SolidColorBrush Frozen(System.Windows.Media.Color color)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     public static FfmpegPaths? LocateFfmpeg() =>
         FfmpegLocator.Locate(Settings.FfmpegPath, AppDirectory, Environment.GetEnvironmentVariable("PATH"));
 

@@ -5,13 +5,17 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}">
     <UserControl.Resources>
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="16" />
-            <Setter Property="Margin" Value="0,0,0,12" />
+        <!-- Glas-Karten wie in der Bibliothek (oben links etwas heller) -->
+        <Style x:Key="Card" BasedOn="{StaticResource GlassCard}" TargetType="Border">
+            <Setter Property="Background">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#17FFFFFF" />
+                        <GradientStop Offset="0.5" Color="#0BFFFFFF" />
+                        <GradientStop Offset="1" Color="#08FFFFFF" />
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="CardTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16" />
@@ -57,20 +61,34 @@
             Source="pack://application:,,,/Assets/clippy-silhouette.png"
             Stretch="Uniform" />
 
-        <!-- Links: Bereiche -->
-        <DockPanel Margin="0,0,20,0">
+        <!-- Links: Bereiche in einer Glas-Tafel, gewählter Bereich in der Akzentfarbe -->
+        <Border
+            Margin="0,0,20,0"
+            Padding="8,14,8,10"
+            VerticalAlignment="Top"
+            BorderBrush="{StaticResource GlassEdgeBrush}"
+            BorderThickness="1"
+            CornerRadius="16">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0" Color="#17FFFFFF" />
+                    <GradientStop Offset="1" Color="#08FFFFFF" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <DockPanel>
             <TextBlock
-                Margin="4,0,0,16"
+                Margin="14,0,0,10"
                 DockPanel.Dock="Top"
-                FontSize="28"
+                FontSize="11"
                 FontWeight="SemiBold"
-                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                Text="Einstellungen" />
+                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                Text="BEREICHE" />
             <ListBox
                 x:Name="SectionList"
                 VerticalAlignment="Top"
                 Background="Transparent"
                 BorderThickness="0"
+                ItemContainerStyle="{StaticResource GlassNavItem}"
                 SelectionChanged="SectionList_SelectionChanged">
                 <ListBoxItem Tag="SecGeneral">
                     <StackPanel Orientation="Horizontal">
@@ -103,7 +121,8 @@
                     </StackPanel>
                 </ListBoxItem>
             </ListBox>
-        </DockPanel>
+            </DockPanel>
+        </Border>
 
         <!-- Rechts: Inhalt des gewählten Bereichs -->
         <ScrollViewer x:Name="SectionScroller" Grid.Column="1" VerticalScrollBarVisibility="Auto">
@@ -431,7 +450,7 @@
                 <!-- Design -->
                 <StackPanel x:Name="SecDesign" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource SectionTitle}" Text="Design" />
-                    <TextBlock Style="{StaticResource SectionHint}" Text="Farbverlauf hinter dem Programm." />
+                    <TextBlock Style="{StaticResource SectionHint}" Text="Farbverlauf hinter dem Programm und Akzentfarbe." />
                     <!-- Design -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
@@ -482,6 +501,15 @@
                                         ValueChanged="ThemeSlider_Changed" />
                                 </DockPanel>
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <!-- Akzentfarbe -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Akzentfarbe" />
+                            <TextBlock Style="{StaticResource Hint}" Text="Eine feste Farbe für Knöpfe, Schalter und Haken. „Passend zum Design“ nimmt die kräftigste Farbe deines Verlaufs, Ränder und Leuchten bekommen den ganzen Verlauf. Eigene Farben mit „+ Farbe“, entfernen per Rechtsklick." />
+                            <WrapPanel x:Name="AccentModeList" Margin="0,0,0,12" />
+                            <WrapPanel x:Name="AccentColorList" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
