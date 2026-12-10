@@ -51,6 +51,9 @@ public sealed record ObsQualityPreset(ObsQuality Quality, string Label, string D
 public sealed record ObsSetupOptions
 {
     public ObsQuality Quality { get; init; } = ObsQuality.Medium;
+
+    /// <summary>Tatsächliche Bitrate in OBS (kbit/s), 0 = die der Stufe. Nur für die Übersicht.</summary>
+    public int Bitrate { get; init; }
     public ObsEncoderKind Encoder { get; init; } = ObsEncoderKind.Nvidia;
 
     /// <summary>Hauptversion von OBS (z.B. 31). Bestimmt den Namen des NVENC-Encoders.</summary>
@@ -66,6 +69,9 @@ public sealed record ObsSetupOptions
 
     /// <summary>Mikrofon: OBS-Geräte-ID (WASAPI-ID oder „default“), null = kein Mikro.</summary>
     public string? MicrophoneId { get; init; } = "default";
+
+    /// <summary>Anzeigename des Mikrofons (nur für die Übersicht).</summary>
+    public string? MicrophoneName { get; init; }
     public bool Discord { get; init; } = true;
 
     /// <summary>Programme für die Spur „Spotify &amp; Browser“ (leer = keine solche Spur).</summary>
@@ -225,38 +231,50 @@ public static class ObsSetupPlan
     public static string StartArguments(bool startReplayBuffer, bool tray) =>
         string.Join(" ", new[] { startReplayBuffer ? "--startreplaybuffer" : null, tray ? "--minimize-to-tray" : null }.Where(a => a is not null));
 
-    /// <summary>Zusammenfassung für die Einstellungen (Bezeichnung, Wert).</summary>
+    /// <summary>Zusammenfassung für die Einstellungen (Bezeichnung, Wert): alles, was man im Assistenten wählen kann.</summary>
     public static IReadOnlyList<(string Label, string Value)> Summary(ObsSetupOptions o)
     {
+        static string OnOff(bool on) => on ? "an" : "aus";
         var preset = PresetFor(o.Quality);
+        var bitrate = o.Bitrate > 0 ? o.Bitrate : preset.Bitrate;
         var encoder = o.Encoder switch
         {
-            ObsEncoderKind.Nvidia => "NVIDIA NVENC",
-            ObsEncoderKind.Amd => "AMD AMF",
+            ObsEncoderKind.Nvidia => "NVIDIA (NVENC)",
+            ObsEncoderKind.Amd => "AMD (AMF)",
             _ => "Prozessor (x264)",
         };
         var (w, h) = OutputSize(o.BaseWidth, o.BaseHeight, o.OutputHeight);
         var resolution = o.BaseWidth > 0
-            ? (o.OutputHeight > 0 && h < o.BaseHeight ? $"{w}×{h} (Monitor {o.BaseWidth}×{o.BaseHeight})" : $"{w}×{h}")
-            : "wie Hauptmonitor";
-        var list = new List<(string, string)>
+            ? (o.OutputHeight > 0 && h < o.BaseHeight ? $"{w}×{h} ({h}p)" : $"{w}×{h} (wie der Monitor)")
+            : "wie der Hauptmonitor";
+        var mic = o.MicrophoneId is null ? "keins"
+            : o.MicrophoneName ?? (o.MicrophoneId == "default" ? "Windows-Standard-Mikrofon" : "eigenes Gerät");
+        var media = o.MediaApps.Count == 0 ? "aus" : "an (" + string.Join(", ", o.MediaApps.Select(a => a.Name)) + ")";
+        var key = string.IsNullOrWhiteSpace(o.Hotkey) ? "keine"
+            : ObsHotkeys.Describe(o.HotkeyLabel ?? ObsHotkeys.LabelOf(o.Hotkey), o.HotkeyCtrl, o.HotkeyShift, o.HotkeyAlt);
+        var sound = string.IsNullOrWhiteSpace(o.ClipSound) ? "Standard"
+            : System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(o.ClipSound.Replace('\\', '/').Split('/').Last()), @"^\d+\s+", "");
+        return new List<(string, string)>
         {
-            ("Qualität", $"{preset.Label} ({preset.Bitrate / 1000} Mbit, {encoder})"),
-            ("Bild", $"{resolution}, {o.Fps} FPS"),
-            ("Monitor", o.MonitorName ?? "nur Spielaufnahme"),
+            ("Qualität", $"{preset.Label} ({bitrate / 1000.0:0.#} Mbit/s)"),
+            ("Kodierer", encoder),
+            ("Monitor", o.MonitorId is null ? "keiner (nur Spielaufnahme)" : o.MonitorName ?? "gewählt"),
+            ("Monitor-Auflösung", o.BaseWidth > 0 ? $"{o.BaseWidth}×{o.BaseHeight}" : "automatisch"),
+            ("Aufnahme-Auflösung", resolution),
+            ("Bilder pro Sekunde", $"{o.Fps} FPS"),
             ("Clip-Länge", o.ClipSeconds < 120 ? $"{o.ClipSeconds} Sekunden" : $"{o.ClipSeconds / 60.0:0.#} Minuten"),
-            ("Clip-Ordner", o.ClipFolder),
+            ("Clip-Ordner", string.IsNullOrWhiteSpace(o.ClipFolder) ? "–" : o.ClipFolder),
+            ("Mikrofon", mic),
+            ("Discord", OnOff(o.Discord)),
+            ("Spotify & Browser", media),
             ("Spuren", string.Join(" · ", Tracks(o).Select(t => $"{t.Number} {t.Name}"))),
-            ("Clip-Taste", ObsHotkeys.Describe(o.HotkeyLabel ?? ObsHotkeys.LabelOf(o.Hotkey), o.HotkeyCtrl, o.HotkeyShift, o.HotkeyAlt)),
-            ("Start", string.Join(", ", new[]
-            {
-                o.AutostartWithWindows ? "mit Windows" : "von Hand",
-                o.StartInTray ? "im Tray" : null,
-                o.RunAsAdmin ? "als Admin" : null,
-                o.StartReplayBuffer ? "Replaypuffer automatisch" : "Replaypuffer von Hand",
-            }.Where(p => p is not null))),
+            ("Clip-Taste", key),
+            ("Clip-Ton", sound),
+            ("Mit Windows starten", OnOff(o.AutostartWithWindows)),
+            ("Im Tray starten", OnOff(o.StartInTray)),
+            ("Als Admin starten", OnOff(o.RunAsAdmin)),
+            ("Replaypuffer automatisch", OnOff(o.StartReplayBuffer)),
         };
-        return list;
     }
 
     /// <summary>Speicher für den Replaypuffer (MB): Höchstbitrate × Länge + 25 % Luft.</summary>

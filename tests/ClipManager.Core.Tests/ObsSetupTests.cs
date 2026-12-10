@@ -337,13 +337,61 @@ public class ObsSetupTests
     [Fact]
     public void Summary_ShowsEverything()
     {
-        var o = Kev with { HotkeyLabel = "Ü", HotkeyCtrl = true, Hotkey = "OBS_KEY_SEMICOLON", RunAsAdmin = true, MonitorName = "Monitor 1", BaseWidth = 2560, BaseHeight = 1440 };
+        var o = Kev with { HotkeyLabel = "Ü", HotkeyCtrl = true, Hotkey = "OBS_KEY_SEMICOLON", RunAsAdmin = true, MonitorId = "m1", MonitorName = "Monitor 1", BaseWidth = 2560, BaseHeight = 1440 };
         var summary = ObsSetupPlan.Summary(o).ToDictionary(x => x.Label, x => x.Value);
         Assert.Equal("Strg + Ü", summary["Clip-Taste"]);
         Assert.Contains("Mittel", summary["Qualität"]);
-        Assert.Equal("2560×1440, 60 FPS", summary["Bild"]);
-        Assert.Contains("als Admin", summary["Start"]);
+        Assert.Equal("2560×1440 (wie der Monitor)", summary["Aufnahme-Auflösung"]);
+        Assert.Equal("60 FPS", summary["Bilder pro Sekunde"]);
+        Assert.Equal("Monitor 1", summary["Monitor"]);
+        Assert.Equal("an", summary["Als Admin starten"]);
+        Assert.Equal("an", summary["Replaypuffer automatisch"]);
+        Assert.Equal("an (Spotify, Chrome, Firefox)", summary["Spotify & Browser"]);
+        Assert.Equal("Clippy", summary["Clip-Ton"]);
+        Assert.Equal("eigenes Gerät", summary["Mikrofon"]);
         Assert.Contains("5 Spotify & Browser", summary["Spuren"]);
+        Assert.Equal(18, summary.Count);
+    }
+
+    [Fact]
+    public void Reader_GetsBackWhatWasWritten()
+    {
+        using var dir = new TempDir();
+        var written = Kev with
+        {
+            Quality = ObsQuality.High, Hotkey = "OBS_KEY_SEMICOLON", HotkeyCtrl = true, ClipSeconds = 90, Fps = 30,
+            MonitorId = @"\\?\DISPLAY#GSM5B7F#1", BaseWidth = 2560, BaseHeight = 1440, OutputHeight = 1080,
+            StartReplayBuffer = false, Discord = false,
+        };
+        ObsConfigWriter.Write(dir.Path, written, null, DateTime.Now);
+
+        // Gespeichert war nur der Anzeigename der Taste; alles andere kommt aus den OBS-Dateien
+        var read = ObsConfigReader.Read(dir.Path, new ObsSetupOptions { Hotkey = "OBS_KEY_SEMICOLON", HotkeyLabel = "Ü", MicrophoneId = written.MicrophoneId, MicrophoneName = "Headset" })!;
+        Assert.Equal(ObsQuality.High, read.Quality);
+        Assert.Equal(ObsEncoderKind.Nvidia, read.Encoder);
+        Assert.Equal(90, read.ClipSeconds);
+        Assert.Equal(30, read.Fps);
+        Assert.Equal(@"F:\OBS Clips", read.ClipFolder);
+        Assert.Equal((2560, 1440, 1080), (read.BaseWidth, read.BaseHeight, read.OutputHeight));
+        Assert.Equal(written.MonitorId, read.MonitorId);
+        Assert.Equal("Headset", read.MicrophoneName);
+        Assert.False(read.Discord);
+        Assert.Equal(new[] { "Spotify.exe", "chrome.exe", "firefox.exe" }, read.MediaApps.Select(a => a.Exe));
+        Assert.Equal("MozillaWindowClass", read.MediaApps[2].WindowClass);
+        Assert.Equal("Strg + Ü", ObsSetupPlan.Summary(read).First(x => x.Label == "Clip-Taste").Value);
+        Assert.False(read.StartReplayBuffer);
+        Assert.EndsWith("0 Clippy.wav", read.ClipSound);
+    }
+
+    [Fact]
+    public void Reader_FindsRenamedProfileFolder()
+    {
+        using var dir = new TempDir();
+        var other = Path.Combine(dir.Path, "basic", "profiles", "Clippy_2");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "basic.ini"), "[General]\r\nName=Clippy\r\n");
+        Assert.Equal(other, ObsConfigReader.FindProfileFolder(dir.Path));
+        Assert.Null(ObsConfigReader.FindProfileFolder(Path.Combine(dir.Path, "fehlt")));
     }
 
     [Fact]

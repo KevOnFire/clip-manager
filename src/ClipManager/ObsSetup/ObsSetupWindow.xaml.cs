@@ -39,7 +39,8 @@ public partial class ObsSetupWindow : FluentWindow
     private bool _recording;
     private (ObsKey Key, bool Ctrl, bool Shift, bool Alt)? _pending;
     private string _clipFolder;
-    private readonly ObsSetupOptions? _previous = App.Settings.ObsSetup;
+    // Bisherige Einrichtung: was in OBS steht, ergänzt um Clippys gemerkte Auswahl
+    private readonly ObsSetupOptions? _previous = ObsConfigReader.Read(ObsConfigWriter.DefaultConfigRoot, App.Settings.ObsSetup) ?? App.Settings.ObsSetup;
     private IReadOnlyList<MonitorChoice> _monitors = Array.Empty<MonitorChoice>();
     private string? _soundPath;
     private int _step;
@@ -288,6 +289,7 @@ public partial class ObsSetupWindow : FluentWindow
             ScriptsFolder = hasScripts ? scripts : null,
             ClipSound = _soundPath is not null && File.Exists(_soundPath) ? _soundPath : File.Exists(sound) ? sound : null,
             HotkeyLabel = _hotkey.Label,
+            MicrophoneName = (MicCombo.SelectedItem as MicrophoneChoice)?.Id is null ? null : (MicCombo.SelectedItem as MicrophoneChoice)?.Name,
             MonitorId = (MonitorCombo.SelectedItem as MonitorChoice)?.Id,
             MonitorName = (MonitorCombo.SelectedItem as MonitorChoice)?.Name,
             BaseWidth = (MonitorCombo.SelectedItem as MonitorChoice)?.Width ?? 0,

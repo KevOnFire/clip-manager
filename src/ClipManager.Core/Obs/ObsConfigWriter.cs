@@ -48,7 +48,7 @@ public static class ObsConfigWriter
     }
 
     /// <summary>Gibt es schon ein Clippy-Profil (Assistent lief schon mal)?</summary>
-    public static bool HasClippyProfile(string root) => File.Exists(Path.Combine(ProfileFolder(root), "basic.ini"));
+    public static bool HasClippyProfile(string root) => ObsConfigReader.FindProfileFolder(root) is not null;
 
     public static ObsSetupResult Write(string root, ObsSetupOptions options, string? backupRoot, DateTime now)
     {

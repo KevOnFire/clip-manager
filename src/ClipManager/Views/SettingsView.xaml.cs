@@ -1095,20 +1095,46 @@ public partial class SettingsView : UserControl
     {
         var obs = ObsInstall.Find();
         var root = ObsConfigWriter.DefaultConfigRoot;
-        var setup = App.Settings.ObsSetup;
+        var saved = App.Settings.ObsSetup;
         var configured = ObsConfigWriter.HasClippyProfile(root);
+
+        // Was in OBS wirklich steht (Profil + Szenen), Namen und Start-Optionen aus Clippys Einstellungen
+        var setup = configured ? ObsConfigReader.Read(root, saved) : null;
+        if (setup is not null)
+        {
+            if (setup.MonitorId is not null && setup.MonitorName is null)
+            {
+                setup = setup with { MonitorName = ObsInstall.Monitors().FirstOrDefault(m => m.Id == setup.MonitorId)?.Name };
+            }
+
+            if (setup.MicrophoneId is not null && setup.MicrophoneName is null)
+            {
+                setup = setup with { MicrophoneName = ObsInstall.Microphones().FirstOrDefault(m => m.Id == setup.MicrophoneId)?.Name };
+            }
+
+            if (saved is null && obs is not null)
+            {
+                // Ältere Einrichtung ohne gemerkte Start-Optionen: so, wie es gerade ist
+                var task = ObsInstall.TaskExists();
+                setup = setup with
+                {
+                    AutostartWithWindows = ObsInstall.IsAutostartEnabled || task,
+                    StartInTray = ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion),
+                    RunAsAdmin = task,
+                };
+            }
+        }
+
         ObsStatusText.Text = obs is null
             ? "OBS ist auf diesem PC nicht installiert."
             : !configured
                 ? $"OBS Studio {obs.VersionText} gefunden, noch nicht von Clippy eingerichtet."
-                : setup is null
-                    ? $"OBS Studio {obs.VersionText}, Clippy-Profil ist eingerichtet (mit einer älteren Version, Details fehlen)."
-                    : $"OBS Studio {obs.VersionText}, so ist OBS eingerichtet:";
+                : $"OBS Studio {obs.VersionText}, Profil „Clippy“. So ist OBS gerade eingestellt:";
         ObsSetupButton.Content = configured ? "Einrichtung ändern …" : "OBS einrichten …";
 
         ObsSummaryGrid.Children.Clear();
         ObsSummaryGrid.RowDefinitions.Clear();
-        if (setup is not null && configured)
+        if (setup is not null)
         {
             var row = 0;
             foreach (var (label, value) in ObsSetupPlan.Summary(setup))
@@ -1126,10 +1152,11 @@ public partial class SettingsView : UserControl
         }
 
         _obsFilling = true;
-        ObsAutostartSwitch.IsChecked = setup?.AutostartWithWindows ?? (ObsInstall.IsAutostartEnabled || ObsInstall.TaskExists());
-        ObsTraySwitch.IsChecked = setup?.StartInTray ?? (obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion));
-        ObsAdminSwitch.IsChecked = setup?.RunAsAdmin ?? ObsInstall.TaskExists();
-        ObsReplaySwitch.IsChecked = setup?.StartReplayBuffer ?? true;
+        var start = setup ?? saved;
+        ObsAutostartSwitch.IsChecked = start?.AutostartWithWindows ?? ObsInstall.IsAutostartEnabled;
+        ObsTraySwitch.IsChecked = start?.StartInTray ?? (obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion));
+        ObsAdminSwitch.IsChecked = start?.RunAsAdmin ?? false;
+        ObsReplaySwitch.IsChecked = start?.StartReplayBuffer ?? true;
         ObsScripts.Sync(Path.Combine(App.AppDirectory, "obs"), ObsScripts.DefaultTarget);
         var sound = setup?.ClipSound ?? ObsScripts.ClipSound(ObsScripts.DefaultTarget);
         var sounds = ClipSounds.List(sound);
@@ -1231,7 +1258,9 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var before = App.Settings.ObsSetup ?? new ObsSetupOptions { ObsMajorVersion = obs.MajorVersion };
+        var before = App.Settings.ObsSetup
+            ?? ObsConfigReader.Read(ObsConfigWriter.DefaultConfigRoot, new ObsSetupOptions { ObsMajorVersion = obs.MajorVersion })
+            ?? new ObsSetupOptions { ObsMajorVersion = obs.MajorVersion };
         if (ObsInstall.IsRunning())
         {
             ShowObs();
@@ -1307,10 +1336,7 @@ public partial class SettingsView : UserControl
                 App.SaveSettings();
             }
 
-            if (choice.Path is null)
-            {
-                ShowObs();
-            }
+            ShowObs();
 
             ClipSounds.Play(path);
         }
