@@ -30,10 +30,19 @@ function Foto([string] $name) {
 
 # Holt das Fenster des Installers/Deinstallers nach vorne und drückt eine Taste.
 function Taste([string] $muster, [string] $taste) {
-    # Ohne Muster bekommt das Fenster im Vordergrund die Taste (neue Dialoge kommen von selbst nach vorne).
+    # Muster = Prozessname. Ohne Muster: jüngstes Fenster, dessen Titel nach Clippy/Entfernen aussieht
+    # (der Deinstaller läuft als Kopie unter einem zufälligen Namen im Temp-Ordner).
     if ($muster) {
         $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -like $muster } | Select-Object -Last 1
-        if ($p) { [void] $shell.AppActivate($p.Id) }
+    } else {
+        $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match 'Clippy|ntfernen|einstall' } |
+            Sort-Object StartTime -Descending | Select-Object -First 1
+    }
+    if ($p) {
+        Notiz "       Taste $taste an $($p.ProcessName): $($p.MainWindowTitle)"
+        [void] $shell.AppActivate($p.Id)
+    } else {
+        Notiz "       Taste ${taste}: kein passendes Fenster gefunden"
     }
     Start-Sleep -Milliseconds 400
     [System.Windows.Forms.SendKeys]::SendWait($taste)
@@ -99,12 +108,26 @@ Start-Sleep 4; Foto '10-deinstallieren'
 Taste '' '{ENTER}'               # Ja, entfernen
 Start-Sleep 4; Foto '11-daten-frage'
 Taste '' '{ENTER}'               # Nein, behalten (Standard)
-Start-Sleep 4; Foto '12-entfernt'
+for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+Start-Sleep 2; Foto '12-entfernt'
 Taste '' '{ENTER}'
-Start-Sleep 5
+Start-Sleep 3
 Pruefe (-not (Test-Path $exe)) 'Programm entfernt'
 Pruefe (-not (Test-Path $startmenu)) 'Startmenü-Eintrag entfernt'
 Pruefe (Test-Path (Join-Path $dataDir 'test.txt')) 'Eigene Daten bei "Nein" behalten'
 
 Notiz "Fehler: $fehler"
+
+# Bildschirmfotos zusätzlich klein als JPEG ins Log (Base64), damit man sie ohne Artifact-Download ansehen kann
+Write-Host "::group::Bildschirmfotos (Base64)"
+$jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+$par = New-Object System.Drawing.Imaging.EncoderParameters 1
+$par.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 80L
+foreach ($f in Get-ChildItem $Out -Filter *.png | Sort-Object { [int]($_.BaseName -split '-')[0] }) {
+    $img = [System.Drawing.Image]::FromFile($f.FullName)
+    $ms = New-Object System.IO.MemoryStream
+    $img.Save($ms, $jpeg, $par); $img.Dispose()
+    Write-Host "BILD $($f.BaseName) $([Convert]::ToBase64String($ms.ToArray()))"
+}
+Write-Host "::endgroup::"
 exit $fehler
