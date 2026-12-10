@@ -78,14 +78,14 @@ public static class AccentColors
     }
 
     /// <summary>
-    /// Abstufungen aller Grundfarben (für Ränder mit Verlauf) und <see cref="Palette.Main"/>: die eine feste
+    /// Leucht-Abstufungen aller Grundfarben (für Ränder mit Verlauf, <see cref="GlowOf"/>) und <see cref="Palette.Main"/>: die eine feste
     /// Akzentfarbe für Knöpfe, Schalter, Haken usw. = bunteste Farbe des Verlaufs (bei eigener Farbe oder
     /// Windows-Farbe genau diese).
     /// </summary>
     public static Palette PaletteOf(IReadOnlyList<string> stops)
     {
         var valid = stops.Where(AppSettings.IsHexColor).DefaultIfEmpty("#3DA5FF").ToList();
-        return new(valid.Select(ShadesOf).ToList(), ShadesOf(FromGradient(valid)));
+        return new(valid.Select(GlowOf).ToList(), ShadesOf(FromGradient(valid)));
     }
 
     /// <summary>Wahrgenommene Helligkeit (0 = schwarz, 1 = weiß), wie bei WCAG.</summary>
@@ -98,7 +98,6 @@ public static class AccentColors
 
     /// <summary>
     /// Nimmt die bunteste Farbe des Verlaufs (größter Abstand zwischen hellstem und dunkelstem Farbanteil).
-    /// Dunkle Verlaufsfarben werden in <see cref="ShadesOf"/> aufgehellt.
     /// </summary>
     public static string FromGradient(IReadOnlyList<string> colors)
     {
@@ -119,19 +118,35 @@ public static class AccentColors
     }
 
     /// <summary>
-    /// Abstufungen einer Farbe, so hell und kräftig, dass sie auf dem dunklen Hintergrund gut zu sehen sind.
-    /// Farbton bleibt gleich (Rot bleibt Rot und wird nicht rosa). Graue Farben bleiben grau.
+    /// Abstufungen einer Farbe für Knöpfe, Schalter, Haken: Primary ist genau die gewählte Farbe (auch dunkel, Kev
+    /// 10.12.: dunkles Rot wurde sonst immer knallrot), Secondary etwas heller (Maus drüber), System etwas dunkler,
+    /// Tertiary hell genug für Schrift auf dunklem Grund. Farbton und Sättigung bleiben (Rot wird nicht rosa).
     /// </summary>
     public static Shades ShadesOf(string hex)
     {
-        var (h, s, _) = ToHsl(Parse(hex));
-        var gray = s < 0.08;
-        var sat = gray ? s : Math.Clamp(s, 0.65, 0.9);
+        var (h, s, l) = ToHsl(Parse(hex));
+        var main = Math.Clamp(l, 0.14, 0.86);
         return new Shades(
-            FromHsl(h, sat, 0.42),
-            FromHsl(h, sat, 0.5),
-            FromHsl(h, sat, 0.58),
-            FromHsl(h, sat, 0.72));
+            FromHsl(h, s, Math.Max(0.08, main - 0.06)),
+            FromHsl(h, s, main),
+            FromHsl(h, s, Math.Min(0.92, main + 0.06)),
+            FromHsl(h, s, Math.Clamp(main + 0.2, 0.62, 0.9)));
+    }
+
+    /// <summary>
+    /// Leucht-Abstufungen für Ränder und Ringe: folgen der Helligkeit der Farbe, bleiben aber auf dem dunklen
+    /// Hintergrund sichtbar (Secondary mindestens L 0,42). Graue Farben bleiben grau.
+    /// </summary>
+    public static Shades GlowOf(string hex)
+    {
+        var (h, s, l) = ToHsl(Parse(hex));
+        var sat = s < 0.08 ? s : Math.Max(s, 0.55);
+        var glow = Math.Clamp(l + 0.18, 0.42, 0.72);
+        return new Shades(
+            FromHsl(h, sat, glow - 0.16),
+            FromHsl(h, sat, glow - 0.08),
+            FromHsl(h, sat, glow),
+            FromHsl(h, sat, Math.Min(0.9, glow + 0.14)));
     }
 
     private static (double R, double G, double B) Parse(string hex)

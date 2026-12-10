@@ -11,6 +11,8 @@
     <SolidColorBrush x:Key="AccentFrameBrush" Color="#3DA5FF" />
     <SolidColorBrush x:Key="GlassBrush" Color="#0DFFFFFF" />
     <SolidColorBrush x:Key="GlassDarkBrush" Color="#73000000" />
+    <!-- Dock unten in der Bibliothek: deutlich dunkler, damit Seiten/Speicher/Version gut lesbar sind -->
+    <SolidColorBrush x:Key="GlassDockBrush" Color="#C40C0A0F" />
     <SolidColorBrush x:Key="GlassEdgeBrush" Color="#17FFFFFF" />
     <SolidColorBrush x:Key="GlassHoverBrush" Color="#14FFFFFF" />
 

@@ -88,22 +88,37 @@ public class AccentColorTests
     }
 
     [Fact]
-    public void Abstufungen_BleibenImFarbton_UndWerdenHeller()
+    public void Abstufungen_BleibenImFarbton_UndFolgenDerHelligkeit()
     {
-        // Dunkelrot aus Kevs Verlauf: bleibt rot (Grün = Blau), wird aber gut sichtbar.
+        static int R(string hex) => Convert.ToInt32(hex.Substring(1, 2), 16);
+
+        // Dunkelrot aus Kevs Verlauf: Knöpfe genau in dieser Farbe, bleibt rot (Grün = Blau)
         var shades = AccentColors.ShadesOf("#6F0000");
+        Assert.Equal("#6F0000", shades.Primary);
         foreach (var hex in new[] { shades.System, shades.Primary, shades.Secondary, shades.Tertiary })
         {
             Assert.Equal(hex.Substring(3, 2), hex.Substring(5, 2));
-            Assert.True(Convert.ToInt32(hex.Substring(1, 2), 16) > Convert.ToInt32(hex.Substring(3, 2), 16));
+            Assert.True(R(hex) > Convert.ToInt32(hex.Substring(3, 2), 16));
         }
 
-        Assert.True(Convert.ToInt32(shades.Secondary.Substring(1, 2), 16) >= 0xE0);
-        Assert.True(string.CompareOrdinal(shades.Tertiary, shades.Secondary) > 0);
+        Assert.True(R(shades.Secondary) > R(shades.Primary));
+        Assert.True(AccentColors.Luminance(shades.Tertiary) > AccentColors.Luminance(shades.Secondary));
+
+        // Kev 10.12.: noch dunkleres Rot gewählt → Knöpfe werden auch dunkler (nicht wieder knallrot)
+        var darker = AccentColors.ShadesOf("#590505");
+        Assert.InRange(R(darker.Primary), 0x57, 0x5B);
+        Assert.True(R(darker.Primary) < R(shades.Primary));
+
+        // Ränder leuchten trotzdem sichtbar, aber dunkle Farben bleiben dunkler als helle
+        var glow = AccentColors.GlowOf("#6F0000");
+        Assert.True(R(glow.Secondary) >= 0xB0);
+        Assert.True(AccentColors.Luminance(AccentColors.GlowOf("#590505").Secondary) < AccentColors.Luminance(AccentColors.GlowOf("#FF4D5E").Secondary));
 
         // Grau bleibt grau
         var gray = AccentColors.ShadesOf("#808080");
         Assert.Equal(gray.Secondary.Substring(1, 2), gray.Secondary.Substring(5, 2));
+        var grayGlow = AccentColors.GlowOf("#808080");
+        Assert.Equal(grayGlow.Secondary.Substring(1, 2), grayGlow.Secondary.Substring(5, 2));
     }
 
     [Fact]

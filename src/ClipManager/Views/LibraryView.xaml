@@ -744,6 +744,16 @@
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 TextTrimming="CharacterEllipsis" />
             <Grid Grid.Column="1">
+                <!-- Weicher dunkler Schatten, damit die Leiste vom Hintergrund absticht -->
+                <Border
+                    Margin="-4,0,-4,-6"
+                    Background="#8C000000"
+                    CornerRadius="26"
+                    IsHitTestVisible="False">
+                    <Border.Effect>
+                        <BlurEffect Radius="14" />
+                    </Border.Effect>
+                </Border>
                 <Border
                     BorderBrush="{DynamicResource AccentLineBrush}"
                     BorderThickness="2"
@@ -757,7 +767,7 @@
                 <Border
                     MinHeight="44"
                     Padding="8,4"
-                    Background="{StaticResource GlassBrush}"
+                    Background="{StaticResource GlassDockBrush}"
                     BorderBrush="{DynamicResource AccentLineBrush}"
                     BorderThickness="1"
                     CornerRadius="22">
@@ -779,7 +789,7 @@
                                 Margin="10,0,6,0"
                                 VerticalAlignment="Center"
                                 FontSize="12"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                 Text="Seite" />
                             <TextBox
                                 x:Name="PageBox"
@@ -798,7 +808,7 @@
                                 Margin="6,0,10,0"
                                 VerticalAlignment="Center"
                                 FontSize="12"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <Button
                                 x:Name="NextButton"
                                 Click="NextPage_Click"
