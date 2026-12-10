@@ -25,6 +25,7 @@ public partial class MainWindow : FluentWindow
     {
         InitializeComponent();
         VersionText.Text = $"Version {AppUpdater.CurrentVersionText}";
+        _library.SettingsRequested += (_, _) => ShowSettings();
         FirstLoad = ShowLibrary();
         ApplySavedBounds();
         ApplyTheme();
@@ -161,13 +162,13 @@ public partial class MainWindow : FluentWindow
         var item = new Wc.Border
         {
             Padding = new Thickness(8, 3, 8, 3),
-            Margin = new Thickness(6, 0, 0, 0),
+            Margin = new Thickness(2, 0, 0, 0),
             CornerRadius = new CornerRadius(6),
+            Background = System.Windows.Media.Brushes.Transparent,
             Child = panel,
             ToolTip = $"Laufwerk {usage.Label}: {usage.UsedPercent:0} % belegt, {DiskUsage.FormatBytes(usage.FreeBytes)} von {DiskUsage.FormatBytes(usage.TotalBytes)} frei" +
                 (warn ? " – fast voll!" : ""),
         };
-        item.SetResourceReference(Wc.Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         return item;
     }
 
@@ -615,13 +616,35 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    /// <summary>Im Editor keine Navigation (mehr Platz fürs Video), sonst schon.</summary>
+    /// <summary>
+    /// Im Editor keine Navigation (mehr Platz fürs Video). In der Bibliothek hat die Glas-Leiste eigene Knöpfe
+    /// und das Logo; Game-Audio, Speicher und Update wandern dort ins Dock unten. In den Einstellungen die Leiste oben.
+    /// </summary>
     private void UpdateChrome()
     {
         var inEditor = _editor != null && ReferenceEquals(PageHost.Content, _editor);
-        NavBar.Visibility = inEditor ? Visibility.Collapsed : Visibility.Visible;
+        var inLibrary = ReferenceEquals(PageHost.Content, _library);
+        NavBar.Visibility = inEditor || inLibrary ? Visibility.Collapsed : Visibility.Visible;
+        TitleLogo.Visibility = inLibrary ? Visibility.Collapsed : Visibility.Visible;
+        PlaceStatus(inLibrary ? _library.StatusHost : NavStatusHost);
         var fullscreen = _editor?.IsFullscreen == true && inEditor;
         PageHost.Margin = fullscreen ? new Thickness(0) : inEditor ? new Thickness(0, 0, 0, 0) : new Thickness(16, 4, 16, 16);
+    }
+
+    /// <summary>Hängt die Status-Anzeigen (Game-Audio, Speicher, Update, Version) in <paramref name="host"/> um.</summary>
+    private void PlaceStatus(Wc.ContentControl host)
+    {
+        if (ReferenceEquals(host.Content, StatusPanel))
+        {
+            return;
+        }
+
+        if (StatusPanel.Parent is Wc.ContentControl old)
+        {
+            old.Content = null;
+        }
+
+        host.Content = StatusPanel;
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)

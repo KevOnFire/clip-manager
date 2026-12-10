@@ -69,6 +69,42 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Zweite Zeile auf dem Glasstreifen der Kachel: Datum · Auflösung · Spuren · Größe.</summary>
+    public string MetaText => $"{DateText} · {Details}";
+
+    private bool _isPreviewing;
+
+    /// <summary>Die stumme Hover-Vorschau läuft gerade in dieser Kachel (Fortschrittsbalken + „Vorschau“).</summary>
+    public bool IsPreviewing
+    {
+        get => _isPreviewing;
+        set
+        {
+            if (_isPreviewing != value)
+            {
+                _isPreviewing = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    private double _previewProgress;
+
+    /// <summary>Wie weit die Hover-Vorschau ist (0..1), für den dünnen Balken über dem Glasstreifen.</summary>
+    public double PreviewProgress
+    {
+        get => _previewProgress;
+        set
+        {
+            var v = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+            if (Math.Abs(_previewProgress - v) > 0.0001)
+            {
+                _previewProgress = v;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public string DurationText => _info is { } i && i.Duration > TimeSpan.Zero ? FormatDuration(i.Duration) : string.Empty;
 
     public bool HasDuration => DurationText.Length > 0;
@@ -194,6 +230,7 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(DurationText));
             OnPropertyChanged(nameof(HasDuration));
             OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(MetaText));
         }
     }
 
