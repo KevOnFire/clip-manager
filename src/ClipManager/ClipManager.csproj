@@ -28,6 +28,10 @@
     <Resource Include="Editor\Shaders\VideoLevels.ps" Condition="Exists('Editor\Shaders\VideoLevels.ps')" />
   </ItemGroup>
   <ItemGroup>
+    <!-- OBS-Skripte und Töne (Repo-Ordner obs/) kommen mit in den Programmordner. -->
+    <None Include="..\..\obs\**\*" Link="obs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ClipManager.Core\ClipManager.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -433,6 +433,7 @@ public partial class LibraryView : UserControl
     {
         EmptyTitle.Text = title;
         EmptyHint.Text = hint;
+        EmptyObsButton.Visibility = App.Settings.ClipFolders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TileList.ItemsSource = null;
         _shownPaths.Clear();
         TileScroller.Visibility = Visibility.Collapsed;
@@ -441,6 +442,17 @@ public partial class LibraryView : UserControl
         {
             EmptyState.Visibility = Visibility.Visible;
             Motion.FadeIn(EmptyState, 12, 300);
+        }
+    }
+
+    /// <summary>Neuer Nutzer ohne Clip-Ordner: OBS-Einrichtung starten (legt auch den Clip-Ordner an).</summary>
+    private async void EmptyObs_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new ClipManager.ObsSetup.ObsSetupWindow { Owner = Window.GetWindow(this) };
+        window.ShowDialog();
+        if (window.Applied)
+        {
+            await RefreshAsync();
         }
     }
 

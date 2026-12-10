@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using ClipManager.Core;
 using ClipManager.Core.Media;
+using ClipManager.Core.Obs;
+using ClipManager.ObsSetup;
 using ClipManager.Core.Settings;
 using ClipManager.Core.Updates;
 using Microsoft.Win32;
@@ -34,7 +36,7 @@ public partial class SettingsView : UserControl
         }
 
         _lastSection = SectionList.SelectedIndex;
-        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecApp })
+        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecObs, SecApp })
         {
             var show = section.Name == name;
             var wasVisible = section.Visibility == Visibility.Visible;
@@ -51,7 +53,7 @@ public partial class SettingsView : UserControl
     /// <summary>Überschrift und Karten des gewählten Bereichs erscheinen kurz nacheinander (beim Öffnen der Einstellungen).</summary>
     public void AnimateIn()
     {
-        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecApp })
+        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecObs, SecApp })
         {
             if (section.Visibility == Visibility.Visible)
             {
@@ -104,6 +106,7 @@ public partial class SettingsView : UserControl
             NitroLimitBox.Text = s.LimitFor(DiscordTier.Nitro).ToString();
             FillTierCombo();
             FillTrackNames();
+            ShowObs();
 
             ExportFolderText.Text = App.ExportFolder;
             ResetExportFolderButton.IsEnabled = !string.IsNullOrWhiteSpace(s.ExportFolder);
@@ -1079,5 +1082,110 @@ public partial class SettingsView : UserControl
         public string Placeholder => Index == 0 ? "z.B. Alles" : $"Spur {Index + 1}";
 
         public Visibility RemoveVisibility => IsLast ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    // ---------- OBS ----------
+
+    /// <summary>Stand von OBS anzeigen: gefunden? eingerichtet? Autostart/Tray.</summary>
+    private void ShowObs()
+    {
+        var obs = ObsInstall.Find();
+        var root = ObsConfigWriter.DefaultConfigRoot;
+        ObsStatusText.Text = obs is null
+            ? "OBS ist auf diesem PC nicht installiert."
+            : ObsConfigWriter.HasClippyProfile(root)
+                ? $"OBS Studio {obs.VersionText} gefunden, Clippy-Profil ist eingerichtet."
+                : $"OBS Studio {obs.VersionText} gefunden, noch nicht von Clippy eingerichtet.";
+        ObsAutostartSwitch.IsEnabled = obs is not null;
+        ObsTraySwitch.IsEnabled = obs is not null;
+        ObsAutostartSwitch.IsChecked = ObsInstall.IsAutostartEnabled;
+        ObsTraySwitch.IsChecked = obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion);
+    }
+
+    private void ObsSetup_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new ObsSetupWindow { Owner = Window.GetWindow(this) };
+        window.ShowDialog();
+        if (window.Applied)
+        {
+            Refresh();
+        }
+    }
+
+    private void ObsScripts_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ObsScripts.Sync(Path.Combine(App.AppDirectory, "obs"), ObsScripts.DefaultTarget);
+            Directory.CreateDirectory(ObsScripts.DefaultTarget);
+            Process.Start(new ProcessStartInfo(ObsScripts.DefaultTarget) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Skript-Ordner öffnen", ex);
+        }
+    }
+
+    private void ObsAutostart_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        try
+        {
+            ObsInstall.Find()?.SetAutostart(ObsAutostartSwitch.IsChecked == true, ObsTraySwitch.IsChecked == true);
+            ObsStartHint.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OBS-Autostart ändern", ex);
+            ObsStartHint.Text = "Autostart ließ sich nicht ändern: " + ex.Message;
+            ObsStartHint.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ObsTray_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        var obs = ObsInstall.Find();
+        if (obs is null)
+        {
+            return;
+        }
+
+        var tray = ObsTraySwitch.IsChecked == true;
+        if (ObsInstall.IsRunning())
+        {
+            // OBS schreibt seine Einstellungen beim Beenden zurück und würde die Änderung überschreiben.
+            ObsStartHint.Text = "Bitte erst OBS schließen, dann nochmal umschalten. OBS überschreibt die Einstellung sonst beim Beenden.";
+            ObsStartHint.Visibility = Visibility.Visible;
+            _loading = true;
+            ObsTraySwitch.IsChecked = !tray;
+            _loading = false;
+            return;
+        }
+
+        try
+        {
+            ObsConfigWriter.SetTray(ObsConfigWriter.DefaultConfigRoot, obs.MajorVersion, tray);
+            if (ObsInstall.IsAutostartEnabled)
+            {
+                obs.SetAutostart(true, tray);
+            }
+
+            ObsStartHint.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OBS-Tray ändern", ex);
+            ObsStartHint.Text = "Das ließ sich nicht ändern: " + ex.Message;
+            ObsStartHint.Visibility = Visibility.Visible;
+        }
     }
 }

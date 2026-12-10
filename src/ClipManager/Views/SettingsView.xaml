@@ -114,6 +114,12 @@
                         <TextBlock VerticalAlignment="Center" FontSize="14" Text="Design" />
                     </StackPanel>
                 </ListBoxItem>
+                <ListBoxItem Tag="SecObs">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="Record24" />
+                        <TextBlock VerticalAlignment="Center" FontSize="14" Text="OBS" />
+                    </StackPanel>
+                </ListBoxItem>
                 <ListBoxItem Tag="SecApp">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="Info24" />
@@ -515,6 +521,58 @@
                 </StackPanel>
 
                 <!-- Programm -->
+                <!-- OBS -->
+                <StackPanel x:Name="SecObs" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="OBS" />
+                    <TextBlock Style="{StaticResource SectionHint}" Text="OBS nimmt deine Clips auf. Clippy kann es für dich fertig einrichten." />
+                    <!-- Einrichtung -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Einrichtung" />
+                            <TextBlock Style="{StaticResource Hint}" Text="Ein paar Fragen, dann stellt Clippy OBS komplett ein: Replaypuffer, Qualität, eine Tonspur pro Quelle (Spiel, Mikro, Discord, Spotify), Clip-Taste und die Clippy-Skripte. Die Spur-Namen übernimmt Clippy auch hier in die Tonspuren." />
+                            <TextBlock x:Name="ObsStatusText" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <ui:Button
+                                    Margin="0,0,8,8"
+                                    Appearance="Primary"
+                                    Click="ObsSetup_Click"
+                                    Content="OBS einrichten …"
+                                    Icon="{ui:SymbolIcon Wand24}" />
+                                <ui:Button
+                                    Margin="0,0,8,8"
+                                    Click="ObsScripts_Click"
+                                    Content="Skript-Ordner öffnen"
+                                    Icon="{ui:SymbolIcon FolderOpen24}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Start -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Start von OBS" />
+                            <TextBlock Style="{StaticResource Hint}" Text="Startet OBS mit Windows, mit laufendem Replaypuffer. Im Tray heißt: nur ein kleines Symbol unten rechts neben der Uhr, kein Fenster in der Taskleiste." />
+                            <ui:ToggleSwitch
+                                x:Name="ObsAutostartSwitch"
+                                Checked="ObsAutostart_Changed"
+                                Content="OBS mit Windows starten"
+                                Unchecked="ObsAutostart_Changed" />
+                            <ui:ToggleSwitch
+                                x:Name="ObsTraySwitch"
+                                Margin="0,12,0,0"
+                                Checked="ObsTray_Changed"
+                                Content="OBS minimiert im Tray starten"
+                                Unchecked="ObsTray_Changed" />
+                            <TextBlock
+                                x:Name="ObsStartHint"
+                                Margin="0,10,0,0"
+                                Foreground="#FFFFB454"
+                                TextWrapping="Wrap"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
                 <StackPanel x:Name="SecApp" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource SectionTitle}" Text="Programm" />
                     <TextBlock Style="{StaticResource SectionHint}" Text="Updates, FFmpeg und wer mitgeholfen hat." />

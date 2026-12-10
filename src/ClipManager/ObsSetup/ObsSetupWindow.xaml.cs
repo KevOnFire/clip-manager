@@ -1,0 +1,425 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ClipManager.Core;
+using ClipManager.Core.Media;
+using ClipManager.Core.Obs;
+using Microsoft.Win32;
+using Wpf.Ui.Controls;
+using TextBlock = System.Windows.Controls.TextBlock;
+
+namespace ClipManager.ObsSetup;
+
+/// <summary>
+/// Einrichtungs-Assistent: führt in 4 Schritten durch (OBS finden, Qualität, Ton, Taste/Start) und schreibt
+/// dann Profil + Szenensammlung „Clippy“ für OBS. Spur-Namen und Clip-Ordner landen auch in Clippys Einstellungen.
+/// </summary>
+public partial class ObsSetupWindow : FluentWindow
+{
+    private static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x43, 0xD9, 0xA3));
+    private static readonly Brush Yellow = new SolidColorBrush(Color.FromRgb(0xFF, 0xC2, 0x4A));
+    private static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x6C));
+
+    private sealed record Choice<T>(T Value, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly List<RadioButton> _qualityButtons = new();
+    private ObsInstall? _obs;
+    private string _clipFolder;
+    private int _step;
+    private bool _done;
+
+    /// <summary>True, wenn OBS eingerichtet wurde (Einstellungen neu anzeigen).</summary>
+    public bool Applied { get; private set; }
+
+    public ObsSetupWindow()
+    {
+        InitializeComponent();
+
+        var settings = App.Settings;
+        _clipFolder = settings.ClipFolders.FirstOrDefault()
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OBS Clips");
+
+        // Qualität: drei Karten, „Mittel“ vorgewählt
+        foreach (var preset in ObsSetupPlan.Presets)
+        {
+            var content = new StackPanel { Margin = new Thickness(4, 0, 0, 0) };
+            content.Children.Add(new TextBlock { Text = preset.Label, FontWeight = FontWeights.SemiBold });
+            content.Children.Add(new TextBlock
+            {
+                Text = $"{preset.Bitrate / 1000} Mbit · ~{preset.MegabytesPerMinute} MB pro Minute",
+                FontSize = 12,
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            content.Children.Add(new TextBlock { Text = preset.Description, FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            var radio = new RadioButton
+            {
+                GroupName = "Quality",
+                Content = content,
+                Tag = preset.Quality,
+                IsChecked = preset.Quality == ObsQuality.Medium,
+                Margin = new Thickness(0, 0, 8, 0),
+                Padding = new Thickness(6, 8, 6, 8),
+                VerticalContentAlignment = VerticalAlignment.Top,
+            };
+            _qualityButtons.Add(radio);
+            QualityGrid.Children.Add(new Border
+            {
+                Background = (Brush)FindResource("CardBackgroundFillColorDefaultBrush"),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8),
+                Margin = new Thickness(0, 0, 8, 0),
+                Child = radio,
+            });
+        }
+
+        EncoderCombo.ItemsSource = new[]
+        {
+            new Choice<ObsEncoderKind>(ObsEncoderKind.Nvidia, "NVIDIA NVENC H.264"),
+            new Choice<ObsEncoderKind>(ObsEncoderKind.Amd, "AMD AMF H.264"),
+            new Choice<ObsEncoderKind>(ObsEncoderKind.Cpu, "Prozessor (x264)"),
+        };
+        EncoderCombo.SelectedIndex = 0;
+        EncoderHint.Text = "Grafikkarte wird geprüft …";
+
+        LengthCombo.ItemsSource = new[] { 30, 60, 90, 120, 180, 300 }
+            .Select(s => new Choice<int>(s, s < 120 ? $"{s} Sekunden" : $"{s / 60} Minuten"))
+            .ToList();
+        LengthCombo.SelectedIndex = 1;
+
+        FpsCombo.ItemsSource = new[] { new Choice<int>(60, "60"), new Choice<int>(30, "30") };
+        FpsCombo.SelectedIndex = 0;
+        FolderText.Text = _clipFolder;
+
+        MicCombo.ItemsSource = ObsInstall.Microphones();
+        MicCombo.SelectedIndex = MicCombo.Items.Count > 1 ? 1 : 0;
+
+        var hasDiscord = ObsInstall.HasDiscord();
+        var hasSpotify = ObsInstall.HasSpotify();
+        DiscordSwitch.IsChecked = hasDiscord;
+        SpotifySwitch.IsChecked = hasSpotify;
+        DiscordText.Text = hasDiscord ? "Gefunden, kommt auf eine eigene Spur" : "Nicht gefunden (trotzdem einschalten geht)";
+        SpotifyText.Text = hasSpotify ? "Gefunden, kommt auf eine eigene Spur" : "Nicht gefunden (trotzdem einschalten geht)";
+
+        HotkeyCombo.ItemsSource = ObsSetupPlan.HotkeyChoices;
+        HotkeyCombo.SelectedItem = "F9";
+        AutostartSwitch.IsChecked = true;
+        TraySwitch.IsChecked = true;
+
+        _timer.Tick += (_, _) => RefreshObsState();
+        Loaded += async (_, _) =>
+        {
+            RefreshObsState();
+            _timer.Start();
+            await DetectEncoderAsync();
+        };
+        Closed += (_, _) => _timer.Stop();
+
+        ShowTracks();
+        ShowStep(0);
+    }
+
+    /// <summary>Welche Grafikkarte? Nimmt das Ergebnis von Clippys GPU-Test (NVIDIA vor AMD vor Prozessor).</summary>
+    private async Task DetectEncoderAsync()
+    {
+        try
+        {
+            var status = await App.GetFfmpegStatusAsync();
+            var kind = status.Nvidia == GpuEncoderState.Available ? ObsEncoderKind.Nvidia
+                : status.Amd == GpuEncoderState.Available ? ObsEncoderKind.Amd
+                : ObsEncoderKind.Cpu;
+            EncoderCombo.SelectedIndex = (int)kind;
+            EncoderHint.Text = kind switch
+            {
+                ObsEncoderKind.Nvidia => "Erkannt: NVIDIA-Grafikkarte. OBS nimmt damit über NVENC auf, das kostet im Spiel kaum Leistung.",
+                ObsEncoderKind.Amd => "Erkannt: AMD-Grafikkarte. OBS nimmt damit über AMF auf, das kostet im Spiel kaum Leistung.",
+                _ => "Keine passende Grafikkarte gefunden, OBS nimmt mit dem Prozessor auf. Das kann im Spiel etwas Leistung kosten.",
+            };
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Grafikkarte für OBS erkennen", ex);
+            EncoderHint.Text = "Grafikkarte konnte nicht geprüft werden. Wähl unten selbst aus.";
+        }
+    }
+
+    private void RefreshObsState()
+    {
+        _obs ??= ObsInstall.Find();
+        var running = ObsInstall.IsRunning();
+
+        FoundDot.Fill = _obs is null ? Red : Green;
+        FoundTitle.Text = _obs is null ? "OBS nicht gefunden" : $"OBS Studio {_obs.VersionText}";
+        FoundText.Text = _obs is null
+            ? "Installier OBS kurz (kostenlos) und starte es einmal, dann geht es hier weiter."
+            : _obs.Executable;
+        DownloadButton.Visibility = _obs is null ? Visibility.Visible : Visibility.Collapsed;
+
+        RunningDot.Fill = running ? Yellow : Green;
+        RunningTitle.Text = running ? "OBS läuft gerade" : "OBS ist zu";
+        RunningText.Text = running
+            ? "OBS muss für die Einrichtung kurz zu sein, sonst überschreibt es die Einstellungen beim Beenden."
+            : "Gut, so kann Clippy die Einstellungen schreiben.";
+        CloseObsButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+
+        if (ObsConfigWriter.HasClippyProfile(ObsConfigWriter.DefaultConfigRoot))
+        {
+            ProfileTitle.Text = "Clippy-Profil gibt es schon";
+            ProfileText.Text = "Es wird mit deinen neuen Angaben aktualisiert. Die alte Fassung kommt vorher in eine Sicherung.";
+        }
+
+        UpdateButtons();
+    }
+
+    private bool CanWrite => _obs is not null && !ObsInstall.IsRunning();
+
+    private void ShowStep(int step)
+    {
+        _step = step;
+        var panels = new[] { Step0, Step1, Step2, Step3 };
+        var chips = new[] { Chip0, Chip1, Chip2, Chip3 };
+        var texts = new[] { ChipText0, ChipText1, ChipText2, ChipText3 };
+        var accent = (Brush)FindResource("AccentFillColorDefaultBrush");
+        for (var i = 0; i < panels.Length; i++)
+        {
+            panels[i].Visibility = i == step ? Visibility.Visible : Visibility.Collapsed;
+            chips[i].BorderBrush = i == step ? accent : (Brush)FindResource("ControlStrokeColorDefaultBrush");
+            texts[i].Opacity = i <= step ? 1 : 0.6;
+            texts[i].FontWeight = i == step ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+
+        if (step == 3 && !_done)
+        {
+            DoneBox.Visibility = Visibility.Collapsed;
+        }
+
+        UpdateButtons();
+    }
+
+    private void UpdateButtons()
+    {
+        BackButton.Visibility = _step > 0 && !_done ? Visibility.Visible : Visibility.Hidden;
+        CancelButton.Content = _done ? "Schließen" : "Abbrechen";
+        if (_done)
+        {
+            NextButton.Content = "OBS starten";
+            NextButton.IsEnabled = _obs is not null && !ObsInstall.IsRunning();
+        }
+        else if (_step == 3)
+        {
+            NextButton.Content = "Einrichten";
+            NextButton.IsEnabled = CanWrite;
+        }
+        else
+        {
+            NextButton.Content = "Weiter";
+            NextButton.IsEnabled = _step != 0 || CanWrite;
+        }
+    }
+
+    private ObsSetupOptions Options()
+    {
+        var quality = _qualityButtons.FirstOrDefault(b => b.IsChecked == true)?.Tag as ObsQuality? ?? ObsQuality.Medium;
+        var scripts = ObsScripts.DefaultTarget;
+        var hasScripts = File.Exists(Path.Combine(scripts, "clip-ton.lua"));
+        var sound = ObsScripts.ClipSound(scripts);
+        return new ObsSetupOptions
+        {
+            Quality = quality,
+            Encoder = (EncoderCombo.SelectedItem as Choice<ObsEncoderKind>)?.Value ?? ObsEncoderKind.Cpu,
+            ObsMajorVersion = _obs?.MajorVersion ?? 31,
+            ClipSeconds = (LengthCombo.SelectedItem as Choice<int>)?.Value ?? 60,
+            Fps = (FpsCombo.SelectedItem as Choice<int>)?.Value ?? 60,
+            ClipFolder = _clipFolder,
+            MicrophoneId = (MicCombo.SelectedItem as MicrophoneChoice)?.Id,
+            Discord = DiscordSwitch.IsChecked == true,
+            Spotify = SpotifySwitch.IsChecked == true,
+            Hotkey = HotkeyCombo.SelectedItem as string ?? "F9",
+            HotkeyCtrl = CtrlBox.IsChecked == true,
+            HotkeyShift = ShiftBox.IsChecked == true,
+            HotkeyAlt = AltBox.IsChecked == true,
+            ScriptsFolder = hasScripts ? scripts : null,
+            ClipSound = File.Exists(sound) ? sound : null,
+        };
+    }
+
+    /// <summary>Spuren als kleine farbige Kästchen (gleiche Farben wie im Editor).</summary>
+    private void ShowTracks()
+    {
+        if (TrackList is null)
+        {
+            return;
+        }
+
+        var items = new List<UIElement>();
+        foreach (var track in ObsSetupPlan.Tracks(Options()))
+        {
+            var color = (Color)ColorConverter.ConvertFromString(App.Settings.TrackColor(track.Number - 1));
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(color),
+                Margin = new Thickness(0, 0, 8, 0),
+                Child = new TextBlock
+                {
+                    Text = track.Number.ToString(),
+                    Foreground = Brushes.Black,
+                    FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            });
+            row.Children.Add(new TextBlock { Text = track.Name, VerticalAlignment = VerticalAlignment.Center });
+            items.Add(new Border
+            {
+                Background = (Brush)FindResource("CardBackgroundFillColorDefaultBrush"),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 6, 12, 6),
+                Margin = new Thickness(0, 0, 8, 8),
+                Child = row,
+            });
+        }
+
+        TrackList.ItemsSource = items;
+    }
+
+    private void Audio_Changed(object sender, RoutedEventArgs e) => ShowTracks();
+
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        if (_done)
+        {
+            StartObs();
+            return;
+        }
+
+        if (_step < 3)
+        {
+            ShowStep(_step + 1);
+            return;
+        }
+
+        Apply();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e)
+    {
+        if (_step > 0)
+        {
+            ShowStep(_step - 1);
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Download_Click(object sender, RoutedEventArgs e) => OpenUrl(ObsInstall.DownloadUrl);
+
+    private void CloseObs_Click(object sender, RoutedEventArgs e)
+    {
+        ObsInstall.RequestClose();
+        RefreshObsState();
+    }
+
+    private void PickFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Wo sollen die Clips landen?" };
+        if (Directory.Exists(_clipFolder))
+        {
+            dialog.InitialDirectory = _clipFolder;
+        }
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            _clipFolder = dialog.FolderName;
+            FolderText.Text = _clipFolder;
+        }
+    }
+
+    /// <summary>Schreibt alles. Bei Fehlern bleibt der Assistent offen und sagt, was los ist.</summary>
+    private void Apply()
+    {
+        if (_obs is null || ObsInstall.IsRunning())
+        {
+            RefreshObsState();
+            ShowStep(0);
+            return;
+        }
+
+        var options = Options();
+        try
+        {
+            ObsScripts.Sync(Path.Combine(App.AppDirectory, "obs"), ObsScripts.DefaultTarget);
+            Directory.CreateDirectory(_clipFolder);
+
+            var backupRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipManager", "OBS-Sicherung");
+            var result = ObsConfigWriter.Write(ObsConfigWriter.DefaultConfigRoot, options, backupRoot, DateTime.Now);
+
+            var tray = TraySwitch.IsChecked == true;
+            ObsConfigWriter.SetTray(ObsConfigWriter.DefaultConfigRoot, _obs.MajorVersion, tray);
+            _obs.SetAutostart(AutostartSwitch.IsChecked == true, tray);
+
+            ObsSetupPlan.ApplyToClippy(App.Settings, result.Tracks, _clipFolder);
+            App.SaveSettings();
+            Applied = true;
+
+            Log.Info($"OBS eingerichtet: {result.ProfileFolder}, Spuren {string.Join(", ", result.Tracks.Select(t => t.Name))}, Sicherung {result.BackupFolder ?? "–"}");
+
+            var key = string.Join("+", new[]
+            {
+                options.HotkeyCtrl ? "Strg" : null,
+                options.HotkeyShift ? "Shift" : null,
+                options.HotkeyAlt ? "Alt" : null,
+                options.Hotkey,
+            }.Where(k => k is not null));
+            DoneText.Text =
+                $"Profil und Szenensammlung „Clippy“ sind angelegt, {result.Tracks.Count} Tonspuren, Clip-Ton und Spiel-Erfassung sind eingebunden. "
+                + $"Clips landen in {_clipFolder}. Zum Clippen {key} drücken."
+                + (options.ScriptsFolder is null ? "\nHinweis: Die Skripte wurden nicht gefunden und fehlen deshalb." : "");
+            DoneBox.Visibility = Visibility.Visible;
+            _done = true;
+            UpdateButtons();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OBS einrichten", ex);
+            DoneText.Text = "Das hat nicht geklappt: " + ex.Message;
+            DoneBox.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void StartObs()
+    {
+        try
+        {
+            _obs?.Start(TraySwitch.IsChecked == true);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OBS starten", ex);
+            DoneText.Text = "OBS ließ sich nicht starten: " + ex.Message;
+        }
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Link öffnen", ex);
+        }
+    }
+}

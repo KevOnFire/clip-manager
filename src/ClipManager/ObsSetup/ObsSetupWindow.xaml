@@ -1,0 +1,259 @@
+<ui:FluentWindow
+    x:Class="ClipManager.ObsSetup.ObsSetupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="OBS einrichten"
+    Width="640"
+    ExtendsContentIntoTitleBar="True"
+    Icon="pack://application:,,,/Assets/clippy.ico"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    WindowBackdropType="Mica"
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterOwner">
+    <ui:FluentWindow.Resources>
+        <Style x:Key="StepTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style x:Key="StepHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style x:Key="Row" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="RowValue" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="StepChip" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        </Style>
+    </ui:FluentWindow.Resources>
+
+    <StackPanel>
+        <ui:TitleBar
+            Title="OBS einrichten"
+            ShowMaximize="False"
+            ShowMinimize="False" />
+
+        <StackPanel Margin="22,4,22,20">
+            <!-- Schritte oben -->
+            <UniformGrid x:Name="StepBar" Margin="0,0,0,18" Rows="1">
+                <Border x:Name="Chip0" Style="{StaticResource StepChip}"><TextBlock x:Name="ChipText0" HorizontalAlignment="Center" Text="1. OBS" /></Border>
+                <Border x:Name="Chip1" Style="{StaticResource StepChip}"><TextBlock x:Name="ChipText1" HorizontalAlignment="Center" Text="2. Qualität" /></Border>
+                <Border x:Name="Chip2" Style="{StaticResource StepChip}"><TextBlock x:Name="ChipText2" HorizontalAlignment="Center" Text="3. Ton" /></Border>
+                <Border x:Name="Chip3" Style="{StaticResource StepChip}"><TextBlock x:Name="ChipText3" HorizontalAlignment="Center" Text="4. Fertig" /></Border>
+            </UniformGrid>
+
+            <!-- Schritt 1: OBS -->
+            <StackPanel x:Name="Step0">
+                <TextBlock Style="{StaticResource StepTitle}" Text="OBS finden" />
+                <TextBlock Style="{StaticResource StepHint}" Text="Clippy richtet OBS für dich ein: ein eigenes Profil „Clippy“ mit Replaypuffer, Tonspuren, Spielaufnahme und den Clippy-Skripten. Deine bisherigen OBS-Einstellungen bleiben, du kannst in OBS jederzeit zurückwechseln." />
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <Ellipse x:Name="FoundDot" Width="10" Height="10" Margin="0,0,12,0" DockPanel.Dock="Left" />
+                        <ui:Button
+                            x:Name="DownloadButton"
+                            Margin="12,0,0,0"
+                            Click="Download_Click"
+                            Content="OBS herunterladen"
+                            DockPanel.Dock="Right"
+                            Icon="{ui:SymbolIcon ArrowDownload24}"
+                            Visibility="Collapsed" />
+                        <StackPanel>
+                            <TextBlock x:Name="FoundTitle" Style="{StaticResource RowLabel}" Text="OBS Studio" />
+                            <TextBlock x:Name="FoundText" Style="{StaticResource RowValue}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <Ellipse x:Name="RunningDot" Width="10" Height="10" Margin="0,0,12,0" DockPanel.Dock="Left" />
+                        <ui:Button
+                            x:Name="CloseObsButton"
+                            Margin="12,0,0,0"
+                            Click="CloseObs_Click"
+                            Content="OBS schließen"
+                            DockPanel.Dock="Right"
+                            Icon="{ui:SymbolIcon Dismiss24}"
+                            Visibility="Collapsed" />
+                        <StackPanel>
+                            <TextBlock x:Name="RunningTitle" Style="{StaticResource RowLabel}" Text="OBS ist zu" />
+                            <TextBlock x:Name="RunningText" Style="{StaticResource RowValue}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <Ellipse Width="10" Height="10" Margin="0,0,12,0" DockPanel.Dock="Left" Fill="#FF43D9A3" />
+                        <StackPanel>
+                            <TextBlock x:Name="ProfileTitle" Style="{StaticResource RowLabel}" Text="Deine OBS-Einstellungen bleiben" />
+                            <TextBlock x:Name="ProfileText" Style="{StaticResource RowValue}" Text="Clippy legt ein eigenes Profil an. Was es ersetzt, kommt vorher in eine Sicherung." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Schritt 2: Qualität -->
+            <StackPanel x:Name="Step1" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource StepTitle}" Text="Grafikkarte und Qualität" />
+                <TextBlock x:Name="EncoderHint" Style="{StaticResource StepHint}" />
+                <UniformGrid x:Name="QualityGrid" Margin="0,0,0,10" Rows="1" />
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ComboBox x:Name="EncoderCombo" Width="230" DockPanel.Dock="Right" />
+                        <TextBlock Style="{StaticResource RowLabel}" Text="Kodierer" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ComboBox x:Name="LengthCombo" Width="230" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Clip-Länge" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="So viele Sekunden vor dem Drücken landen im Clip." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ComboBox x:Name="FpsCombo" Width="230" DockPanel.Dock="Right" />
+                        <TextBlock Style="{StaticResource RowLabel}" Text="Bilder pro Sekunde" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:Button
+                            Margin="12,0,0,0"
+                            Click="PickFolder_Click"
+                            Content="Ändern …"
+                            DockPanel.Dock="Right"
+                            Icon="{ui:SymbolIcon FolderOpen24}" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Clip-Ordner" />
+                            <TextBlock x:Name="FolderText" Style="{StaticResource RowValue}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Schritt 3: Ton -->
+            <StackPanel x:Name="Step2" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource StepTitle}" Text="Wer kommt auf welche Spur?" />
+                <TextBlock Style="{StaticResource StepHint}" Text="Jede Quelle bekommt eine eigene Tonspur, Spur 1 ist immer alles zusammen. Desktop-Audio bleibt aus, sonst wäre alles doppelt. Clippy übernimmt die Namen auch in seine eigenen Einstellungen." />
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ComboBox x:Name="MicCombo" Width="300" DockPanel.Dock="Right" SelectionChanged="Audio_Changed" />
+                        <TextBlock Style="{StaticResource RowLabel}" Text="Mikrofon" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch x:Name="DiscordSwitch" Checked="Audio_Changed" DockPanel.Dock="Right" Unchecked="Audio_Changed" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Discord" />
+                            <TextBlock x:Name="DiscordText" Style="{StaticResource RowValue}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch x:Name="SpotifySwitch" Checked="Audio_Changed" DockPanel.Dock="Right" Unchecked="Audio_Changed" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="Spotify" />
+                            <TextBlock x:Name="SpotifyText" Style="{StaticResource RowValue}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock Margin="0,8,0,6" FontWeight="SemiBold" Text="So sehen die Spuren aus" />
+                <ItemsControl x:Name="TrackList">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- Schritt 4: Fertig -->
+            <StackPanel x:Name="Step3" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource StepTitle}" Text="Taste und Start" />
+                <TextBlock Style="{StaticResource StepHint}" Text="Mit dieser Taste speicherst du einen Clip, auch mitten im Spiel. Der Replaypuffer startet ab jetzt automatisch mit OBS." />
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <CheckBox x:Name="CtrlBox" Margin="0,0,4,0" Content="Strg" />
+                            <CheckBox x:Name="ShiftBox" Margin="0,0,4,0" Content="Shift" />
+                            <CheckBox x:Name="AltBox" Margin="0,0,10,0" Content="Alt" />
+                            <ComboBox x:Name="HotkeyCombo" Width="120" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource RowLabel}" Text="Clip-Taste" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch x:Name="AutostartSwitch" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="OBS mit Windows starten" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="Dann musst du nie dran denken, OBS clippt einfach immer mit." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <ui:ToggleSwitch x:Name="TraySwitch" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowLabel}" Text="OBS unten rechts im Tray" />
+                            <TextBlock Style="{StaticResource RowValue}" Text="OBS startet minimiert als kleines Symbol neben der Uhr statt als Fenster in der Taskleiste." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border x:Name="DoneBox" Style="{StaticResource Row}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock FontSize="16" FontWeight="SemiBold" Text="OBS ist eingerichtet" />
+                        <TextBlock x:Name="DoneText" Margin="0,4,0,0" Style="{StaticResource RowValue}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Knöpfe unten -->
+            <DockPanel Margin="0,18,0,0" LastChildFill="False">
+                <ui:Button
+                    x:Name="BackButton"
+                    Click="Back_Click"
+                    Content="Zurück"
+                    DockPanel.Dock="Left" />
+                <ui:Button
+                    x:Name="NextButton"
+                    Margin="8,0,0,0"
+                    Appearance="Primary"
+                    Click="Next_Click"
+                    Content="Weiter"
+                    DockPanel.Dock="Right" />
+                <ui:Button
+                    x:Name="CancelButton"
+                    Click="Cancel_Click"
+                    Content="Abbrechen"
+                    DockPanel.Dock="Right" />
+            </DockPanel>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

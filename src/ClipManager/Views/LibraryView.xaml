@@ -703,6 +703,15 @@
                 HorizontalAlignment="Center"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="Füge den Ordner hinzu, in den OBS deine Clips speichert." />
+            <ui:Button
+                x:Name="EmptyObsButton"
+                Margin="0,16,0,0"
+                HorizontalAlignment="Center"
+                Appearance="Primary"
+                Click="EmptyObs_Click"
+                Content="OBS mit Clippy einrichten …"
+                Icon="{ui:SymbolIcon Wand24}"
+                Visibility="Collapsed" />
         </StackPanel>
 
         <!-- Kacheln. Die Liste ragt links/oben etwas raus (und ist innen um genauso viel eingerückt), damit der
