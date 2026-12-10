@@ -105,4 +105,40 @@ public class AccentColorTests
         var gray = AccentColors.ShadesOf("#808080");
         Assert.Equal(gray.Secondary.Substring(1, 2), gray.Secondary.Substring(5, 2));
     }
+
+    [Fact]
+    public void Stops_PassendZumDesign_NimmtGanzenVerlauf()
+    {
+        var s = new AppSettings();
+        s.Theme.Enabled = true;
+        s.Theme.Colors = new List<string> { "#fc466b", "#3F5EFB" };
+        Assert.Equal(new[] { "#FC466B", "#3F5EFB" }, AccentColors.Stops(s, "#FF72BE"));
+
+        // Ohne eigenes Design oder mit „Windows“: Windows-Farbe
+        s.AccentColor = AccentColors.Windows;
+        Assert.Equal(new[] { "#FF72BE" }, AccentColors.Stops(s, "#ff72be"));
+        s.AccentColor = AccentColors.Auto;
+        s.Theme.Enabled = false;
+        Assert.Equal(new[] { "#FF72BE" }, AccentColors.Stops(s, "#FF72BE"));
+
+        // Eigene Farbe = eine Farbe, kein Verlauf
+        s.Theme.Enabled = true;
+        s.AccentColor = "#3DDC84";
+        Assert.Equal(new[] { "#3DDC84" }, AccentColors.Stops(s, "#FF72BE"));
+    }
+
+    [Fact]
+    public void Palette_WechseltMitDenFarben_UndWaehltLesbareSchrift()
+    {
+        var neon = AccentColors.PaletteOf(new[] { "#FC466B", "#3F5EFB" });
+        var glut = AccentColors.PaletteOf(new[] { "#200122", "#6F0000" });
+        Assert.Equal(2, neon.Stops.Count);
+        Assert.NotEqual(neon.Signature, glut.Signature);
+        Assert.Equal(neon.Signature, AccentColors.PaletteOf(new[] { "#FC466B", "#3F5EFB" }).Signature);
+
+        // Blau: weiße Schrift, Gelb: dunkle Schrift
+        Assert.False(AccentColors.PaletteOf(new[] { "#3DA5FF" }).DarkText);
+        Assert.True(AccentColors.PaletteOf(new[] { "#FFC83D" }).DarkText);
+        Assert.False(glut.DarkText);
+    }
 }

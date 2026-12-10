@@ -507,7 +507,7 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Akzentfarbe" />
-                            <TextBlock Style="{StaticResource Hint}" Text="Farbe für Reiter, Ränder, Leuchten und Knöpfe. „Passend zum Design“ nimmt die kräftigste Farbe aus deinem Farbverlauf." />
+                            <TextBlock Style="{StaticResource Hint}" Text="Farbe für Knöpfe, Schalter, Reiter, Rahmen und Leuchten. „Passend zum Design“ gibt ihnen denselben Farbverlauf wie deinem Hintergrund." />
                             <WrapPanel x:Name="AccentModeList" Margin="0,0,0,12" />
                             <WrapPanel x:Name="AccentColorList" />
                         </StackPanel>

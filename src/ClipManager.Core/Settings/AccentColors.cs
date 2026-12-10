@@ -40,6 +40,55 @@ public static class AccentColors
     }
 
     /// <summary>
+    /// Grundfarben für Knöpfe, Schalter und Rahmen: bei „passend zum Design“ alle Farben des Verlaufs (dann gibt es
+    /// einen Farbverlauf wie im Hintergrund), sonst eine Farbe. <paramref name="windowsHex"/> = Akzentfarbe von Windows.
+    /// </summary>
+    public static IReadOnlyList<string> Stops(AppSettings settings, string windowsHex)
+    {
+        var mode = settings.AccentColor?.Trim();
+        if (AppSettings.IsHexColor(mode))
+        {
+            return new[] { mode!.ToUpperInvariant() };
+        }
+
+        if (!string.Equals(mode, Windows, StringComparison.OrdinalIgnoreCase) && settings.Theme.Enabled)
+        {
+            return settings.Theme.ValidColors().Select(c => c.ToUpperInvariant()).ToList();
+        }
+
+        return new[] { AppSettings.IsHexColor(windowsHex) ? windowsHex.ToUpperInvariant() : "#3DA5FF" };
+    }
+
+    /// <summary>Alle Abstufungen für die Grundfarben (gleiche Reihenfolge wie die Farben).</summary>
+    public sealed record Palette(IReadOnlyList<Shades> Stops)
+    {
+        public IReadOnlyList<string> Systems => Stops.Select(s => s.System).ToList();
+
+        public IReadOnlyList<string> Primaries => Stops.Select(s => s.Primary).ToList();
+
+        public IReadOnlyList<string> Secondaries => Stops.Select(s => s.Secondary).ToList();
+
+        public IReadOnlyList<string> Tertiaries => Stops.Select(s => s.Tertiary).ToList();
+
+        /// <summary>Schrift auf Akzent-Flächen dunkel (bei sehr hellen Farben wie Gelb), sonst weiß.</summary>
+        public bool DarkText => Stops.Average(s => Luminance(s.Primary)) > 0.4;
+
+        /// <summary>Erkennungszeichen: gleiche Farben = gleiche Palette (dann muss nichts neu gesetzt werden).</summary>
+        public string Signature => string.Join(",", Stops.Select(s => s.Primary));
+    }
+
+    public static Palette PaletteOf(IReadOnlyList<string> stops) =>
+        new(stops.Where(AppSettings.IsHexColor).DefaultIfEmpty("#3DA5FF").Select(ShadesOf).ToList());
+
+    /// <summary>Wahrgenommene Helligkeit (0 = schwarz, 1 = weiß), wie bei WCAG.</summary>
+    public static double Luminance(string hex)
+    {
+        var (r, g, b) = Parse(hex);
+        static double Lin(double c) => c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        return 0.2126 * Lin(r) + 0.7152 * Lin(g) + 0.0722 * Lin(b);
+    }
+
+    /// <summary>
     /// Nimmt die bunteste Farbe des Verlaufs (größter Abstand zwischen hellstem und dunkelstem Farbanteil).
     /// Dunkle Verlaufsfarben werden in <see cref="ShadesOf"/> aufgehellt.
     /// </summary>

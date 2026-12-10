@@ -10,13 +10,20 @@ namespace ClipManager.Views;
 /// </summary>
 public static class Motion
 {
+    /// <summary>Zwischenbilder, die <see cref="FadeIn"/> selbst gesetzt hat (nur die werden wieder entfernt).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, CacheMode> OwnCaches = new();
+
     private static readonly IEasingFunction EaseOut = Freeze(new CubicEase { EasingMode = EasingMode.EaseOut });
 
     /// <summary>Animationen nur, wenn Windows sie erlaubt („Animationseffekte“ in den Einstellungen).</summary>
     public static bool Enabled => SystemParameters.ClientAreaAnimation;
 
     /// <summary>Element einblenden und dabei um <paramref name="fromY"/> Pixel nach oben gleiten lassen.</summary>
-    public static void FadeIn(UIElement element, double fromY = 10, int durationMs = 240, int delayMs = 0, double fromX = 0)
+    /// <param name="cache">
+    /// Für große Bereiche (ganze Seite): währenddessen als fertiges Bild zeichnen, dann kostet das Einblenden
+    /// fast nichts, auch mit vielen Kacheln und Leucht-Effekten.
+    /// </param>
+    public static void FadeIn(UIElement element, double fromY = 10, int durationMs = 240, int delayMs = 0, double fromX = 0, bool cache = false)
     {
         if (!Enabled)
         {
@@ -28,7 +35,33 @@ public static class Motion
         var begin = TimeSpan.FromMilliseconds(delayMs);
         var duration = TimeSpan.FromMilliseconds(durationMs);
         var fade = new DoubleAnimation(0, 1, duration) { BeginTime = begin, EasingFunction = EaseOut, FillBehavior = FillBehavior.Stop };
-        fade.Completed += (_, _) => element.Opacity = 1;
+        var cached = false;
+        if (cache)
+        {
+            if (element.CacheMode == null)
+            {
+                var dpi = VisualTreeHelper.GetDpi(element);
+                var bitmapCache = new BitmapCache(Math.Max(dpi.DpiScaleX, dpi.DpiScaleY)) { SnapsToDevicePixels = true };
+                element.CacheMode = bitmapCache;
+                OwnCaches.AddOrUpdate(element, bitmapCache);
+                cached = true;
+            }
+            else
+            {
+                // Noch vom letzten Einblenden: dieses Mal räumt es weg
+                cached = OwnCaches.TryGetValue(element, out var own) && ReferenceEquals(own, element.CacheMode);
+            }
+        }
+
+        fade.Completed += (_, _) =>
+        {
+            element.Opacity = 1;
+            if (cached && OwnCaches.TryGetValue(element, out var own) && ReferenceEquals(own, element.CacheMode))
+            {
+                element.CacheMode = null;
+                OwnCaches.Remove(element);
+            }
+        };
         element.Opacity = 0;
         element.BeginAnimation(UIElement.OpacityProperty, fade);
 

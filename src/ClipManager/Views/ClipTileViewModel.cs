@@ -69,8 +69,15 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Zweite Zeile auf dem Glasstreifen der Kachel: Datum · Auflösung · Spuren · Größe.</summary>
-    public string MetaText => $"{DateText} · {Details}";
+    /// <summary>Zweite Zeile auf dem Glasstreifen der Kachel, kurz genug, dass die Größe immer zu sehen ist: Datum · Format · Größe.</summary>
+    public string MetaText => ClipLabels.TileLine(
+        Clip.ModifiedUtc.ToLocalTime(),
+        DateTime.Now,
+        _info is { } info ? ClipLabels.Format(info.Height, info.Fps) : null,
+        Clip.SizeBytes);
+
+    /// <summary>Alles ausführlich beim Drüberfahren über die zweite Zeile.</summary>
+    public string MetaToolTip => $"{DateText} · {Details}";
 
     private bool _isPreviewing;
 
@@ -217,7 +224,7 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
     public ImageSource? Thumbnail
     {
         get => _thumbnail;
-        private set
+        set
         {
             _thumbnail = value;
             OnPropertyChanged();
@@ -237,24 +244,8 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HasDuration));
             OnPropertyChanged(nameof(Details));
             OnPropertyChanged(nameof(MetaText));
+            OnPropertyChanged(nameof(MetaToolTip));
         }
-    }
-
-    /// <summary>Lädt das Bild so, dass die Datei danach nicht gesperrt bleibt.</summary>
-    public void SetThumbnailFile(string path)
-    {
-        var bitmap = new BitmapImage();
-        using (var stream = File.OpenRead(path))
-        {
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = ThumbnailCache.Width;
-            bitmap.StreamSource = stream;
-            bitmap.EndInit();
-        }
-
-        bitmap.Freeze();
-        Thumbnail = bitmap;
     }
 
     public static string FormatDuration(TimeSpan d) =>

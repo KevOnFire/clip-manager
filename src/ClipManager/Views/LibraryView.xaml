@@ -251,7 +251,7 @@
                                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                         Text="{Binding MetaText}"
                                         TextTrimming="CharacterEllipsis"
-                                        ToolTip="{Binding MetaText}" />
+                                        ToolTip="{Binding MetaToolTip}" />
                                 </StackPanel>
                                 <Button
                                     Grid.Column="1"
@@ -311,7 +311,11 @@
                 </Grid>
 
                 <!-- Neue Clips leuchten beim Anzeigen ein paar Sekunden lang auf, ebenso der Clip, aus dem man gerade zurückkommt -->
-                <Grid IsHitTestVisible="False" Opacity="0">
+                <Grid
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    Visibility="Collapsed">
+                    <!-- Nur während des Aufleuchtens sichtbar (der weiche Schein kostet sonst bei jeder Kachel Rechenzeit) -->
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -319,6 +323,10 @@
                                     <DataTrigger.EnterActions>
                                         <BeginStoryboard>
                                             <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
+                                                    <DiscreteObjectKeyFrame KeyTime="0:0:4" Value="{x:Static Visibility.Collapsed}" />
+                                                </ObjectAnimationUsingKeyFrames>
                                                 <DoubleAnimation
                                                     AutoReverse="True"
                                                     BeginTime="0:0:0.3"
@@ -339,6 +347,10 @@
                                     <DataTrigger.EnterActions>
                                         <BeginStoryboard>
                                             <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
+                                                    <DiscreteObjectKeyFrame KeyTime="0:0:2.8" Value="{x:Static Visibility.Collapsed}" />
+                                                </ObjectAnimationUsingKeyFrames>
                                                 <DoubleAnimation
                                                     AutoReverse="True"
                                                     BeginTime="0:0:0.3"

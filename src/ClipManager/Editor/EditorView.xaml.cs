@@ -1411,6 +1411,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
         // Player und Tonspuren lassen die Datei los, sonst kann Windows sie nicht verschieben.
         _timer.Stop();
+        _audioLoadingTimer?.Stop();
         _audio?.Dispose();
         _audio = null;
         Player.Stop();
@@ -1531,8 +1532,25 @@ public partial class EditorView : System.Windows.Controls.UserControl
         }
 
         _timer.Stop();
-        _audio?.Dispose();
+        _audioLoadingTimer?.Stop();
+        // Ton im Hintergrund beenden: das Anhalten der Soundkarte dauert kurz und ließ den Wechsel zur Bibliothek ruckeln.
+        var audio = _audio;
         _audio = null;
+        if (audio != null)
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    audio.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Ton-Vorschau konnte nicht beendet werden", ex);
+                }
+            });
+        }
+
         Player.Stop();
         Player.Close();
         Player.Source = null;

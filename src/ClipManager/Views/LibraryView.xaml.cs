@@ -186,6 +186,21 @@ public partial class LibraryView : UserControl
     /// </summary>
     public void FocusClip(string path) => _focusPath = path;
 
+    /// <summary>
+    /// Wieder sichtbar (zurück aus Editor oder Einstellungen): Seite mit dem zuletzt offenen Clip zeigen und nur dann
+    /// alles neu einlesen und aufbauen, wenn sich an den Dateien etwas geändert hat.
+    /// </summary>
+    public Task ShowAgainAsync()
+    {
+        if (_signature.Length == 0)
+        {
+            return RefreshAsync();
+        }
+
+        ApplyFilter(resetPage: false);
+        return RefreshAsync(onlyIfChanged: true);
+    }
+
     /// <summary>Clips (alle Ordner, auch versteckte), die während dieses Clips gespeichert wurden.</summary>
     public IReadOnlyList<SiblingClip> SiblingsOf(ClipFile clip, TimeSpan duration) =>
         ClipOverlap.SavedDuring(clip, duration, _allClips, _durations);
@@ -261,13 +276,20 @@ public partial class LibraryView : UserControl
             return;
         }
 
-        var tiles = LibraryQuery.Page(_filtered, _page, PageSize)
+        var pageClips = LibraryQuery.Page(_filtered, _page, PageSize);
+        if (TryReusePage(pageClips))
+        {
+            return;
+        }
+
+        var tiles = pageClips
             .Select(c => new ClipTileViewModel(c, _favorites.Contains(c.Path), _edited.Contains(c.Path), _names.GetValueOrDefault(c.Path))
             {
                 SelectionMode = _selecting,
                 IsSelected = _selected.Contains(c.Path),
                 IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
                 IsHidden = _hidden.Contains(c.Path),
+                Thumbnail = ThumbnailImages.TryGet(c),
             })
             .ToList();
 
@@ -311,16 +333,75 @@ public partial class LibraryView : UserControl
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
+        UpdatePager();
+
+        var cts = new CancellationTokenSource();
+        _pageCts = cts;
+        _ = LoadTilesAsync(tiles, cts.Token);
+    }
+
+    /// <summary>
+    /// Zeigt die Seite dieselben Clips wie schon (z.B. zurück aus dem Editor, Neu-Einlesen ohne Änderung), werden nur
+    /// Stern, Schere, „NEU“ usw. aufgefrischt, statt alle Kacheln samt Bildern neu zu bauen. Das spart das Ruckeln.
+    /// </summary>
+    private bool TryReusePage(IReadOnlyList<ClipFile> pageClips)
+    {
+        var current = PageTiles;
+        if (current.Count == 0 || current.Count != pageClips.Count || TileScroller.Visibility != Visibility.Visible)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            var a = current[i].Clip;
+            var b = pageClips[i];
+            if (!string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) || a.SizeBytes != b.SizeBytes
+                || a.ModifiedUtc != b.ModifiedUtc || current[i].IsHidden != _hidden.Contains(b.Path))
+            {
+                return false;
+            }
+        }
+
+        foreach (var tile in current)
+        {
+            var path = tile.Clip.Path;
+            tile.IsFavorite = _favorites.Contains(path);
+            tile.IsEdited = _edited.Contains(path);
+            tile.DisplayName = _names.GetValueOrDefault(path);
+            tile.IsNew = NewClips.IsNew(tile.Clip, App.Settings.NewClipsSince, _seen);
+            tile.SelectionMode = _selecting;
+            tile.IsSelected = _selected.Contains(path);
+        }
+
+        // Clip, aus dem man zurückkommt: kurz aufleuchten lassen und ins Bild holen
+        if (_focusPath != null)
+        {
+            var focus = current.FirstOrDefault(t => string.Equals(t.Clip.Path, _focusPath, StringComparison.OrdinalIgnoreCase));
+            _focusPath = null;
+            if (focus != null)
+            {
+                focus.IsFlashing = false;
+                focus.IsFlashing = true;
+                if (TileList.ItemContainerGenerator.ContainerFromItem(focus) is FrameworkElement container)
+                {
+                    container.BringIntoView();
+                }
+            }
+        }
+
+        UpdatePager();
+        return true;
+    }
+
+    private void UpdatePager()
+    {
         var pages = LibraryQuery.PageCount(_filtered.Count, PageSize);
         Pager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
         PageText.Text = $"von {pages}";
         PageBox.Text = (_page + 1).ToString();
         PrevButton.IsEnabled = _page > 0;
         NextButton.IsEnabled = _page < pages - 1;
-
-        var cts = new CancellationTokenSource();
-        _pageCts = cts;
-        _ = LoadTilesAsync(tiles, cts.Token);
     }
 
     private void ShowEmpty(string title, string hint)
@@ -431,7 +512,7 @@ public partial class LibraryView : UserControl
             Log.Error($"Clip-Infos für \"{tile.Clip.Path}\" konnten nicht gelesen werden", ex);
         }
 
-        if (ffmpeg == null || ct.IsCancellationRequested)
+        if (ffmpeg == null || ct.IsCancellationRequested || tile.Thumbnail != null)
         {
             return;
         }
@@ -441,7 +522,11 @@ public partial class LibraryView : UserControl
             var thumb = await App.Thumbnails.GetOrCreateAsync(ffmpeg.Ffmpeg, tile.Clip, tile.Info?.Duration, ct);
             if (thumb != null && !ct.IsCancellationRequested)
             {
-                tile.SetThumbnailFile(thumb);
+                var image = await ThumbnailImages.LoadAsync(tile.Clip, thumb);
+                if (!ct.IsCancellationRequested)
+                {
+                    tile.Thumbnail = image;
+                }
             }
         }
         catch (OperationCanceledException)

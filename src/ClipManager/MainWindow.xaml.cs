@@ -605,9 +605,13 @@ public partial class MainWindow : FluentWindow
     /// Eigenes Design anwenden (oder wieder das normale). Mit Farbverlauf ohne Mica, sonst würde der
     /// durchscheinende Windows-Hintergrund die Farben verfälschen.
     /// </summary>
-    public void ApplyTheme()
+    public void ApplyTheme(bool updateAccent = true)
     {
-        App.ApplyAccent();
+        if (updateAccent)
+        {
+            App.ApplyAccent();
+        }
+
         UpdateThemeBrushes();
         var theme = App.Settings.Theme;
         if (theme.Enabled)
@@ -668,7 +672,7 @@ public partial class MainWindow : FluentWindow
             _pageKind = kind;
             if (!first && !fullscreen && kind != 0)
             {
-                Motion.FadeIn(PageHost, 10, 220);
+                Motion.FadeIn(PageHost, 10, 220, cache: true);
             }
         }
     }
@@ -737,7 +741,7 @@ public partial class MainWindow : FluentWindow
             RefreshDisk();
         }
 
-        return _library.RefreshAsync();
+        return _library.ShowAgainAsync();
     }
 
     private void ShowSettings()
@@ -746,8 +750,13 @@ public partial class MainWindow : FluentWindow
         SettingsNav.Style = (Style)FindResource("TabButtonActive");
         CloseFullscreenWindow();
         CloseEditor();
+        var wasShown = ReferenceEquals(PageHost.Content, _settings);
         PageHost.Content = _settings;
         UpdateChrome();
         _settings.Refresh();
+        if (!wasShown)
+        {
+            _settings.AnimateIn();
+        }
     }
 }
