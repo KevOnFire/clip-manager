@@ -67,11 +67,15 @@ Taste 'Clippy-Setup*' '{ENTER}'
 Start-Sleep 2; Foto '5-bereit'
 Taste 'Clippy-Setup*' '{ENTER}'
 Start-Sleep 2; Foto '6-installiere'
-for ($i = 0; $i -lt 90 -and -not (Test-Path (Join-Path $appDir 'unins000.exe')); $i++) { Start-Sleep 1 }
-Start-Sleep 5; Foto '7-fertig'
+# Fertig, wenn die letzte Seite da ist (Titel bleibt gleich, also an der fertigen Installation + Wartezeit erkennen)
+for ($i = 0; $i -lt 120 -and -not (Test-Path (Join-Path $appDir 'unins000.dat')); $i++) { Start-Sleep 1 }
+Start-Sleep 10; Foto '7-fertig'
 Taste 'Clippy-Setup*' ' '         # Haken "Clippy jetzt starten" raus
-Taste 'Clippy-Setup*' '{ENTER}'
-$proc.WaitForExit(30000) | Out-Null
+Start-Sleep 1
+Taste 'Clippy-Setup*' '{ENTER}'   # Fertigstellen
+for ($i = 0; $i -lt 3 -and -not $proc.WaitForExit(10000); $i++) { Taste 'Clippy-Setup*' '{ENTER}' }
+Pruefe ($proc.HasExited) 'Setup nach "Fertigstellen" zu'
+Get-Process ClipManager -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Pruefe (Test-Path $exe) "ClipManager.exe in $appDir"
 Pruefe (Test-Path (Join-Path $appDir 'ffmpeg\ffmpeg.exe')) 'ffmpeg mitinstalliert'
@@ -105,7 +109,7 @@ New-Item -ItemType Directory -Force $dataDir | Out-Null
 Set-Content (Join-Path $dataDir 'test.txt') 'bleibt' -Encoding utf8
 $un = Start-Process (Join-Path $appDir 'unins000.exe') -PassThru
 Start-Sleep 4; Foto '10-deinstallieren'
-Taste '' '{ENTER}'               # Ja, entfernen
+Taste '' 'j'                     # Ja, entfernen (Standard-Knopf ist dort Nein)
 Start-Sleep 4; Foto '11-daten-frage'
 Taste '' '{ENTER}'               # Nein, behalten (Standard)
 for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
