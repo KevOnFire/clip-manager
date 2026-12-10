@@ -240,6 +240,7 @@ internal static class OverlayVisuals
     /// Das Element wird wie das Objekt gedreht, das Videobild deshalb zurückgedreht.
     /// Außerhalb des Bildes wird das Video gespiegelt weitergeführt (wie FFmpeg beim Export),
     /// sonst mischt die Unschärfe am Bildrand Durchsichtiges hinein und der Rand bleibt scharf.
+    /// Nur der gebrauchte Ausschnitt wird gezeichnet (das ganze Bild bei jedem Videobild war zu langsam).
     /// </summary>
     public static void UpdateBlurPreview(Grid host, OverlayItem item, Visual video, double frameWidth, double frameHeight)
     {
@@ -249,6 +250,14 @@ internal static class OverlayVisuals
         var pad = Math.Ceiling(radius * 1.5) + 2;
         var cx = item.X * frameWidth + w / 2;
         var cy = item.Y * frameHeight + h / 2;
+
+        // Ausschnitt groß genug für das gedrehte, um "pad" vergrößerte Rechteck, aufs Bild begrenzt
+        var a = item.Rotation * Math.PI / 180;
+        var cos = Math.Abs(Math.Cos(a));
+        var sin = Math.Abs(Math.Sin(a));
+        var bw = (w + 2 * pad) * cos + (h + 2 * pad) * sin;
+        var bh = (w + 2 * pad) * sin + (h + 2 * pad) * cos;
+        var area = Rect.Intersect(new Rect(cx - bw / 2, cy - bh / 2, bw, bh), new Rect(0, 0, frameWidth, frameHeight));
 
         if (host.Children.Count == 0 || host.Children[0] is not Rectangle rect)
         {
@@ -262,14 +271,21 @@ internal static class OverlayVisuals
         rect.Margin = new Thickness(-pad);
         var rw = w + 2 * pad;
         var rh = h + 2 * pad;
-        // Rechteck-Koordinaten: Mitte bei (rw/2, rh/2) = Bildpunkt (cx, cy). Das ganze Videobild dort hineinlegen,
-        // drumherum gespiegelte Kacheln (FlipXY), damit es über den Bildrand hinaus Bildinhalt gibt.
+        if (area.IsEmpty || area.Width < 1 || area.Height < 1)
+        {
+            rect.Fill = null;
+            return;
+        }
+
+        // Rechteck-Koordinaten: Mitte bei (rw/2, rh/2) = Bildpunkt (cx, cy). Den Ausschnitt an seinen Platz legen.
+        // Wo er am Bildrand endet, spiegeln die Nachbarkacheln (FlipXY) das Bild über den Rand hinaus.
+        // Die übrigen Kanten liegen am Rand des Ausschnitts, dahinter wird nichts gebraucht.
         var brush = new VisualBrush(video)
         {
             ViewboxUnits = BrushMappingMode.Absolute,
-            Viewbox = new Rect(0, 0, frameWidth, frameHeight),
+            Viewbox = area,
             ViewportUnits = BrushMappingMode.Absolute,
-            Viewport = new Rect(rw / 2 - cx, rh / 2 - cy, frameWidth, frameHeight),
+            Viewport = new Rect(rw / 2 - cx + area.X, rh / 2 - cy + area.Y, area.Width, area.Height),
             Stretch = Stretch.Fill,
             TileMode = TileMode.FlipXY,
             Transform = item.Rotation == 0 ? Transform.Identity : new RotateTransform(-item.Rotation, rw / 2, rh / 2),
