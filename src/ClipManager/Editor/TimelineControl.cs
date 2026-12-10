@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ClipManager.Core.Editing;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
@@ -81,7 +83,26 @@ public sealed class TimelineControl : FrameworkElement
     private TimeSpan _selStart;
     private TimeSpan _selEnd;
     private IReadOnlyList<float[]?>? _peaks;
-    private readonly Dictionary<int, (double Width, Geometry Geometry)> _waveCache = new();
+    private readonly Dictionary<int, (double Width, double Zoom, double Offset, Geometry Geometry)> _waveCache = new();
+
+    // Zoom (Strg + Mausrad) und Verschieben des sichtbaren Ausschnitts
+    private readonly TimelineZoom _zoom = new();
+    private readonly DispatcherTimer _autoScroll = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private double _lastDragX;
+    private bool _panning;
+    private double _panStartX;
+    private double _panStartOffset;
+    private bool _thumbDrag;
+    private double _thumbGrab;
+    private BitmapSource[]? _stripFrames;
+
+    /// <summary>Höhe der Fläche über dem Filmstreifen, in der beim Zoomen der Rollbalken liegt.</summary>
+    private const double ThumbTop = 1;
+    private const double ThumbHeight = 4;
+    private static readonly Brush ThumbTrackBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush ThumbBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush ZoomTextBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush ZoomTextBackBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xA0, 0x10, 0x10, 0x10)));
 
     // Objekt-Reihen
     private bool _showObjects;
@@ -112,6 +133,7 @@ public sealed class TimelineControl : FrameworkElement
         ClipToBounds = true;
         AddVisualChild(_content);
         AddVisualChild(_playhead);
+        _autoScroll.Tick += (_, _) => AutoScrollTick();
     }
 
     private enum DragMode
@@ -265,6 +287,9 @@ public sealed class TimelineControl : FrameworkElement
                 _timeline.Changed += OnTimelineChanged;
             }
 
+            _zoom.Reset(_timeline?.Duration.TotalSeconds ?? 0);
+            _waveCache.Clear();
+
             UpdateOverlayLanes();
             UpdateHeight();
             InvalidateVisual();
@@ -334,6 +359,7 @@ public sealed class TimelineControl : FrameworkElement
         set
         {
             _filmstrip = value;
+            _stripFrames = null;
             InvalidateVisual();
         }
     }
@@ -345,8 +371,18 @@ public sealed class TimelineControl : FrameworkElement
         {
             if (_position != value)
             {
+                var previous = _position;
                 _position = value;
-                RenderPlayhead();
+
+                // Reingezoomt: läuft der Abspielkopf aus dem sichtbaren Teil raus, wird umgeblättert.
+                if (_drag == DragMode.None && !_panning && !_thumbDrag && _zoom.Follow(previous.TotalSeconds, value.TotalSeconds))
+                {
+                    InvalidateVisual();
+                }
+                else
+                {
+                    RenderPlayhead();
+                }
             }
         }
     }
@@ -384,6 +420,11 @@ public sealed class TimelineControl : FrameworkElement
 
         // Abspielkopf: nur innerhalb des Filmstreifens, nicht darüber
         var px = X(_position);
+        if (px < Pad - 1 || px > ActualWidth - Pad + 1)
+        {
+            return; // reingezoomt und gerade nicht im sichtbaren Teil
+        }
+
         var lanesHeight = LanesHeight;
         var playheadBottom = lanesHeight > 0 ? LanesTop + lanesHeight - 4 : StripTop + StripHeight;
         dc.DrawLine(PlayheadPen, new Point(px, StripTop), new Point(px, StripTop + StripHeight));
@@ -407,6 +448,7 @@ public sealed class TimelineControl : FrameworkElement
     private void RenderContent(DrawingContext dc)
     {
         var width = ActualWidth;
+        // strip = der sichtbare Teil (beim Zoomen nur ein Ausschnitt des Clips)
         var strip = new Rect(Pad, StripTop, Math.Max(0, width - 2 * Pad), StripHeight);
         dc.DrawRectangle(Background, null, new Rect(0, 0, width, ActualHeight));
         if (_timeline is not { } tl || tl.Duration <= TimeSpan.Zero || width <= 0)
@@ -414,10 +456,8 @@ public sealed class TimelineControl : FrameworkElement
             return;
         }
 
-        if (_filmstrip != null)
-        {
-            dc.DrawImage(_filmstrip, strip);
-        }
+        _zoom.Duration = tl.Duration.TotalSeconds;
+        DrawFilmstrip(dc, tl, strip);
 
         var inTime = _drag == DragMode.In ? _dragValue : tl.In;
         var outTime = _drag == DragMode.Out ? _dragValue : tl.Out;
@@ -508,6 +548,245 @@ public sealed class TimelineControl : FrameworkElement
         }
 
         DrawSiblings(dc);
+        DrawZoomBar(dc, width);
+    }
+
+    /// <summary>
+    /// Filmstreifen. Ohne Zoom das ganze Bild auf die Breite gezogen (wie immer). Reingezoomt würden die
+    /// Vorschaubilder sonst extrem breit gezogen, deshalb wird jedes Bild in seinem Zeitabschnitt mehrmals
+    /// in normaler Breite nebeneinander gezeichnet.
+    /// </summary>
+    private void DrawFilmstrip(DrawingContext dc, EditTimeline tl, Rect strip)
+    {
+        if (_filmstrip == null)
+        {
+            return;
+        }
+
+        if (!_zoom.IsZoomed || StripFrames() is not { Length: > 0 } frames)
+        {
+            var full = new Rect(X(TimeSpan.Zero), StripTop, X(tl.Duration) - X(TimeSpan.Zero), StripHeight);
+            dc.PushClip(new RectangleGeometry(strip));
+            dc.DrawImage(_filmstrip, full);
+            dc.Pop();
+            return;
+        }
+
+        var natural = StripHeight * frames[0].PixelWidth / Math.Max(1.0, frames[0].PixelHeight);
+        var per = tl.Duration.TotalSeconds / frames.Length;
+        dc.PushClip(new RectangleGeometry(strip));
+        for (var i = 0; i < frames.Length; i++)
+        {
+            var x0 = X(TimeSpan.FromSeconds(i * per));
+            var x1 = X(TimeSpan.FromSeconds((i + 1) * per));
+            if (x1 < strip.Left || x0 > strip.Right)
+            {
+                continue;
+            }
+
+            var count = Math.Max(1, (int)Math.Round((x1 - x0) / natural));
+            var w = (x1 - x0) / count;
+            for (var k = 0; k < count; k++)
+            {
+                var left = x0 + k * w;
+                if (left + w < strip.Left || left > strip.Right)
+                {
+                    continue;
+                }
+
+                dc.DrawImage(frames[i], new Rect(left, StripTop, w + 0.5, StripHeight));
+            }
+        }
+
+        dc.Pop();
+    }
+
+    /// <summary>Die einzelnen Vorschaubilder aus dem Filmstreifen-Bild (einmal ausgeschnitten).</summary>
+    private BitmapSource[]? StripFrames()
+    {
+        if (_stripFrames != null || _filmstrip is not BitmapSource bitmap)
+        {
+            return _stripFrames;
+        }
+
+        var count = FilmstripCache.Frames;
+        var w = bitmap.PixelWidth / count;
+        if (w < 1)
+        {
+            return null;
+        }
+
+        try
+        {
+            _stripFrames = Enumerable.Range(0, count)
+                .Select(i =>
+                {
+                    var crop = new CroppedBitmap(bitmap, new Int32Rect(i * w, 0, w, bitmap.PixelHeight));
+                    crop.Freeze();
+                    return (BitmapSource)crop;
+                })
+                .ToArray();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            _stripFrames = Array.Empty<BitmapSource>();
+        }
+
+        return _stripFrames;
+    }
+
+    /// <summary>Reingezoomt: dünner Rollbalken über dem Filmstreifen und rechts oben, wie stark gezoomt ist.</summary>
+    private void DrawZoomBar(DrawingContext dc, double width)
+    {
+        if (!_zoom.IsZoomed)
+        {
+            return;
+        }
+
+        var track = ThumbTrackRect(width);
+        dc.DrawRoundedRectangle(ThumbTrackBrush, null, track, 2, 2);
+        dc.DrawRoundedRectangle(ThumbBrush, null, ThumbRect(width), 2, 2);
+
+        var text = new FormattedText(
+            $"{_zoom.Zoom:0.#}×",
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            Font,
+            10,
+            ZoomTextBrush,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var box = new Rect(width - Pad - text.Width - 8, StripTop + StripHeight - text.Height - 4, text.Width + 6, text.Height + 1);
+        dc.DrawRoundedRectangle(ZoomTextBackBrush, null, box, 3, 3);
+        dc.DrawText(text, new Point(box.Left + 3, box.Top));
+    }
+
+    private static Rect ThumbTrackRect(double width) =>
+        new(Pad, ThumbTop, Math.Max(1, width - 2 * Pad), ThumbHeight);
+
+    private Rect ThumbRect(double width)
+    {
+        var track = ThumbTrackRect(width);
+        var (start, length) = _zoom.Thumb;
+        var w = Math.Max(16, track.Width * length);
+        var left = track.Left + (track.Width - w) * (length >= 1 ? 0 : start / Math.Max(1e-9, 1 - length));
+        return new Rect(left, track.Top, w, track.Height);
+    }
+
+    /// <summary>
+    /// Strg + Mausrad = rein-/rauszoomen an der Stelle unter der Maus (wie in Audio-Programmen).
+    /// Reingezoomt verschiebt das Mausrad ohne Strg (oder mit Shift) den Ausschnitt.
+    /// </summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnPreviewMouseWheel(e);
+        if (_timeline == null || ActualWidth <= 2 * Pad)
+        {
+            return;
+        }
+
+        var x = e.GetPosition(this).X - Pad;
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            if (_zoom.ZoomWheel(x, Usable, e.Delta))
+            {
+                _waveCache.Clear();
+                InvalidateVisual();
+                RefreshDrag();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (_zoom.IsZoomed)
+        {
+            if (_zoom.ScrollBy(-e.Delta / 120.0 * _zoom.VisibleSeconds * 0.15))
+            {
+                InvalidateVisual();
+                RefreshDrag();
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Mittlere Maustaste gedrückt halten und ziehen = Ausschnitt verschieben.</summary>
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.ChangedButton != MouseButton.Middle || !_zoom.IsZoomed || _drag != DragMode.None)
+        {
+            return;
+        }
+
+        _panning = true;
+        _panStartX = e.GetPosition(this).X;
+        _panStartOffset = _zoom.Offset;
+        Cursor = Cursors.ScrollWE;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.ChangedButton == MouseButton.Middle && _panning)
+        {
+            StopPan();
+            e.Handled = true;
+        }
+    }
+
+    private void StopPan()
+    {
+        if (!_panning && !_thumbDrag)
+        {
+            return;
+        }
+
+        _panning = false;
+        _thumbDrag = false;
+        Cursor = null;
+        if (IsMouseCaptured)
+        {
+            ReleaseMouseCapture();
+        }
+    }
+
+    private double Usable => Math.Max(1, ActualWidth - 2 * Pad);
+
+    /// <summary>Beim Ziehen über den linken/rechten Rand hinaus mitscrollen, solange die Maus draußen ist.</summary>
+    private double Overshoot(double x) =>
+        x < Pad ? x - Pad : x > ActualWidth - Pad ? x - (ActualWidth - Pad) : 0;
+
+    private void AutoScrollTick()
+    {
+        if (_drag == DragMode.None || !_zoom.IsZoomed)
+        {
+            _autoScroll.Stop();
+            return;
+        }
+
+        if (_zoom.AutoScroll(Overshoot(_lastDragX), Usable))
+        {
+            _waveCache.Clear();
+            InvalidateVisual();
+            DragTo(_lastDragX);
+        }
+        else
+        {
+            _autoScroll.Stop();
+        }
+    }
+
+    /// <summary>Nach Zoom/Scrollen während eines Ziehens: Wert an der Mausposition neu berechnen.</summary>
+    private void RefreshDrag()
+    {
+        if (_drag != DragMode.None && IsMouseCaptured)
+        {
+            _lastDragX = Mouse.GetPosition(this).X;
+            DragTo(_lastDragX);
+        }
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -525,6 +804,26 @@ public sealed class TimelineControl : FrameworkElement
         }
 
         var point = e.GetPosition(this);
+        if (_zoom.IsZoomed && point.Y < StripTop && ThumbTrackRect(ActualWidth).Contains(new Point(point.X, ThumbTop + 1)))
+        {
+            // Rollbalken: am Griff ziehen, daneben klicken = dorthin springen
+            var thumb = ThumbRect(ActualWidth);
+            if (!thumb.Contains(new Point(point.X, thumb.Top + 1)))
+            {
+                var track = ThumbTrackRect(ActualWidth);
+                var ratio = Math.Clamp((point.X - track.Left) / track.Width, 0, 1);
+                _zoom.CenterOn(ratio * _zoom.Duration);
+                InvalidateVisual();
+                thumb = ThumbRect(ActualWidth);
+            }
+
+            _thumbDrag = true;
+            _thumbGrab = point.X - thumb.Left;
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
         if (SiblingAt(point) is { } sibling)
         {
             SiblingClicked?.Invoke(this, sibling);
@@ -632,6 +931,36 @@ public sealed class TimelineControl : FrameworkElement
 
         var point = e.GetPosition(this);
         var x = point.X;
+        if (_panning)
+        {
+            if (_zoom.ScrollTo(_panStartOffset - (x - _panStartX) / Usable * _zoom.VisibleSeconds))
+            {
+                InvalidateVisual();
+            }
+
+            return;
+        }
+
+        if (_thumbDrag)
+        {
+            var track = ThumbTrackRect(ActualWidth);
+            var thumb = ThumbRect(ActualWidth);
+            var free = Math.Max(1, track.Width - thumb.Width);
+            var ratio = Math.Clamp((x - _thumbGrab - track.Left) / free, 0, 1);
+            if (_zoom.ScrollTo(ratio * (_zoom.Duration - _zoom.VisibleSeconds)))
+            {
+                InvalidateVisual();
+            }
+
+            return;
+        }
+
+        if (_drag == DragMode.None && _zoom.IsZoomed && point.Y < StripTop && ThumbTrackRect(ActualWidth).Contains(new Point(x, ThumbTop + 1)))
+        {
+            Cursor = Cursors.Hand;
+            return;
+        }
+
         if (_drag == DragMode.None && SiblingAt(point) is { } sibling)
         {
             Cursor = Cursors.Hand;
@@ -668,6 +997,23 @@ public sealed class TimelineControl : FrameworkElement
         if (Math.Abs(x - _downX) >= 3)
         {
             _moved = true;
+        }
+
+        _lastDragX = x;
+        if (_zoom.IsZoomed && Overshoot(x) != 0 && !_autoScroll.IsEnabled)
+        {
+            _autoScroll.Start();
+        }
+
+        DragTo(x);
+    }
+
+    /// <summary>Ziehen an Stelle x fortsetzen (auch vom Mitscrollen am Rand aufgerufen).</summary>
+    private void DragTo(double x)
+    {
+        if (_timeline == null || _drag == DragMode.None)
+        {
+            return;
         }
 
         var t = TimeAt(x);
@@ -748,6 +1094,13 @@ public sealed class TimelineControl : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
+        if (_thumbDrag)
+        {
+            StopPan();
+            e.Handled = true;
+            return;
+        }
+
         FinishDrag(e.GetPosition(this));
         e.Handled = true;
     }
@@ -802,6 +1155,9 @@ public sealed class TimelineControl : FrameworkElement
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        _panning = false;
+        _thumbDrag = false;
+        _autoScroll.Stop();
         FinishDrag(null);
     }
 
@@ -1065,18 +1421,27 @@ public sealed class TimelineControl : FrameworkElement
     private void DrawRuler(DrawingContext dc, TimeSpan duration, double width)
     {
         // Abstand der Markierungen so wählen, dass ca. alle 80 Pixel eine Zahl steht.
+        // Reingezoomt zählt nur der sichtbare Teil, dann auch Zehntelsekunden.
         var seconds = duration.TotalSeconds;
-        double[] steps = { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600 };
+        double[] steps = { 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600 };
         var usable = Math.Max(1, width - 2 * Pad);
-        var step = steps.FirstOrDefault(s => usable / (seconds / s) >= 80, 3600);
+        var visible = _zoom.VisibleSeconds > 0 ? _zoom.VisibleSeconds : seconds;
+        var step = steps.FirstOrDefault(s => usable / (visible / s) >= 80, 3600);
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var y = StripTop + StripHeight;
-        for (var s = 0.0; s <= seconds; s += step)
+        var first = Math.Floor(_zoom.Offset / step);
+        for (var n = first; n * step <= Math.Min(seconds, _zoom.End + step); n++)
         {
+            var s = Math.Round(n * step, 3);
             var x = X(TimeSpan.FromSeconds(s));
+            if (x < Pad - 1 || x > width - Pad + 1)
+            {
+                continue;
+            }
+
             dc.DrawLine(TickPen, new Point(x, y), new Point(x, y + 4));
             var text = new FormattedText(
-                TimeText.Format(TimeSpan.FromSeconds(s), tenths: false),
+                TimeText.Format(TimeSpan.FromSeconds(s), tenths: step < 1),
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
                 Font,
@@ -1157,8 +1522,8 @@ public sealed class TimelineControl : FrameworkElement
     }
 
     private double X(TimeSpan t) =>
-        _timeline is { Duration.TotalSeconds: > 0 } tl
-            ? Pad + t.TotalSeconds / tl.Duration.TotalSeconds * Math.Max(0, ActualWidth - 2 * Pad)
+        _timeline is { Duration.TotalSeconds: > 0 }
+            ? Pad + _zoom.ToX(t.TotalSeconds, Math.Max(0, ActualWidth - 2 * Pad))
             : Pad;
 
     private TimeSpan TimeAt(double x)
@@ -1168,8 +1533,8 @@ public sealed class TimelineControl : FrameworkElement
             return TimeSpan.Zero;
         }
 
-        var ratio = Math.Clamp((x - Pad) / Math.Max(1, ActualWidth - 2 * Pad), 0, 1);
-        return TimeSpan.FromSeconds(ratio * tl.Duration.TotalSeconds);
+        _zoom.Duration = tl.Duration.TotalSeconds;
+        return TimeSpan.FromSeconds(_zoom.ToSeconds(Math.Clamp(x - Pad, 0, Usable), Usable));
     }
 
     private void OnTimelineChanged(object? sender, EventArgs e)
@@ -1507,17 +1872,21 @@ public sealed class TimelineControl : FrameworkElement
             return null;
         }
 
-        if (_waveCache.TryGetValue(track, out var cached) && Math.Abs(cached.Width - width) < 0.5)
+        if (_waveCache.TryGetValue(track, out var cached) && Math.Abs(cached.Width - width) < 0.5
+            && cached.Zoom == _zoom.Zoom && cached.Offset == _zoom.Offset)
         {
             return cached.Geometry;
         }
 
+        // Nur den sichtbaren Ausschnitt berechnen (reingezoomt wäre der ganze Clip viel zu breit).
         var columns = (int)width;
         var values = new double[columns];
+        var duration = Math.Max(1e-9, _zoom.Duration);
         for (var x = 0; x < columns; x++)
         {
-            var from = (int)((long)x * peaks.Length / columns);
-            var to = Math.Max(from + 1, (int)((long)(x + 1) * peaks.Length / columns));
+            var from = (int)(_zoom.ToSeconds(x, width) / duration * peaks.Length);
+            var to = Math.Max(from + 1, (int)(_zoom.ToSeconds(x + 1, width) / duration * peaks.Length));
+            from = Math.Min(from, peaks.Length - 1);
             float max = 0;
             for (var b = from; b < to && b < peaks.Length; b++)
             {
@@ -1543,7 +1912,7 @@ public sealed class TimelineControl : FrameworkElement
         }
 
         geometry.Freeze();
-        _waveCache[track] = (width, geometry);
+        _waveCache[track] = (width, _zoom.Zoom, _zoom.Offset, geometry);
         return geometry;
     }
 

@@ -596,7 +596,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 return;
             }
 
-            var peaks = await Task.Run(() => wavs.Select(w => (float[]?)Waveform.ReadPeaks(w, 4000)).ToList());
+            // Genug Spitzen-Werte, damit die Wellenform auch reingezoomt (Strg + Mausrad) noch fein ist.
+            var buckets = (int)Math.Clamp(timeline.Duration.TotalSeconds * 400, 4000, 400_000);
+            var peaks = await Task.Run(() => wavs.Select(w => (float[]?)Waveform.ReadPeaks(w, buckets)).ToList());
             if (!IsLoaded)
             {
                 return;
