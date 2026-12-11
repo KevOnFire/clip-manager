@@ -28,24 +28,56 @@ function Foto([string] $name) {
     $g.Dispose(); $bmp.Dispose()
 }
 
+Add-Type -Namespace Clippy -Name Fenster -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint processId);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr hWnd);
+'@
+
+# Prozess, dem das Fenster im Vordergrund gehört
+function VordergrundPid {
+    $id = [uint32] 0
+    [void] [Clippy.Fenster]::GetWindowThreadProcessId([Clippy.Fenster]::GetForegroundWindow(), [ref] $id)
+    return [int] $id
+}
+
 # Holt das Fenster des Installers/Deinstallers nach vorne und drückt eine Taste.
+# Die Taste geht NUR raus, wenn genau dieses Fenster vorne ist. Sonst landete sie in der Konsole
+# des GitHub-Runners (11.12.2026: Runner verlor danach die Verbindung, Build hing 49 Minuten).
 function Taste([string] $muster, [string] $taste) {
-    # Muster = Prozessname. Ohne Muster: jüngstes Fenster, dessen Titel nach Clippy/Entfernen aussieht
+    # Muster = Prozessname. Ohne Muster: jüngstes Fenster, dessen Titel nach Clippy-Setup/Entfernen aussieht
     # (der Deinstaller läuft als Kopie unter einem zufälligen Namen im Temp-Ordner).
-    if ($muster) {
-        $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -like $muster } | Select-Object -Last 1
-    } else {
-        $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match 'Clippy|ntfernen|einstall' } |
-            Sort-Object StartTime -Descending | Select-Object -First 1
+    for ($versuch = 0; $versuch -lt 10; $versuch++) {
+        if ($muster) {
+            $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -like $muster } | Select-Object -Last 1
+        } else {
+            $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -ne 'ClipManager' -and
+                $_.MainWindowTitle -match 'Clippy|ntfernen|einstall' } | Sort-Object StartTime -Descending | Select-Object -First 1
+        }
+        if ($p) {
+            if ((VordergrundPid) -ne $p.Id) {
+                [void] $shell.AppActivate($p.Id)
+                Start-Sleep -Milliseconds 300
+                if ((VordergrundPid) -ne $p.Id) { [void] [Clippy.Fenster]::SetForegroundWindow($p.MainWindowHandle) }
+            }
+            Start-Sleep -Milliseconds 400
+            # Dialoge (Nachfragen) gehören zum selben Prozess, auch wenn sie nicht das Hauptfenster sind
+            if ((VordergrundPid) -eq $p.Id) {
+                Notiz "       Taste $taste an $($p.ProcessName): $($p.MainWindowTitle)"
+                [System.Windows.Forms.SendKeys]::SendWait($taste)
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 600
     }
-    if ($p) {
-        Notiz "       Taste $taste an $($p.ProcessName): $($p.MainWindowTitle)"
-        [void] $shell.AppActivate($p.Id)
-    } else {
-        Notiz "       Taste ${taste}: kein passendes Fenster gefunden"
-    }
-    Start-Sleep -Milliseconds 400
-    [System.Windows.Forms.SendKeys]::SendWait($taste)
+    Notiz "FEHLER Taste ${taste}: passendes Fenster nicht im Vordergrund, nichts gedrückt"
+    $script:fehler++
+}
+
+# Räumt am Ende alles weg, was der Test gestartet hat (sonst hält es den Schritt offen)
+function Aufraeumen {
+    Get-Process | Where-Object { $_.ProcessName -like 'Clippy-Setup*' -or $_.ProcessName -like '_unins*' -or
+        $_.ProcessName -eq 'ClipManager' -or $_.ProcessName -like 'unins0*' } | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 $appDir = Join-Path $env:LOCALAPPDATA 'Programs\Clippy'
@@ -120,6 +152,7 @@ Pruefe (-not (Test-Path $exe)) 'Programm entfernt'
 Pruefe (-not (Test-Path $startmenu)) 'Startmenü-Eintrag entfernt'
 Pruefe (Test-Path (Join-Path $dataDir 'test.txt')) 'Eigene Daten bei "Nein" behalten'
 
+Aufraeumen
 Notiz "Fehler: $fehler"
 
 # Bildschirmfotos zusätzlich klein als JPEG ins Log (Base64), damit man sie ohne Artifact-Download ansehen kann
