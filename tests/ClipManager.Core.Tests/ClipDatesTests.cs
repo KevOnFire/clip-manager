@@ -18,6 +18,9 @@ public class ClipDatesTests
     [InlineData("Fortnite 20260129_205058", 2026, 1, 29, 20, 50, 58)]             // am Stück
     [InlineData("Clip_2026-11-29_21-36-09 (Kopie)", 2026, 11, 29, 21, 36, 9)]
     [InlineData("Minecraft 2026-11-29T21:36:09", 2026, 11, 29, 21, 36, 9)]
+    [InlineData("Valorant 2026-12-11 20-15-03", 2026, 12, 11, 20, 15, 3)]          // OBS, nach Spiel benannt (spiel-erfassung.lua)
+    [InlineData("Counter-Strike 2 2026-12-11 20-15-03", 2026, 12, 11, 20, 15, 3)]
+    [InlineData("Helldivers 2 2026-12-11 20-15-03 (2)", 2026, 12, 11, 20, 15, 3)]
     public void LiestDatumAusNamen(string name, int y, int mo, int d, int h, int mi, int s) =>
         Assert.Equal(new DateTime(y, mo, d, h, mi, s), ClipDates.FromName(name, Now));
 
