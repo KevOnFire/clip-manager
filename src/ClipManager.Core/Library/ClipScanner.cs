@@ -57,6 +57,6 @@ public static class ClipScanner
             }
         }
 
-        return clips.OrderByDescending(c => c.ModifiedUtc).ToList();
+        return clips.OrderByDescending(c => c.RecordedLocal).ToList();
     }
 }

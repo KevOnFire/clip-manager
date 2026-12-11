@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace ClipManager.Core.Library;
 
@@ -14,29 +12,14 @@ public sealed record SiblingClip(ClipFile Clip, TimeSpan At, DateTime SavedAt);
 /// ("Replay 2026-11-29 21-36-09"), das ist das Ende des Clips; Anfang = Ende − Länge.
 /// Heißt eine Datei anders, gilt die Änderungszeit der Datei.
 /// </summary>
-public static partial class ClipOverlap
+public static class ClipOverlap
 {
-    [GeneratedRegex(@"(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})-(\d{2})-(\d{2})")]
-    private static partial Regex StampPattern();
-
     /// <summary>Speicherzeit aus dem Dateinamen (Ortszeit), oder null.</summary>
-    public static DateTime? SavedAtFromName(string name)
-    {
-        var m = StampPattern().Match(name);
-        if (!m.Success)
-        {
-            return null;
-        }
-
-        var text = $"{m.Groups[1].Value}-{m.Groups[2].Value}-{m.Groups[3].Value} {m.Groups[4].Value}:{m.Groups[5].Value}:{m.Groups[6].Value}";
-        return DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
-            ? t
-            : null;
-    }
+    public static DateTime? SavedAtFromName(string name) => ClipDates.FromName(name);
 
     /// <summary>Wann der Clip gespeichert wurde (= Ende der Aufnahme), Ortszeit.</summary>
     public static DateTime SavedAt(ClipFile clip) =>
-        SavedAtFromName(clip.Name) ?? clip.ModifiedUtc.ToLocalTime();
+        clip.RecordedLocal;
 
     /// <summary>
     /// Andere Clips, die gespeichert wurden, während dieser Clip lief (Speicherzeit liegt in diesem Clip).

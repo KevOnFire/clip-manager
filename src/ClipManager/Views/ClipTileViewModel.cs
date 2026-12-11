@@ -50,7 +50,7 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
 
     public string ToolTipText => string.IsNullOrWhiteSpace(_displayName) ? Clip.Name : $"{_displayName}\nDatei: {Path.GetFileName(Clip.Path)}";
 
-    public string DateText => Clip.ModifiedUtc.ToLocalTime().ToString("dd.MM.yyyy · HH:mm", German);
+    public string DateText => Clip.RecordedLocal.ToString("dd.MM.yyyy · HH:mm", German);
 
     public string Details
     {
@@ -71,7 +71,7 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
 
     /// <summary>Zweite Zeile auf dem Glasstreifen der Kachel, kurz genug, dass die Größe immer zu sehen ist: Datum · Format · Größe.</summary>
     public string MetaText => ClipLabels.TileLine(
-        Clip.ModifiedUtc.ToLocalTime(),
+        Clip.RecordedLocal,
         DateTime.Now,
         _info is { } info ? ClipLabels.Format(info.Height, info.Fps) : null,
         Clip.SizeBytes);
