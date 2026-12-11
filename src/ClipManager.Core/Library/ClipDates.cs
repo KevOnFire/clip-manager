@@ -18,7 +18,7 @@ namespace ClipManager.Core.Library;
 public static partial class ClipDates
 {
     // Datum mit Trennzeichen (- . _), dann Leerzeichen/_/T/„ - “, dann Uhrzeit mit Trennzeichen (- . _ :), Sekunden optional.
-    [GeneratedRegex(@"(?<!\d)(\d{4})([-._])(\d{2})\2(\d{2})(?:\s*-\s*|[ _T.]|_-_)(\d{2})([-._:])(\d{2})(?:\6(\d{2}))?(?!\d)")]
+    [GeneratedRegex(@"(?<!\d)(\d{4})([-._])(\d{2})\2(\d{2})(?:\s*-\s*|[ _T.]{1,3}|_-_)(\d{2})([-._:])(\d{2})(?:\6(\d{2}))?(?!\d)")]
     private static partial Regex SeparatedPattern();
 
     // Alles am Stück: 20260129_205058, 20260129-205058 oder 20260129205058.

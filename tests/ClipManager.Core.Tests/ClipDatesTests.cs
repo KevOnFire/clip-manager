@@ -10,6 +10,8 @@ public class ClipDatesTests
     [InlineData("Replay 2026-11-29 21-36-09", 2026, 11, 29, 21, 36, 9)]          // OBS
     [InlineData("R.E.P.O._2026-01-29_20-50-58", 2026, 1, 29, 20, 50, 58)]        // SteelSeries
     [InlineData("R.E.P.O._2025-10-30_21-14-35", 2025, 10, 30, 21, 14, 35)]
+    [InlineData("Bread-&-Fred__2023-12-17__21-56-03", 2023, 12, 17, 21, 56, 3)] // SteelSeries mit doppeltem _
+    [InlineData("Call-of-Duty-Black-Ops-Cold-War__2024-07-17__21-05-11", 2024, 7, 17, 21, 5, 11)]
     [InlineData("Valorant 2026.01.29 - 20.50.58.03.DVR", 2026, 1, 29, 20, 50, 58)] // NVIDIA
     [InlineData("Replay_2026.01.29-20.50.58", 2026, 1, 29, 20, 50, 58)]           // AMD
     [InlineData("Replay_2026.01.29-20.50", 2026, 1, 29, 20, 50, 0)]               // AMD ohne Sekunden
