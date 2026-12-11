@@ -84,22 +84,47 @@ public static class ObsConfigWriter
     /// Ändert eine Einstellung eines Skripts in der Szenensammlung „Clippy“ (z.B. Clip-Ton, auto_replay).
     /// Gibt false zurück, wenn es die Sammlung oder das Skript nicht gibt. OBS muss zu sein.
     /// </summary>
-    public static bool SetScriptSetting(string root, string scriptFile, string key, JsonNode? value)
+    public static bool SetScriptSetting(string root, string scriptFile, string key, JsonNode? value,
+        string? sceneCollectionFile = null, string? scriptsFolder = null)
     {
-        var path = SceneCollectionFile(root);
+        var path = SceneCollectionPath(root, sceneCollectionFile);
         if (!File.Exists(path))
         {
             return false;
         }
 
         var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
-        var scripts = json?["modules"]?["scripts-tool"] as JsonArray;
-        var entry = scripts?.OfType<JsonObject>().FirstOrDefault(s =>
-            ((string?)s["path"])?.EndsWith("/" + scriptFile, StringComparison.OrdinalIgnoreCase) == true
-            || ((string?)s["path"])?.EndsWith("\\" + scriptFile, StringComparison.OrdinalIgnoreCase) == true);
-        if (entry is null)
+        if (json is null)
         {
             return false;
+        }
+
+        var scripts = json["modules"]?["scripts-tool"] as JsonArray;
+        var entry = scripts?.OfType<JsonObject>().FirstOrDefault(s =>
+            ((string?)s["path"])?.Replace('\\', '/').EndsWith("/" + scriptFile, StringComparison.OrdinalIgnoreCase) == true);
+        if (entry is null)
+        {
+            // Eigene Szenensammlung ohne das Clippy-Skript: eintragen, wenn wir wissen, wo es liegt
+            if (string.IsNullOrWhiteSpace(scriptsFolder))
+            {
+                return false;
+            }
+
+            if (json["modules"] is not JsonObject modules)
+            {
+                modules = new JsonObject();
+                json["modules"] = modules;
+            }
+
+            if (modules["scripts-tool"] is not JsonArray list)
+            {
+                list = new JsonArray();
+                modules["scripts-tool"] = list;
+            }
+
+            entry = new JsonObject { ["path"] = scriptsFolder.Replace('\\', '/').TrimEnd('/') + "/" + scriptFile, ["settings"] = new JsonObject() };
+            list.Add(entry);
+            KeepOriginal(path);
         }
 
         if (entry["settings"] is not JsonObject settings)
@@ -109,8 +134,22 @@ public static class ObsConfigWriter
         }
 
         settings[key] = value;
-        WriteJson(path, json!);
+        WriteJson(path, json);
         return true;
+    }
+
+    /// <summary>Pfad einer Szenensammlung (null = Clippys eigene).</summary>
+    public static string SceneCollectionPath(string root, string? sceneCollectionFile) =>
+        sceneCollectionFile is null ? SceneCollectionFile(root) : Path.Combine(root, "basic", "scenes", sceneCollectionFile + ".json");
+
+    /// <summary>Bevor Clippy eine fremde Datei zum ersten Mal ändert: Kopie „….vor-clippy“ daneben.</summary>
+    private static void KeepOriginal(string path)
+    {
+        var copy = path + ".vor-clippy";
+        if (!File.Exists(copy))
+        {
+            File.Copy(path, copy);
+        }
     }
 
     /// <summary>Tray-Einstellung in OBS: beim Start nur als Symbol unten rechts, Minimieren geht in den Tray.</summary>

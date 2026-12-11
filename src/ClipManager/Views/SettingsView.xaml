@@ -557,6 +557,13 @@
                                     Content="OBS einrichten …"
                                     Icon="{ui:SymbolIcon Wand24}" />
                                 <ui:Button
+                                    x:Name="ObsImportButton"
+                                    Margin="0,0,8,8"
+                                    Click="ObsImport_Click"
+                                    Content="Aus OBS einlesen …"
+                                    Icon="{ui:SymbolIcon ArrowDownload24}"
+                                    ToolTip="Eigenes Profil und eigene Szenensammlung aus OBS übernehmen" />
+                                <ui:Button
                                     Margin="0,0,8,8"
                                     Click="ObsScripts_Click"
                                     Content="Skript-Ordner öffnen"

@@ -148,7 +148,7 @@ internal sealed class ObsInstall
     {
         var root = ObsConfigWriter.DefaultConfigRoot;
         ObsConfigWriter.SetTray(root, MajorVersion, options.StartInTray);
-        ObsConfigWriter.SetScriptSetting(root, "clip-ton.lua", "auto_replay", options.StartReplayBuffer);
+        ObsConfigWriter.SetScriptSetting(root, "clip-ton.lua", "auto_replay", options.StartReplayBuffer, options.SceneCollectionFile, ObsScripts.DefaultTarget);
 
         var args = ObsSetupPlan.StartArguments(options.StartReplayBuffer, options.StartInTray);
         if (options.RunAsAdmin)
