@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace ClipManager.Core.Settings;
@@ -18,6 +19,86 @@ public sealed class SettingsStore
     }
 
     public string FilePath { get; }
+
+    /// <summary>
+    /// Sicherung vor dem Wechsel auf eine ältere Version. Ältere Versionen kennen neue Einstellungen nicht
+    /// und lassen sie beim Speichern weg; die nächste neuere Version holt sie hieraus zurück.
+    /// </summary>
+    public string VersionChangeBackupPath =>
+        Path.Combine(Path.GetDirectoryName(FilePath) ?? string.Empty, "settings.vor-versionswechsel.json");
+
+    /// <summary>Vor dem Installieren einer älteren Version aufrufen (siehe <see cref="VersionChangeBackupPath"/>).</summary>
+    public void BackupForVersionChange()
+    {
+        if (!File.Exists(FilePath))
+        {
+            return;
+        }
+
+        var current = File.ReadAllText(FilePath);
+        // Schon eine Sicherung da (zweimal hintereinander zurück): was dort noch fehlt, bleibt erhalten
+        var backup = File.Exists(VersionChangeBackupPath)
+            ? FillMissing(current, File.ReadAllText(VersionChangeBackupPath))
+            : current;
+        File.WriteAllText(VersionChangeBackupPath, backup);
+    }
+
+    /// <summary>
+    /// Ergänzt in <paramref name="json"/> alle Einträge, die nur in <paramref name="backupJson"/> stehen
+    /// (auch in Unterobjekten). Vorhandene Werte bleiben, wie sie sind. Kaputtes JSON → unverändert.
+    /// </summary>
+    public static string FillMissing(string json, string backupJson)
+    {
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject target || JsonNode.Parse(backupJson) is not JsonObject source)
+            {
+                return json;
+            }
+
+            Merge(target, source);
+            return target.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+
+        static void Merge(JsonObject target, JsonObject source)
+        {
+            foreach (var (key, value) in source)
+            {
+                var existing = target.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
+                if (existing.Key == null)
+                {
+                    target[key] = value?.DeepClone();
+                }
+                else if (existing.Value is JsonObject inner && value is JsonObject innerSource)
+                {
+                    Merge(inner, innerSource);
+                }
+            }
+        }
+    }
+
+    /// <summary>Kennt diese Version alle Einstellungen aus der Sicherung (dann wird sie nicht mehr gebraucht)?</summary>
+    public static bool KnowsAll(AppSettings settings, string backupJson)
+    {
+        try
+        {
+            if (JsonNode.Parse(backupJson) is not JsonObject backup)
+            {
+                return true;
+            }
+
+            var known = JsonSerializer.SerializeToNode(settings, JsonOptions) as JsonObject;
+            return backup.All(p => known?.Any(k => string.Equals(k.Key, p.Key, StringComparison.OrdinalIgnoreCase)) == true);
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+    }
 
     /// <summary>
     /// Lädt die Einstellungen. Fehlt die Datei, gibt es Standardwerte. Ist sie kaputt,
@@ -56,11 +137,25 @@ public sealed class SettingsStore
         try
         {
             var json = File.ReadAllText(FilePath);
+            string? backup = null;
+            if (File.Exists(VersionChangeBackupPath))
+            {
+                // Zurück von einer älteren Version: deren fehlende Einstellungen wiederholen
+                backup = File.ReadAllText(VersionChangeBackupPath);
+                json = FillMissing(json, backup);
+            }
+
             var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
             settings.ClipFolders ??= new();
             settings.TierLimitsMb ??= AppSettings.DefaultLimits();
             settings.TrackNames ??= new();
             Migrate(settings, json);
+            if (backup != null && KnowsAll(settings, backup))
+            {
+                Save(settings);
+                File.Delete(VersionChangeBackupPath);
+            }
+
             return settings;
         }
         catch (JsonException)

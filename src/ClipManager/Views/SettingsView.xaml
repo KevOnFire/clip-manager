@@ -660,6 +660,33 @@
                                     Content="Changelog"
                                     Icon="{ui:SymbolIcon History24}"
                                     ToolTip="Was sich in jeder Version geändert hat" />
+                                <ui:Button
+                                    x:Name="OtherVersionButton"
+                                    Margin="8,0,0,0"
+                                    Click="OtherVersion_Click"
+                                    Content="Andere Version …"
+                                    Icon="{ui:SymbolIcon ArrowUndo24}"
+                                    ToolTip="Eine ältere (oder andere) Version installieren" />
+                            </StackPanel>
+                            <StackPanel x:Name="OtherVersionPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <ComboBox
+                                        x:Name="OtherVersionCombo"
+                                        MinWidth="300"
+                                        DisplayMemberPath="Label"
+                                        SelectionChanged="OtherVersionCombo_Changed" />
+                                    <ui:Button
+                                        x:Name="InstallOtherVersionButton"
+                                        Margin="8,0,0,0"
+                                        Click="InstallOtherVersion_Click"
+                                        Content="Diese Version installieren"
+                                        Icon="{ui:SymbolIcon ArrowDownload24}"
+                                        IsEnabled="False" />
+                                </StackPanel>
+                                <TextBlock
+                                    Margin="0,6,0,0"
+                                    Style="{StaticResource Hint}"
+                                    Text="Deine Clips, Favoriten, Schnitte und Einstellungen bleiben. Zurück zur neuesten Version kommst du jederzeit über den Update-Knopf." />
                             </StackPanel>
                             <ui:ToggleSwitch
                                 x:Name="BetaSwitch"
