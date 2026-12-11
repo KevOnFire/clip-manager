@@ -84,6 +84,8 @@ jobs:
       # Installer einmal durchklicken (installieren, Update-Modus, deinstallieren) und jede Seite fotografieren
       - name: Installer testen
         shell: pwsh
+        # Normal ~2 Minuten. Hängt etwas, bricht der Schritt ab statt den ganzen Build zu blockieren.
+        timeout-minutes: 10
         run: pwsh -File installer/installer-testen.ps1 -Setup setup-out/Clippy-Setup.exe -Out installer-bilder
 
       - uses: actions/upload-artifact@v4
