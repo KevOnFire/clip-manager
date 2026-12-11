@@ -1088,6 +1088,7 @@ public partial class SettingsView : UserControl
 
     private System.Windows.Threading.DispatcherTimer? _obsTimer;
     private bool? _obsWasRunning;
+    private bool _obsConfigured;
     private bool _obsFilling;
 
     /// <summary>Stand von OBS anzeigen: gefunden? eingerichtet? Was wurde gewählt? Start-Optionen, Clip-Ton.</summary>
@@ -1096,10 +1097,10 @@ public partial class SettingsView : UserControl
         var obs = ObsInstall.Find();
         var root = ObsConfigWriter.DefaultConfigRoot;
         var saved = App.Settings.ObsSetup;
-        var configured = ObsConfigWriter.HasClippyProfile(root);
-
-        // Was in OBS wirklich steht (Profil + Szenen), Namen und Start-Optionen aus Clippys Einstellungen
-        var setup = configured ? ObsConfigReader.Read(root, saved) : null;
+        // Was in OBS wirklich steht (Clippy-Profil oder eingelesenes eigenes), Namen und Start-Optionen aus Clippys Einstellungen
+        var setup = ObsConfigReader.Read(root, saved);
+        var configured = setup is not null;
+        _obsConfigured = configured;
         if (setup is not null)
         {
             if (setup.MonitorId is not null && setup.MonitorName is null)
@@ -1129,8 +1130,10 @@ public partial class SettingsView : UserControl
             ? "OBS ist auf diesem PC nicht installiert."
             : !configured
                 ? $"OBS Studio {obs.VersionText} gefunden, noch nicht von Clippy eingerichtet."
-                : $"OBS Studio {obs.VersionText}, Profil „Clippy“. So ist OBS gerade eingestellt:";
-        ObsSetupButton.Content = configured ? "Einrichtung ändern …" : "OBS einrichten …";
+                : setup!.IsImported
+                    ? $"OBS Studio {obs.VersionText}, dein eigenes Profil ist eingelesen. So ist OBS gerade eingestellt:"
+                    : $"OBS Studio {obs.VersionText}, Profil „Clippy“. So ist OBS gerade eingestellt:";
+        ObsSetupButton.Content = !configured ? "OBS einrichten …" : setup!.IsImported ? "Neu mit Clippy einrichten …" : "Einrichtung ändern …";
 
         ObsSummaryGrid.Children.Clear();
         ObsSummaryGrid.RowDefinitions.Clear();
@@ -1212,7 +1215,8 @@ public partial class SettingsView : UserControl
         ObsTraySwitch.IsEnabled = canChange;
         ObsAdminSwitch.IsEnabled = canChange;
         ObsReplaySwitch.IsEnabled = canChange;
-        ObsSoundCombo.IsEnabled = canChange && ObsConfigWriter.HasClippyProfile(ObsConfigWriter.DefaultConfigRoot);
+        ObsSoundCombo.IsEnabled = canChange && _obsConfigured;
+        ObsImportButton.IsEnabled = canChange;
     }
 
     private void ObsSetup_Click(object sender, RoutedEventArgs e)
@@ -1227,6 +1231,98 @@ public partial class SettingsView : UserControl
         else
         {
             ShowObs();
+        }
+    }
+
+    /// <summary>Eigenes Profil + eigene Szenensammlung aus OBS übernehmen, statt Clippys Profil anzulegen.</summary>
+    private async void ObsImport_Click(object sender, RoutedEventArgs e)
+    {
+        var root = ObsConfigWriter.DefaultConfigRoot;
+        var profiles = ObsConfigReader.ListProfiles(root);
+        var collections = ObsConfigReader.ListSceneCollections(root);
+        if (profiles.Count == 0 || collections.Count == 0)
+        {
+            await new Wpf.Ui.Controls.MessageBox
+            {
+                Title = "Aus OBS einlesen",
+                Content = "In OBS wurde kein Profil oder keine Szenensammlung gefunden. Starte OBS einmal, oder lass Clippy OBS einrichten.",
+                CloseButtonText = "OK",
+            }.ShowDialogAsync();
+            return;
+        }
+
+        // Vorauswahl: was gerade gemerkt ist, sonst was OBS gerade benutzt
+        var saved = App.Settings.ObsSetup;
+        var (curProfile, curScenes) = ObsConfigReader.CurrentSelection(root);
+        var profileId = saved?.IsImported == true ? saved.ProfileDir : curProfile;
+        var scenesId = saved?.IsImported == true ? saved.SceneCollectionFile : curScenes;
+
+        var panel = new StackPanel { Width = 380 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Clippy liest deine Einstellungen aus OBS und zeigt sie hier an. Die Spur-Namen kommen in Clippys Tonspuren, der Aufnahme-Ordner in die Clip-Ordner. In OBS selbst ändert sich nichts.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+            Margin = new Thickness(0, 0, 0, 14),
+        });
+        panel.Children.Add(new TextBlock { Text = "Profil", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+        var profileCombo = new ComboBox { ItemsSource = profiles, Margin = new Thickness(0, 0, 0, 12) };
+        profileCombo.SelectedItem = profiles.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.Name, profileId, StringComparison.OrdinalIgnoreCase)) ?? profiles[0];
+        panel.Children.Add(profileCombo);
+        panel.Children.Add(new TextBlock { Text = "Szenensammlung", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+        var scenesCombo = new ComboBox { ItemsSource = collections };
+        scenesCombo.SelectedItem = collections.FirstOrDefault(c => string.Equals(c.Id, scenesId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.Name, scenesId, StringComparison.OrdinalIgnoreCase)) ?? collections[0];
+        panel.Children.Add(scenesCombo);
+
+        var result = await new Wpf.Ui.Controls.MessageBox
+        {
+            Title = "Aus OBS einlesen",
+            Content = panel,
+            PrimaryButtonText = "Einlesen",
+            CloseButtonText = "Abbrechen",
+        }.ShowDialogAsync();
+        if (result != Wpf.Ui.Controls.MessageBoxResult.Primary
+            || profileCombo.SelectedItem is not ObsConfigReader.Entry profile
+            || scenesCombo.SelectedItem is not ObsConfigReader.Entry scenes)
+        {
+            return;
+        }
+
+        try
+        {
+            var obs = ObsInstall.Find();
+            var start = saved ?? new ObsSetupOptions
+            {
+                ObsMajorVersion = obs?.MajorVersion ?? 31,
+                AutostartWithWindows = ObsInstall.IsAutostartEnabled || ObsInstall.TaskExists(),
+                StartInTray = obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion),
+                RunAsAdmin = ObsInstall.TaskExists(),
+            };
+            var imported = ObsConfigReader.Import(root, profile.Id, scenes.Id, start);
+            if (imported is null)
+            {
+                return;
+            }
+
+            if (imported.ImportedTracks is { Count: > 0 } tracks)
+            {
+                ObsSetupPlan.ApplyToClippy(App.Settings, tracks, imported.ClipFolder);
+            }
+            else if (!string.IsNullOrWhiteSpace(imported.ClipFolder))
+            {
+                App.Settings.AddClipFolder(imported.ClipFolder);
+            }
+
+            App.Settings.ObsSetup = imported;
+            App.SaveSettings();
+            Log.Info($"OBS eingelesen: Profil {profile.Id}, Szenen {scenes.Id}");
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OBS einlesen", ex);
         }
     }
 
@@ -1329,7 +1425,8 @@ public partial class SettingsView : UserControl
 
         try
         {
-            ObsConfigWriter.SetScriptSetting(ObsConfigWriter.DefaultConfigRoot, "clip-ton.lua", "sound", path.Replace('\\', '/'));
+            ObsConfigWriter.SetScriptSetting(ObsConfigWriter.DefaultConfigRoot, "clip-ton.lua", "sound", path.Replace('\\', '/'),
+                App.Settings.ObsSetup?.SceneCollectionFile, ObsScripts.DefaultTarget);
             if (App.Settings.ObsSetup is { } setup)
             {
                 App.Settings.ObsSetup = setup with { ClipSound = path };

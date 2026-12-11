@@ -383,6 +383,87 @@ public class ObsSetupTests
         Assert.EndsWith("0 Clippy.wav", read.ClipSound);
     }
 
+    private static string KevsOwnObs(string root)
+    {
+        // Kevs eigenes Profil „Kev“ (Ordner „Kev_Profil“) im erweiterten Modus mit CQP und eigene Szenensammlung „Zocken“
+        var profile = Path.Combine(root, "basic", "profiles", "Kev_Profil");
+        Directory.CreateDirectory(profile);
+        File.WriteAllText(Path.Combine(profile, "basic.ini"),
+            "[General]\r\nName=Kev\r\n\r\n[Output]\r\nMode=Advanced\r\n\r\n[AdvOut]\r\nRecEncoder=obs_nvenc_h264_tex\r\nRecFilePath=F:/OBS Clips\r\n"
+            + "RecTracks=31\r\nRecRBTime=120\r\nTrack1Name=Alles\r\nTrack2Name=Game\r\nTrack3Name=Mic\r\nTrack4Name=Discord\r\nTrack5Name=Spotify\r\n\r\n"
+            + "[Video]\r\nBaseCX=2560\r\nBaseCY=1440\r\nOutputCX=2560\r\nOutputCY=1440\r\nFPSType=1\r\nFPSInt=60\r\n\r\n"
+            + "[Hotkeys]\r\nOBSBasic.SaveReplayBuffer={\"bindings\":[{\"control\":true,\"key\":\"OBS_KEY_SEMICOLON\"}]}\r\n");
+        File.WriteAllText(Path.Combine(profile, "recordEncoder.json"), "{\"rate_control\":\"CQP\",\"cqp\":20,\"preset2\":\"p5\"}");
+
+        var scenes = Path.Combine(root, "basic", "scenes");
+        Directory.CreateDirectory(scenes);
+        File.WriteAllText(Path.Combine(scenes, "Zocken.json"), """
+            {"name":"Zocken","sources":[
+              {"id":"game_capture","name":"Spiel","settings":{"capture_mode":"any_fullscreen","capture_audio":true}},
+              {"id":"wasapi_process_output_capture","name":"Discord","settings":{"window":"Discord:Chrome_WidgetWin_1:Discord.exe"}},
+              {"id":"wasapi_process_output_capture","name":"Spotify","settings":{"window":"Spotify Premium:Chrome_WidgetWin_1:Spotify.exe"}}],
+             "AuxAudioDevice1":{"id":"wasapi_input_capture","name":"Mic/Aux","settings":{"device_id":"default"}}}
+            """);
+        File.WriteAllText(Path.Combine(root, "user.ini"), "[Basic]\r\nProfile=Kev\r\nProfileDir=Kev_Profil\r\nSceneCollection=Zocken\r\nSceneCollectionFile=Zocken\r\n");
+        return root;
+    }
+
+    [Fact]
+    public void Import_ReadsOwnProfileAndScenes()
+    {
+        using var dir = new TempDir();
+        var root = KevsOwnObs(dir.Path);
+
+        Assert.Equal(("Kev_Profil", "Zocken"), ObsConfigReader.CurrentSelection(root));
+        Assert.Equal("Kev", Assert.Single(ObsConfigReader.ListProfiles(root)).Name);
+        Assert.Equal("Zocken", Assert.Single(ObsConfigReader.ListSceneCollections(root)).Id);
+
+        var o = ObsConfigReader.Import(root, "Kev_Profil", "Zocken")!;
+        Assert.True(o.IsImported);
+        Assert.Equal("CQP 20", o.QualityText);
+        Assert.Equal(ObsEncoderKind.Nvidia, o.Encoder);
+        Assert.Equal(120, o.ClipSeconds);
+        Assert.Equal(60, o.Fps);
+        Assert.Equal(@"F:\OBS Clips", o.ClipFolder);
+        Assert.Equal("default", o.MicrophoneId);
+        Assert.True(o.Discord);
+        Assert.Equal("Spotify.exe", Assert.Single(o.MediaApps).Exe);
+        Assert.Equal(new[] { "Alles", "Game", "Mic", "Discord", "Spotify" }, o.ImportedTracks!.Select(t => t.Name));
+
+        var summary = ObsSetupPlan.Summary(o).ToDictionary(x => x.Label, x => x.Value);
+        Assert.Equal("Kev", summary["Profil"]);
+        Assert.Equal("Zocken", summary["Szenensammlung"]);
+        Assert.Equal("CQP 20", summary["Qualität"]);
+        Assert.Equal("Strg + Ü", summary["Clip-Taste"]);
+        Assert.Equal("1 Alles · 2 Game · 3 Mic · 4 Discord · 5 Spotify", summary["Spuren"]);
+
+        // Gemerkt und neu gelesen: bleibt beim eigenen Profil
+        var again = ObsConfigReader.Read(root, o)!;
+        Assert.Equal("Zocken", again.SceneCollectionName);
+
+        // Spur-Namen in Clippy: Spur 1 (alles) aus, Rest an
+        var settings = new AppSettings();
+        ObsSetupPlan.ApplyToClippy(settings, o.ImportedTracks!, o.ClipFolder);
+        Assert.Equal("Mic", settings.TrackNames[2]);
+        Assert.False(settings.TrackEnabledByDefault[0]);
+        Assert.True(settings.TrackEnabledByDefault[4]);
+    }
+
+    [Fact]
+    public void ScriptSetting_AddsClipTonToOwnScenesWithBackup()
+    {
+        using var dir = new TempDir();
+        var root = KevsOwnObs(dir.Path);
+        Assert.False(ObsConfigWriter.SetScriptSetting(root, "clip-ton.lua", "auto_replay", false, "Zocken"));
+        Assert.True(ObsConfigWriter.SetScriptSetting(root, "clip-ton.lua", "auto_replay", false, "Zocken", @"C:\Users\kev\AppData\Roaming\ClipManager\obs"));
+
+        var file = Path.Combine(root, "basic", "scenes", "Zocken.json");
+        Assert.True(File.Exists(file + ".vor-clippy"));
+        var o = ObsConfigReader.Import(root, "Kev_Profil", "Zocken")!;
+        Assert.False(o.StartReplayBuffer);
+        Assert.Equal("Spotify.exe", Assert.Single(o.MediaApps).Exe);
+    }
+
     [Fact]
     public void Reader_FindsRenamedProfileFolder()
     {

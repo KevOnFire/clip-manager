@@ -111,6 +111,25 @@ public sealed record ObsSetupOptions
 
     /// <summary>Replaypuffer beim Start von OBS gleich einschalten.</summary>
     public bool StartReplayBuffer { get; init; } = true;
+
+    /// <summary>Ordner des OBS-Profils (unter basic\profiles), null = Clippys eigenes Profil „Clippy“.</summary>
+    public string? ProfileDir { get; init; }
+
+    /// <summary>Datei der Szenensammlung ohne .json (unter basic\scenes), null = Clippys eigene „Clippy“.</summary>
+    public string? SceneCollectionFile { get; init; }
+
+    /// <summary>Anzeigenamen von Profil und Szenensammlung (nur bei eingelesenen).</summary>
+    public string? ProfileName { get; init; }
+    public string? SceneCollectionName { get; init; }
+
+    /// <summary>Eingelesen statt von Clippy angelegt: Spuren wie in OBS (sonst aus den Quellen berechnet).</summary>
+    public IReadOnlyList<ObsTrack>? ImportedTracks { get; init; }
+
+    /// <summary>Qualität wie in OBS (z.B. „CQP 20“), wenn es keine Clippy-Stufe ist.</summary>
+    public string? QualityText { get; init; }
+
+    /// <summary>Eigenes (eingelesenes) Profil statt Clippys?</summary>
+    public bool IsImported => ProfileDir is not null || SceneCollectionFile is not null;
 }
 
 /// <summary>Feste Regeln des Assistenten: Spuren, Qualitätsstufen, Encoder.</summary>
@@ -254,9 +273,16 @@ public static class ObsSetupPlan
             : ObsHotkeys.Describe(o.HotkeyLabel ?? ObsHotkeys.LabelOf(o.Hotkey), o.HotkeyCtrl, o.HotkeyShift, o.HotkeyAlt);
         var sound = string.IsNullOrWhiteSpace(o.ClipSound) ? "Standard"
             : System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(o.ClipSound.Replace('\\', '/').Split('/').Last()), @"^\d+\s+", "");
-        return new List<(string, string)>
+        var list = new List<(string, string)>();
+        if (o.IsImported)
         {
-            ("Qualität", $"{preset.Label} ({bitrate / 1000.0:0.#} Mbit/s)"),
+            list.Add(("Profil", o.ProfileName ?? o.ProfileDir ?? "–"));
+            list.Add(("Szenensammlung", o.SceneCollectionName ?? o.SceneCollectionFile ?? "–"));
+        }
+
+        list.AddRange(new List<(string, string)>
+        {
+            ("Qualität", o.QualityText ?? $"{preset.Label} ({bitrate / 1000.0:0.#} Mbit/s)"),
             ("Kodierer", encoder),
             ("Monitor", o.MonitorId is null ? "keiner (nur Spielaufnahme)" : o.MonitorName ?? "gewählt"),
             ("Monitor-Auflösung", o.BaseWidth > 0 ? $"{o.BaseWidth}×{o.BaseHeight}" : "automatisch"),
@@ -266,15 +292,16 @@ public static class ObsSetupPlan
             ("Clip-Ordner", string.IsNullOrWhiteSpace(o.ClipFolder) ? "–" : o.ClipFolder),
             ("Mikrofon", mic),
             ("Discord", OnOff(o.Discord)),
-            ("Spotify & Browser", media),
-            ("Spuren", string.Join(" · ", Tracks(o).Select(t => $"{t.Number} {t.Name}"))),
+            (o.IsImported ? "Programm-Ton" : "Spotify & Browser", media),
+            ("Spuren", string.Join(" · ", (o.ImportedTracks ?? Tracks(o)).Select(t => $"{t.Number} {t.Name}"))),
             ("Clip-Taste", key),
             ("Clip-Ton", sound),
             ("Mit Windows starten", OnOff(o.AutostartWithWindows)),
             ("Im Tray starten", OnOff(o.StartInTray)),
             ("Als Admin starten", OnOff(o.RunAsAdmin)),
             ("Replaypuffer automatisch", OnOff(o.StartReplayBuffer)),
-        };
+        });
+        return list;
     }
 
     /// <summary>Speicher für den Replaypuffer (MB): Höchstbitrate × Länge + 25 % Luft.</summary>
