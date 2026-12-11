@@ -128,12 +128,12 @@ public static class LibraryQuery
 
         query = filter.Sort switch
         {
-            ClipSort.Oldest => query.OrderBy(c => c.ModifiedUtc),
-            ClipSort.Longest => query.OrderByDescending(Duration).ThenByDescending(c => c.ModifiedUtc),
+            ClipSort.Oldest => query.OrderBy(c => c.RecordedLocal),
+            ClipSort.Longest => query.OrderByDescending(Duration).ThenByDescending(c => c.RecordedLocal),
             ClipSort.Largest => query.OrderByDescending(c => c.SizeBytes),
             ClipSort.Name => query.OrderBy(Title, StringComparer.CurrentCultureIgnoreCase),
-            ClipSort.EditedFirst => query.OrderByDescending(IsEdited).ThenByDescending(c => c.ModifiedUtc),
-            _ => query.OrderByDescending(c => c.ModifiedUtc),
+            ClipSort.EditedFirst => query.OrderByDescending(IsEdited).ThenByDescending(c => c.RecordedLocal),
+            _ => query.OrderByDescending(c => c.RecordedLocal),
         };
 
         return query.ToList();
