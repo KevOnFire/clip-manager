@@ -143,6 +143,11 @@ Grundregel: Alles, was sich ohne Fenster testen lässt, gehört nach `ClipManage
 - Die API erlaubt ohne Anmeldung nur 60 Abfragen/Stunde pro Internet-Anschluss (bei Kev schon mal aufgebraucht, 30.11.2026).
   Antwortet sie nicht, nimmt `UpdateChecker` den Feed `releases.atom` der normalen Seite (Beta = Tag endet auf `-beta`,
   Download-Adresse nach Muster, nur die letzten ~10 Versionen). Klappt beides nicht, zeigen Einstellungen/Changelog den Grund (`LastError`).
+- Andere/ältere Version: Einstellungen → Programm → „Andere Version …“ (Liste aus `UpdateChecker.InstallChoices`, Beta nur mit Beta an),
+  installiert über denselben Weg wie ein Update (`MainWindow.InstallUpdateAsync(release, chosenVersion: true)`). Vor dem Wechsel auf
+  eine ältere Version wird `settings.json` nach `settings.vor-versionswechsel.json` gesichert (ältere Versionen lassen unbekannte
+  Einstellungen beim Speichern weg); `SettingsStore.Load` ergänzt fehlende Einträge daraus (`FillMissing`) und löscht die Sicherung,
+  sobald die Version alle kennt (Kev, 11.12.2026).
 
 ## Daten auf dem Rechner des Nutzers
 

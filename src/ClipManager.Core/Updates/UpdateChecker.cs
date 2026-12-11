@@ -107,6 +107,18 @@ public sealed class UpdateChecker
             .ThenBy(r => r.IsBeta) // gleiche Nummer: fertige Version vor Beta
             .FirstOrDefault();
 
+    /// <summary>
+    /// Versionen zum Auswählen („Andere Version installieren“): neueste zuerst, Beta nur wenn gewünscht,
+    /// pro Versionsnummer nur ein Eintrag.
+    /// </summary>
+    public static IReadOnlyList<ReleaseInfo> InstallChoices(IEnumerable<ReleaseInfo> releases, bool includeBeta) =>
+        releases.Where(r => includeBeta || !r.IsBeta)
+            .OrderByDescending(r => Normalize(r.Version))
+            .ThenBy(r => r.IsBeta)
+            .GroupBy(r => Normalize(r.Version))
+            .Select(g => g.First())
+            .ToList();
+
     private async Task<string?> GetTextAsync(string url, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);

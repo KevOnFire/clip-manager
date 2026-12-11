@@ -381,7 +381,8 @@ public partial class MainWindow : FluentWindow
     }
 
     /// <summary>Fragt nach und installiert das Update. Das Programm startet danach neu.</summary>
-    public async Task InstallUpdateAsync(ReleaseInfo release)
+    /// <param name="chosenVersion">Version selbst ausgewählt (Einstellungen → „Andere Version …“), kann auch älter sein.</param>
+    public async Task InstallUpdateAsync(ReleaseInfo release, bool chosenVersion = false)
     {
         if (_installing)
         {
@@ -400,10 +401,19 @@ public partial class MainWindow : FluentWindow
         var adminHint = AppUpdater.UsesInstaller(release) && !AppUpdater.CanWriteAppDirectory()
             ? " Windows fragt dabei einmal nach Adminrechten."
             : "";
-        var ok = await Dialogs.ConfirmAsync(
-            "Update installieren?",
-            $"Version {release.Version.ToString(3)} wird heruntergeladen. Danach startet Clippy kurz neu.{adminHint}",
-            "Installieren");
+        var older = !UpdateChecker.IsNewer(release.Version, AppUpdater.CurrentVersion);
+        var name = release.Version.ToString(3) + (release.IsBeta ? " Beta" : "");
+        var ok = chosenVersion && older
+            ? await Dialogs.ConfirmAsync(
+                $"Version {name} installieren?",
+                $"Clippy wechselt auf Version {name} und startet kurz neu.{adminHint} " +
+                "Deine Clips, Favoriten, Schnitte und Einstellungen bleiben. Was es in der älteren Version noch nicht gab, fehlt dort, " +
+                "kommt aber mit dem nächsten Update zurück. Der Update-Knopf bietet dir danach wieder die neueste Version an.",
+                "Installieren")
+            : await Dialogs.ConfirmAsync(
+                "Update installieren?",
+                $"Version {name} wird heruntergeladen. Danach startet Clippy kurz neu.{adminHint}",
+                "Installieren");
         if (!ok)
         {
             return;
@@ -416,6 +426,13 @@ public partial class MainWindow : FluentWindow
         try
         {
             await AppUpdater.PrepareAsync(release, progress);
+            if (older)
+            {
+                // Ältere Versionen lassen unbekannte Einstellungen beim Speichern weg: vorher sichern
+                App.SaveSettings();
+                App.SettingsStore.BackupForVersionChange();
+            }
+
             UpdateButton.Content = "Starte neu …";
             Application.Current.Shutdown();
         }

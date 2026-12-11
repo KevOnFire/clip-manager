@@ -493,6 +493,70 @@ public partial class SettingsView : UserControl
         }
     }
 
+    // ---------- Andere Version installieren ----------
+
+    private sealed record VersionItem(ReleaseInfo Release, string Label);
+
+    private async void OtherVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (OtherVersionPanel.Visibility == Visibility.Visible)
+        {
+            OtherVersionPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        OtherVersionButton.IsEnabled = false;
+        try
+        {
+            var releases = await AppUpdater.GetReleasesAsync();
+            var current = UpdateChecker.Normalize(AppUpdater.CurrentVersion);
+            var items = UpdateChecker.InstallChoices(releases, App.Settings.BetaUpdates || AppUpdater.IsBetaBuild)
+                .Select(r => new VersionItem(r, VersionLabel(r, current)))
+                .ToList();
+            if (items.Count == 0)
+            {
+                UpdateStatusText.Text = AppUpdater.LastError ?? "GitHub hat keine Versionen geliefert.";
+                return;
+            }
+
+            OtherVersionCombo.ItemsSource = items;
+            // Vorauswahl: die Version direkt unter der installierten
+            OtherVersionCombo.SelectedItem = items.FirstOrDefault(i => UpdateChecker.Normalize(i.Release.Version) < current) ?? items[0];
+            OtherVersionPanel.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            OtherVersionButton.IsEnabled = true;
+        }
+    }
+
+    private static string VersionLabel(ReleaseInfo r, Version current)
+    {
+        var label = r.Version.ToString(3) + (r.IsBeta ? " Beta" : "");
+        if (r.PublishedAt is { } date)
+        {
+            label += $"  ·  {date.ToLocalTime():dd.MM.yyyy}";
+        }
+
+        if (UpdateChecker.Normalize(r.Version) == current && r.IsBeta == AppUpdater.IsBetaBuild)
+        {
+            label += "  (installiert)";
+        }
+
+        return label;
+    }
+
+    private void OtherVersionCombo_Changed(object sender, SelectionChangedEventArgs e) =>
+        InstallOtherVersionButton.IsEnabled = OtherVersionCombo.SelectedItem is VersionItem;
+
+    private async void InstallOtherVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (OtherVersionCombo.SelectedItem is VersionItem item && Application.Current.MainWindow is MainWindow window)
+        {
+            await window.InstallUpdateAsync(item.Release, chosenVersion: true);
+        }
+    }
+
     private sealed record TierItem(DiscordTier Tier, string Label);
 
     // ---------- Tonspur-Namen ----------
