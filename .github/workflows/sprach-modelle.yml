@@ -1,0 +1,53 @@
+name: Sprachmodelle spiegeln
+
+# Legt die Modelle für Untertitel einmalig als Release „sprach-modelle-1“ ab (Vorabversion, nie „latest“,
+# damit der Update-Knopf sie ignoriert). Clippy lädt sie von dort erst beim ersten Erkennen.
+#  - Whisper small (q5_1) = „Schnell“, Whisper large-v3-turbo (q5_0) = „Genau“ (OpenAI, MIT; ggml-Fassung von whisper.cpp, MIT)
+#  - WeSpeaker ResNet34 (VoxCeleb, Apache 2.0; ONNX-Fassung von sherpa-onnx) = Stimmen unterscheiden
+# Die Prüfsummen müssen zu Core/Media/Speech/SpeechModels.cs passen.
+# Läuft nur, wenn sich diese Datei ändert; ist alles schon da, passiert nichts.
+on:
+  pull_request:
+    paths: [".github/workflows/sprach-modelle.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  spiegeln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: sprach-modelle-1
+    steps:
+      - name: Modelle laden und ablegen
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          if [ "$(gh api "repos/$repo/releases/tags/$TAG" --jq '.assets | length' 2>/dev/null || echo 0)" -ge 4 ]; then
+            echo "Modelle liegen schon im Release $TAG."
+            exit 0
+          fi
+          mkdir m && cd m
+          hf=https://huggingface.co/ggerganov/whisper.cpp/resolve/main
+          curl -fsSL -o ggml-small-q5_1.bin "$hf/ggml-small-q5_1.bin"
+          curl -fsSL -o ggml-large-v3-turbo-q5_0.bin "$hf/ggml-large-v3-turbo-q5_0.bin"
+          curl -fsSL -o wespeaker_en_voxceleb_resnet34.onnx \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx
+          cat > erwartet.txt <<'EOF'
+          ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  ggml-small-q5_1.bin
+          394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  ggml-large-v3-turbo-q5_0.bin
+          6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  wespeaker_en_voxceleb_resnet34.onnx
+          EOF
+          sed -i 's/^ *//' erwartet.txt
+          sha256sum -c erwartet.txt
+          mv erwartet.txt SHA256SUMS.txt
+          ls -la
+          if ! gh release view "$TAG" -R "$repo" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$repo" --prerelease --latest=false \
+              --title "Sprachmodelle für Untertitel (nicht installieren)" \
+              --notes "Modelle für Clippys Untertitel. Whisper small/large-v3-turbo (OpenAI, MIT; ggml von whisper.cpp, MIT), WeSpeaker ResNet34 VoxCeleb (Apache 2.0, ONNX von sherpa-onnx). Kein Programm-Update."
+          fi
+          gh release upload "$TAG" -R "$repo" --clobber *

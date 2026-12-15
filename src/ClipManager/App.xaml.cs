@@ -88,6 +88,14 @@ public partial class App : Application
     public static string Sam2Folder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipManager", "ki", "sam2");
 
+    /// <summary>Sprachmodelle für Untertitel (Whisper, Stimmen-Erkennung), werden beim ersten Erkennen geladen.</summary>
+    public static string SpeechFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipManager", "ki", "sprache");
+
+    /// <summary>Eigene Schriften für Untertitel (Kopien).</summary>
+    public static string CaptionFontFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipManager", "Schriften");
+
     private static Task<FfmpegStatus>? _ffmpegStatus;
 
     /// <summary>FFmpeg- und GPU-Prüfung, nur einmal pro Programmstart (der GPU-Test dauert ein paar Sekunden).</summary>

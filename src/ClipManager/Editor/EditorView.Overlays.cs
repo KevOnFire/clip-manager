@@ -81,6 +81,10 @@ public partial class EditorView
             {
                 OpenSoundCard(id);
             }
+            else if (id != null && _timeline?.FindOverlay(id) is { IsSubtitle: true })
+            {
+                OpenSubtitleCard(id);
+            }
         };
         TimelineView.OverlayMenuRequested += (_, id) => ShowOverlayMenu(id);
         TimelineView.OverlayHovered += (_, id) => SetHoverOverlay(id, fromTimeline: true);
@@ -263,6 +267,7 @@ public partial class EditorView
         }
 
         SyncSoundCard();
+        SyncSubtitleCard();
 
         if (_hoverOverlay != null && !seen.Contains(_hoverOverlay))
         {
@@ -293,6 +298,7 @@ public partial class EditorView
         UpdateSelectionFrame();
         UpdateLayerDims(pos);
         UpdateZoomVisuals(pos);
+        UpdateCaptionLayer(pos);
     }
 
     /// <summary>GIF einmal in Einzelbilder zerlegen (im Hintergrund), danach bewegt es sich in der Vorschau.</summary>
@@ -346,6 +352,8 @@ public partial class EditorView
         BuildLayerList();
         UpdateZoomVisuals();
         SyncSoundCard();
+        SyncSubtitleCard();
+        UpdateCaptionLayer(Position, force: true);
     }
 
     private void SetHoverOverlay(string? id, bool fromTimeline)
@@ -997,7 +1005,7 @@ public partial class EditorView
         OverlayPropsPanel.Children.Clear();
         _overlayTextBox = null;
         var item = _selectedOverlay != null ? _timeline?.FindOverlay(_selectedOverlay) : null;
-        if ((item == null && !_penMode) || item is { IsSound: true })
+        if ((item == null && !_penMode) || item is { IsSound: true } or { IsSubtitle: true })
         {
             // Sounds werden in ihrer eigenen kleinen Karte bearbeitet.
             OverlayPropsBar.Visibility = Visibility.Collapsed;
@@ -1477,7 +1485,7 @@ public partial class EditorView
             dock.Children.Add(number);
             dock.Children.Add(new TextBlock
             {
-                Text = item.IsSound ? "♪ " + item.Label : item.Label,
+                Text = item.IsSound ? "♪ " + item.Label : item.IsSubtitle ? "CC " + item.Label : item.Label,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1533,6 +1541,10 @@ public partial class EditorView
         if (_timeline.FindOverlay(id) is { IsSound: true })
         {
             OpenSoundCard(id);
+        }
+        else if (_timeline.FindOverlay(id) is { IsSubtitle: true })
+        {
+            OpenSubtitleCard(id);
         }
 
         // SelectOverlay baut die Liste neu, deshalb die neue Zeile suchen
@@ -1631,6 +1643,15 @@ public partial class EditorView
         }
 
         SelectOverlay(id);
+        if (item.IsSubtitle)
+        {
+            // Untertitel: wie beim Sound nur Bearbeiten (Karte) oder Löschen
+            ShowMenu(
+                ("Bearbeiten", Wpf.Ui.Controls.SymbolRegular.Edit24, () => OpenSubtitleCard(id)),
+                ("Untertitel löschen", Wpf.Ui.Controls.SymbolRegular.Delete24, () => DeleteSubtitle(id)));
+            return;
+        }
+
         if (item.IsSound)
         {
             // Sound: nur Bearbeiten (Karte) oder Löschen (Kev 13.12.2026)
@@ -1726,6 +1747,7 @@ public partial class EditorView
             ("Text hier einfügen", Wpf.Ui.Controls.SymbolRegular.TextT24, () => AddOverlay(OverlayKind.Text, start, end)),
             ("Bild hier einfügen …", Wpf.Ui.Controls.SymbolRegular.ImageAdd24, () => AddOverlay(OverlayKind.Image, start, end)),
             ("Sound hier einfügen …", Wpf.Ui.Controls.SymbolRegular.MusicNote224, () => _ = AddSoundAsync(start, end)),
+            ("Untertitel hier einfügen", Wpf.Ui.Controls.SymbolRegular.ClosedCaption24, () => AddSubtitle(start, end)),
             ("Ab hier abspielen", Wpf.Ui.Controls.SymbolRegular.Play24, () =>
             {
                 Seek(start);

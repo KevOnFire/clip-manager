@@ -199,7 +199,7 @@ public sealed class CaptionData
             s.Name ??= "";
         }
 
-        Font = CaptionFonts.Find(Font).Id;
+        Font = CaptionFonts.IsCustom(Font) ? Font : CaptionFonts.Find(Font).Id;
         Size = Math.Clamp(Finite(Size, 64), MinSize, MaxSize);
         Outline = Math.Clamp(Finite(Outline, 4), 0, MaxOutline);
         Color = OverlayItem.NormalizeColor(Color);
@@ -256,6 +256,15 @@ public static class CaptionFonts
         new CaptionFont("creepster", "Creepster", "Creepster", "Horror", 1.15),
         new CaptionFont("nosifer", "Nosifer", "Nosifer", "Horror", 0.65),
     };
+
+    /// <summary>Eigene Schrift-Datei: Id = „datei:“ + Dateiname im Schriften-Ordner.</summary>
+    public const string CustomPrefix = "datei:";
+
+    public static bool IsCustom(string? id) => id != null && id.StartsWith(CustomPrefix, StringComparison.Ordinal) && id.Length > CustomPrefix.Length;
+
+    public static string CustomId(string fileName) => CustomPrefix + fileName;
+
+    public static string CustomFile(string id) => id[CustomPrefix.Length..];
 
     public static CaptionFont Find(string? id) => All.FirstOrDefault(f => f.Id == id) ?? All.First(f => f.Id == Default);
 

@@ -183,6 +183,15 @@ public sealed class AppSettings
     /// </summary>
     public bool Sam2Tracking { get; set; }
 
+    /// <summary>Untertitel: Name für die eigene Mikro-Spur (Standard „Ich“, wird beim Umbenennen gemerkt).</summary>
+    public string CaptionMyName { get; set; } = "Ich";
+
+    /// <summary>Untertitel: zuletzt benutztes Aussehen und Erkennungs-Einstellungen (ohne Text), Vorlage für neue.</summary>
+    public Editing.CaptionData? CaptionStyle { get; set; }
+
+    /// <summary>Untertitel: eigene Schrift-Dateien (Kopien unter %AppData%\ClipManager\Schriften).</summary>
+    public List<string> CaptionCustomFonts { get; set; } = new();
+
     /// <summary>VST3-Plugins im Editor (FX-Knöpfe, Plugin-Bereiche). Standard aus, nicht jeder braucht das (Kev 13.12.2026).</summary>
     public bool VstPlugins { get; set; }
 

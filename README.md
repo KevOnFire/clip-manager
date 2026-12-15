@@ -57,6 +57,8 @@ Credits to Yippie for the Logo and the Name.
 
 "Sneaky Snitch" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/
 
+Untertitel: [Whisper](https://github.com/openai/whisper) von OpenAI (MIT) über [whisper.cpp](https://github.com/ggml-org/whisper.cpp) und [Whisper.net](https://github.com/sandrohanea/whisper.net) (MIT), Stimmen-Erkennung [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34 (Apache 2.0, ONNX-Fassung von [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)). Schriften von [Google Fonts](https://fonts.google.com) unter SIL Open Font License 1.1 bzw. Apache 2.0 (Lizenztexte in `src/ClipManager/Fonts/Lizenzen`).
+
 ## Für Entwickler
 
 Ausführliche Übergabe für Agents und Entwickler: [CLAUDE.md](CLAUDE.md).

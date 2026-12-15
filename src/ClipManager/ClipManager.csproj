@@ -54,4 +54,15 @@
   <ItemGroup>
     <ProjectReference Include="..\ClipManager.Core\ClipManager.Core.csproj" />
   </ItemGroup>
+  <!--
+    Whisper (Untertitel): die Pakete legen ihre DLLs unter runtimes/(vulkan/)win-x64 ab und Whisper.net lädt sie
+    per Pfad. Deshalb nicht in die Einzel-exe packen, sondern lose daneben lassen; nur win-x64 mitnehmen.
+  -->
+  <Target Name="WhisperLoseDateien" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_WhisperFremd Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('whisper')) and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('win-x64/'))" />
+      <ResolvedFileToPublish Remove="@(_WhisperFremd)" />
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('whisper'))" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 </Project>

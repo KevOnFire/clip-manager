@@ -140,6 +140,17 @@ public class CaptionTests
     }
 
     [Fact]
+    public void Normalize_KeepsCustomFontFile()
+    {
+        var data = new CaptionData { Font = CaptionFonts.CustomId("MeineSchrift.ttf") };
+        data.Normalize();
+        Assert.True(CaptionFonts.IsCustom(data.Font));
+        Assert.Equal("MeineSchrift.ttf", CaptionFonts.CustomFile(data.Font));
+        Assert.False(CaptionFonts.IsCustom("datei:"));
+        Assert.False(CaptionFonts.IsCustom("bangers"));
+    }
+
+    [Fact]
     public void Fonts_HaveUniqueIdsAndKnownCategories()
     {
         Assert.Equal(CaptionFonts.All.Count, CaptionFonts.All.Select(f => f.Id).Distinct().Count());

@@ -95,6 +95,7 @@ public partial class SettingsView : UserControl
             VstSwitch.IsChecked = s.VstPlugins;
             Sam2Switch.IsChecked = s.Sam2Tracking && Sam2Models.IsInstalled(App.Sam2Folder);
             ShowSam2State();
+            ShowSpeechState();
             AudioCacheLimitSlider.Value = Math.Clamp(s.AudioCacheMaxGb, 1, 50);
             AudioCacheLimitText.Text = $"{AudioCacheLimitSlider.Value:0} GB";
             ShowCacheFolder();
@@ -250,6 +251,36 @@ public partial class SettingsView : UserControl
         "Dafür lädt Clippy einmalig ca. 190 MB herunter (Lizenz: Apache 2.0, frei nutzbar). " +
         "Mit einer Grafikkarte dauert das Verfolgen ein paar Sekunden, ohne starke Grafikkarte kann es bei langen Stellen mehrere Minuten dauern.\n\n" +
         "Ausschalten geht jederzeit, dann nimmt Clippy wieder die kleine, schnelle KI. Die Dateien kannst du hier auch wieder löschen.";
+
+    /// <summary>Untertitel: wie viel Platz die Sprachmodelle brauchen, Löschen-Knopf.</summary>
+    private void ShowSpeechState()
+    {
+        var bytes = ClipManager.Core.Media.Speech.SpeechModels.InstalledBytes(App.SpeechFolder);
+        SpeechRemoveButton.Visibility = bytes > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SpeechStatusText.Text = bytes > 0
+            ? $"Heruntergeladen: {ClipManager.Core.Media.Speech.SpeechModels.SizeText(bytes)}."
+            : "Noch keine Sprachmodelle geladen (Schnell ~190 MB, Genau ~570 MB, Stimmen ~27 MB).";
+    }
+
+    private async void SpeechRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await Dialogs.ConfirmAsync("Sprachmodelle löschen?", "Die Sprachmodelle für Untertitel werden gelöscht. Schon erkannte Untertitel bleiben. Beim nächsten Erkennen lädt Clippy sie wieder.", "Löschen"))
+        {
+            return;
+        }
+
+        try
+        {
+            ClipManager.Core.Media.Speech.SpeechModels.Remove(App.SpeechFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Sprachmodelle löschen fehlgeschlagen", ex);
+            await Dialogs.ErrorAsync("Die Sprachmodelle konnten nicht gelöscht werden: " + ex.Message);
+        }
+
+        ShowSpeechState();
+    }
 
     private void ShowSam2State()
     {

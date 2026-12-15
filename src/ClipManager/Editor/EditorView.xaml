@@ -225,6 +225,8 @@
                     <Canvas x:Name="OverlayEditCanvas" />
                     <!-- Strich, der gerade mit dem Stift gemalt wird -->
                     <Canvas x:Name="PenCanvas" IsHitTestVisible="False" />
+                    <!-- Untertitel: liegen über dem Zoom (werden nicht mit vergrößert), im Video nach oben/unten ziehbar -->
+                    <editor:CaptionView x:Name="CaptionLayer" />
                     <!-- Zoom: Ausschnitt der gewählten Raute (ziehen = verschieben, Ecke = Größe, Klick daneben = Mitte dorthin) -->
                     <Canvas
                         x:Name="ZoomEditCanvas"
@@ -461,6 +463,9 @@
                             </Button>
                             <Button Click="AddSound_Click" Style="{StaticResource RoundToolButton}" ToolTip="Sound (mp3, wav, Ton aus Videos …)">
                                 <Path Data="M9,18 V6 L20,4 V16 M9,18 A2.5,2.5 0 1 1 8.99,18 M20,16 A2.5,2.5 0 1 1 19.99,16" Style="{StaticResource ToolIcon}" />
+                            </Button>
+                            <Button Click="AddSubtitle_Click" Style="{StaticResource RoundToolButton}" ToolTip="Untertitel (Sprache automatisch erkennen)">
+                                <Path Data="M3,6 H21 V18 H3 Z M6,14 H11 M13,14 H18 M6,11 H9 M11,11 H18" Style="{StaticResource ToolIcon}" />
                             </Button>
                         </StackPanel>
                     </Border>
@@ -1700,6 +1705,82 @@
                     </DockPanel>
                     <StackPanel x:Name="SoundCardPanel" />
                 </StackPanel>
+            </Border>
+            <!-- Untertitel: Karte oben rechts über dem Video (Linksklick auf den lila Balken, Rechtsklick → Bearbeiten) -->
+            <Border
+                x:Name="SubtitleCard"
+                Width="440"
+                Padding="14,10,14,12"
+                Background="#F526262B"
+                BorderBrush="#3A3A42"
+                BorderThickness="1"
+                CornerRadius="12"
+                TextElement.FontSize="13"
+                TextElement.Foreground="#F2F2F4"
+                Visibility="Collapsed">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="24" Opacity="0.55" ShadowDepth="4" />
+                </Border.Effect>
+                <DockPanel>
+                    <DockPanel Margin="0,0,0,8" DockPanel.Dock="Top">
+                        <ui:Button
+                            Width="30"
+                            Height="28"
+                            Padding="0"
+                            Click="SubtitleClose_Click"
+                            DockPanel.Dock="Right"
+                            FontSize="12"
+                            Focusable="False"
+                            Icon="{ui:SymbolIcon Dismiss24}"
+                            ToolTip="Fertig (Esc)" />
+                        <ui:Button
+                            Width="30"
+                            Height="28"
+                            Margin="0,0,6,0"
+                            Padding="0"
+                            Click="SubtitleDelete_Click"
+                            DockPanel.Dock="Right"
+                            FontSize="12"
+                            Focusable="False"
+                            Icon="{ui:SymbolIcon Delete24}"
+                            ToolTip="Untertitel löschen" />
+                        <Border
+                            Width="30"
+                            Height="30"
+                            Margin="0,0,10,0"
+                            Background="#8F7CFF"
+                            CornerRadius="7"
+                            DockPanel.Dock="Left">
+                            <ui:SymbolIcon
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="White"
+                                Symbol="ClosedCaption24" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontWeight="SemiBold" Text="Untertitel" />
+                            <TextBlock
+                                x:Name="SubtitleCardInfo"
+                                FontSize="12"
+                                Foreground="#A5A5AD"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- Reiter: Erkennen / Text / Sprecher / Aussehen -->
+                    <UniformGrid
+                        x:Name="SubtitleTabs"
+                        Margin="0,0,0,10"
+                        Columns="4"
+                        DockPanel.Dock="Top" />
+                    <ScrollViewer
+                        x:Name="SubtitleScroll"
+                        Focusable="False"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="SubtitleCardPanel" Margin="0,0,4,0" />
+                    </ScrollViewer>
+                </DockPanel>
             </Border>
         </Canvas>
     </Grid>
