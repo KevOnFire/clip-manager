@@ -951,7 +951,7 @@
                                 <TextBlock
                                     Margin="0,8,0,0"
                                     Style="{StaticResource Hint}"
-                                    Text="KI fürs Verfolgen: VitTrack aus dem OpenCV Zoo und SAM 2.1 von Meta (ONNX-Fassung von square-zero-labs), beide unter Apache-Lizenz 2.0. Untertitel: Whisper von OpenAI (MIT) über whisper.cpp und Whisper.net (MIT), Stimmen-Erkennung WeSpeaker (Apache 2.0, über sherpa-onnx). Schriften von Google Fonts (SIL Open Font License bzw. Apache 2.0, Lizenzen im Programmordner unter Fonts\Lizenzen)."
+                                    Text="KI fürs Verfolgen: VitTrack aus dem OpenCV Zoo und SAM 2.1 von Meta (ONNX-Fassung von square-zero-labs), beide unter Apache-Lizenz 2.0. Untertitel: Whisper von OpenAI (MIT) über whisper.cpp und Whisper.net (MIT), für Deutsch whisper-large-v3-turbo-german von primeline (Apache 2.0), Stimmen-Erkennung WeSpeaker (Apache 2.0, über sherpa-onnx). Schriften von Google Fonts (SIL Open Font License bzw. Apache 2.0, Lizenzen im Programmordner unter Fonts\Lizenzen)."
                                     TextWrapping="Wrap" />
                                 <ui:Button
                                     Margin="0,10,0,0"

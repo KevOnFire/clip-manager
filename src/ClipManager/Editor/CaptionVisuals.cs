@@ -107,15 +107,17 @@ public static class CaptionVisuals
 
     public static Color ColorOf(string? hex) => OverlayVisuals.ParseColor(hex ?? "#FFFFFF");
 
-    private sealed record Token(string Text, Brush Fill, bool Visible, bool Current, int Line);
+    private sealed record Token(string Text, Color Fill, CaptionLook Look, int Line);
 
     /// <summary>Ergebnis: Zeichnung im Bild-Koordinatensystem und der Bereich, den sie bedeckt.</summary>
     public sealed record Layout(DrawingGroup Drawing, Rect Bounds);
 
     /// <summary>
-    /// Untertitel für die angezeigten Zeilen in einem Bild der Größe w×h zeichnen.
+    /// Untertitel für die angezeigten Zeilen zur Zeit t in einem Bild der Größe w×h zeichnen. Jedes Wort bekommt sein
+    /// Aussehen aus <see cref="CaptionTiming.Looks"/> (einblenden, ploppen, gleiten, leuchten), die Plätze bleiben fest,
+    /// damit nichts springt, wenn Wörter dazukommen.
     /// </summary>
-    public static Layout? Build(CaptionData data, IReadOnlyList<CaptionShown> shown, double w, double h, double pixelsPerDip = 1)
+    public static Layout? Build(CaptionData data, IReadOnlyList<CaptionShown> shown, double t, double w, double h, double pixelsPerDip = 1)
     {
         if (shown.Count == 0 || w < 2 || h < 2)
         {
@@ -126,7 +128,7 @@ public static class CaptionVisuals
         var family = FamilyOf(data.Font);
         var typeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         var size = Math.Max(4, data.Size * ScaleOf(data.Font) * scale);
-        var baseBrush = Frozen(ColorOf(data.Color));
+        var baseColor = ColorOf(data.Color);
 
         // Wörter aller Zeilen in Bausteine zerlegen
         var tokens = new List<Token>();
@@ -139,17 +141,19 @@ public static class CaptionVisuals
             }
 
             var line = data.Lines[s.Line];
-            var speakerBrush = Frozen(ColorOf(data.FindSpeaker(line.Speaker)?.Color ?? "#FFD54A"));
-            if (data.Names && data.FindSpeaker(line.Speaker) is { Name: { Length: > 0 } name })
+            var looks = CaptionTiming.Looks(data, s.Line, t);
+            var speakerColor = ColorOf(data.FindSpeaker(line.Speaker)?.Color ?? "#FFD54A");
+            if (data.Names && data.FindSpeaker(line.Speaker) is { Name: { Length: > 0 } name } && looks.Length > 0)
             {
-                tokens.Add(new Token(Shape(name, data) + ":", speakerBrush, true, false, li));
+                var first = looks[0];
+                var nameLook = data.Mode == CaptionMode.Word ? first with { Scale = 1, Glow = 0 } : first with { Glow = 0 };
+                tokens.Add(new Token(Shape(name, data) + ":", speakerColor, nameLook, li));
             }
 
             for (var wi = 0; wi < line.Words.Count; wi++)
             {
-                var current = wi == s.Current && data.Mode != CaptionMode.Line;
-                var visible = data.Mode != CaptionMode.Word || wi < s.Spoken;
-                tokens.Add(new Token(Shape(line.Words[wi].Text, data), current ? speakerBrush : baseBrush, visible, current, li));
+                var look = looks[wi];
+                tokens.Add(new Token(Shape(line.Words[wi].Text, data), Mix(baseColor, speakerColor, look.Glow), look, li));
             }
         }
 
@@ -205,36 +209,54 @@ public static class CaptionVisuals
             var total = widths.Sum() + space * (rows[r].Count - 1);
             var x = (w - total) / 2;
             var rowRect = new Rect(x, y, total, rowHeight);
-            if (data.Box && rows[r].Any(t => t.Token.Visible))
+            var rowOpacity = rows[r].Max(t => t.Token.Look.Opacity);
+            if (data.Box && rowOpacity > 0.005)
             {
                 var pad = size * 0.22;
                 var box = new Rect(rowRect.X - pad, rowRect.Y - pad * 0.3, rowRect.Width + pad * 2, rowRect.Height + pad * 0.6);
-                using var ctx = boxes.Open();
-                ctx.DrawRoundedRectangle(Frozen(Color.FromArgb(0xB4, 0, 0, 0)), null, box, size * 0.18, size * 0.18);
+                var boxGroup = new DrawingGroup { Opacity = rowOpacity };
+                using (var ctx = boxGroup.Open())
+                {
+                    ctx.DrawRoundedRectangle(Frozen(Color.FromArgb(0xB4, 0, 0, 0)), null, box, size * 0.18, size * 0.18);
+                }
+
+                boxes.Children.Add(boxGroup);
                 bounds.Union(box);
             }
 
             for (var i = 0; i < rows[r].Count; i++)
             {
                 var (token, text) = rows[r][i];
-                if (token.Visible)
+                var look = token.Look;
+                if (look.Opacity > 0.005)
                 {
                     var origin = new Point(x, y + (rowHeight - text.Height) / 2);
                     var geometry = text.BuildGeometry(origin);
-                    if (token.Current)
+                    var center = new Point(x + widths[i] / 2, y + rowHeight / 2);
+                    var transform = new TransformGroup();
+                    if (Math.Abs(look.Scale - 1) > 0.0005)
                     {
-                        // Aktuelles Wort etwas größer (um seine Mitte)
-                        var center = new Point(x + widths[i] / 2, y + rowHeight / 2);
-                        geometry.Transform = new ScaleTransform(1.1, 1.1, center.X, center.Y);
+                        transform.Children.Add(new ScaleTransform(look.Scale, look.Scale, center.X, center.Y));
+                    }
+
+                    if (Math.Abs(look.Offset) > 0.0005)
+                    {
+                        transform.Children.Add(new TranslateTransform(0, look.Offset * size));
+                    }
+
+                    if (transform.Children.Count > 0)
+                    {
+                        geometry.Transform = transform;
                     }
 
                     geometry.Freeze();
+                    var opacity = Math.Clamp(look.Opacity, 0, 1);
                     if (pen != null)
                     {
-                        outlines.Children.Add(new GeometryDrawing(null, pen, geometry));
+                        outlines.Children.Add(Faded(new GeometryDrawing(null, pen, geometry), opacity));
                     }
 
-                    fills.Children.Add(new GeometryDrawing(token.Fill, null, geometry));
+                    fills.Children.Add(Faded(new GeometryDrawing(Frozen(token.Fill), null, geometry), opacity));
                     var b = geometry.Bounds;
                     if (!b.IsEmpty)
                     {
@@ -260,6 +282,35 @@ public static class CaptionVisuals
         }
 
         return new Layout(group, bounds);
+    }
+
+    private static Drawing Faded(Drawing drawing, double opacity)
+    {
+        if (opacity >= 0.999)
+        {
+            return drawing;
+        }
+
+        var group = new DrawingGroup { Opacity = opacity };
+        group.Children.Add(drawing);
+        return group;
+    }
+
+    private static Color Mix(Color a, Color b, double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        if (t <= 0)
+        {
+            return a;
+        }
+
+        if (t >= 1)
+        {
+            return b;
+        }
+
+        byte L(byte x, byte y) => (byte)Math.Round(x + (y - x) * t);
+        return Color.FromArgb(L(a.A, b.A), L(a.R, b.R), L(a.G, b.G), L(a.B, b.B));
     }
 
     /// <summary>Bereich, in dem die Untertitel liegen (zum Anfassen in der Vorschau), auch wenn gerade nichts gesagt wird.</summary>
@@ -306,7 +357,7 @@ public static class CaptionVisuals
         {
             if (!layouts.ContainsKey(state.Key))
             {
-                var layout = Build(data, state.Lines, width, height);
+                var layout = Build(data, state.Lines, state.Time, width, height);
                 layouts[state.Key] = layout;
                 if (layout != null)
                 {
@@ -411,7 +462,7 @@ public sealed class CaptionView : FrameworkElement
     public void Show(OverlayItem? item, double t, bool force = false)
     {
         var shown = item != null ? CaptionTiming.At(item, t) : Array.Empty<CaptionShown>();
-        var key = item == null ? "" : $"{item.Id}:{string.Join('|', shown)}:{ActualWidth:0}x{ActualHeight:0}:{Selected}";
+        var key = item?.Caption is { } d ? $"{item.Id}:{CaptionTiming.KeyOf(d, shown, t)}:{ActualWidth:0}x{ActualHeight:0}:{Selected}" : "";
         if (!force && key == _key && ReferenceEquals(item, _item))
         {
             return;
@@ -420,7 +471,7 @@ public sealed class CaptionView : FrameworkElement
         _item = item;
         _key = key;
         _layout = item?.Caption is { } data
-            ? CaptionVisuals.Build(data, shown, ActualWidth, ActualHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+            ? CaptionVisuals.Build(data, shown, t, ActualWidth, ActualHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip)
             : null;
         InvalidateVisual();
     }

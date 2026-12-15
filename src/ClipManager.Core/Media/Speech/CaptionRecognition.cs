@@ -43,10 +43,22 @@ public static class CaptionRecognition
     public static List<int> DefaultSingleSpeakerTracks(IReadOnlyList<string> names) =>
         Enumerable.Range(0, names.Count).Where(i => IsMicName(names[i])).ToList();
 
+    private static bool GermanWindows => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
+
     /// <summary>Neues Untertitel-Objekt mit Vorgaben für diesen Clip.</summary>
     public static CaptionData NewData(IReadOnlyList<string> trackNames, CaptionData? template = null)
     {
-        var data = template?.Clone() ?? new CaptionData();
+        var data = template?.Clone() ?? new CaptionData
+        {
+            // Deutsches Windows: gleich Deutsch (dann nimmt „Genau“ das deutsche Modell)
+            Language = GermanWindows ? "de" : "auto",
+        };
+        if (data.Language == "auto" && GermanWindows)
+        {
+            data.Language = "de"; // früher Standard „Automatisch“; Deutsch nimmt bei „Genau“ das bessere deutsche Modell
+        }
+
+        data.Diarize = true;
         data.Lines.Clear();
         data.Speakers.Clear();
         data.RecognizedStart = null;
@@ -88,7 +100,7 @@ public static class CaptionRecognition
                 continue;
             }
 
-            var single = settings.SingleSpeakerTracks.Contains(track.Track) || !settings.Diarize || diarize == null;
+            var single = settings.SingleSpeakerTracks.Contains(track.Track) || diarize == null;
             int[] labels;
             if (single)
             {
@@ -152,13 +164,111 @@ public static class CaptionRecognition
             });
         }
 
-        result.Lines = lines.OrderBy(l => l.Start).ToList();
+        result.Lines = Regroup(lines);
         result.Speakers = speakers;
         result.RecognizedStart = from;
         result.RecognizedEnd = to;
         result.Normalize();
         progress?.Report(new CaptionProgress(1, "Fertig"));
         return result;
+    }
+
+    /// <summary>Höchstens so viele Wörter / Zeichen in einer Zeile.</summary>
+    public const int MaxLineWords = 8;
+    public const int MaxLineChars = 42;
+
+    /// <summary>
+    /// Whisper trennt Zeilen oft mitten im Satz („… ich sehe / ihn genau.“) oder lässt ein einzelnes Wort allein stehen.
+    /// Hier werden Zeilen derselben Person ohne Pause zusammengelegt und neu getrennt: am Satzende, sonst am letzten Komma,
+    /// höchstens <see cref="MaxLineWords"/> Wörter, kein Wort allein am Ende. Das liest sich ruhiger.
+    /// </summary>
+    public static List<CaptionLine> Regroup(IReadOnlyList<CaptionLine> lines)
+    {
+        var result = new List<CaptionLine>();
+        foreach (var bySpeaker in lines.GroupBy(l => l.Speaker))
+        {
+            var ordered = bySpeaker.OrderBy(l => l.Start).ToList();
+            var run = new List<CaptionWord>();
+            CaptionLine? last = null;
+            foreach (var line in ordered)
+            {
+                if (last != null && line.Start - last.End > 0.35)
+                {
+                    result.AddRange(Split(run, bySpeaker.Key));
+                    run = new List<CaptionWord>();
+                }
+
+                run.AddRange(line.Words.Select(w => w.Clone()));
+                last = line;
+            }
+
+            result.AddRange(Split(run, bySpeaker.Key));
+        }
+
+        return result.OrderBy(l => l.Start).ToList();
+    }
+
+    private static bool EndsSentence(string word) => word.Length > 0 && ".!?…".Contains(word[^1]);
+
+    private static bool EndsClause(string word) => word.Length > 0 && ",;:".Contains(word[^1]);
+
+    private static IEnumerable<CaptionLine> Split(List<CaptionWord> words, string speaker)
+    {
+        var chunks = new List<List<CaptionWord>>();
+        var current = new List<CaptionWord>();
+        void Flush(int count)
+        {
+            if (count > 0)
+            {
+                chunks.Add(current.Take(count).ToList());
+                current = current.Skip(count).ToList();
+            }
+        }
+
+        foreach (var word in words)
+        {
+            if (current.Count > 0 && word.Start - current[^1].End > 0.7)
+            {
+                Flush(current.Count);
+            }
+
+            current.Add(word);
+            var chars = current.Sum(w => w.Text.Length + 1);
+            if (EndsSentence(word.Text) && current.Count >= 2)
+            {
+                Flush(current.Count);
+            }
+            else if (current.Count >= MaxLineWords || chars >= MaxLineChars)
+            {
+                // Am letzten Komma trennen, wenn davor mindestens 3 Wörter stehen
+                var cut = current.Count;
+                for (var j = current.Count - 1; j >= 3; j--)
+                {
+                    if (EndsClause(current[j - 1].Text))
+                    {
+                        cut = j;
+                        break;
+                    }
+                }
+
+                Flush(cut);
+            }
+        }
+
+        Flush(current.Count);
+
+        // Kurzer Rest (1–2 Wörter) am Ende: an die Zeile davor hängen, wenn sie direkt davor kommt
+        if (chunks.Count >= 2 && chunks[^1].Count <= 2 && chunks[^2].Count + chunks[^1].Count <= MaxLineWords + 3
+            && chunks[^1][0].Start - chunks[^2][^1].End < 0.5 && !EndsSentence(chunks[^2][^1].Text))
+        {
+            chunks[^2].AddRange(chunks[^1]);
+            chunks.RemoveAt(chunks.Count - 1);
+        }
+
+        foreach (var chunk in chunks.Where(c => c.Count > 0))
+        {
+            yield return new CaptionLine { Start = chunk[0].Start, End = Math.Max(chunk[0].Start, chunk[^1].End), Speaker = speaker, Words = chunk };
+        }
     }
 
     /// <summary>Pause, ab der ein neuer Redeabschnitt beginnt (vielleicht eine andere Person).</summary>

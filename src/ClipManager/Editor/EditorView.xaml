@@ -1709,76 +1709,283 @@
             <!-- Untertitel: Karte oben rechts über dem Video (Linksklick auf den lila Balken, Rechtsklick → Bearbeiten) -->
             <Border
                 x:Name="SubtitleCard"
-                Width="440"
-                Padding="14,10,14,12"
-                Background="#F526262B"
-                BorderBrush="#3A3A42"
+                Width="430"
+                Background="#F7202027"
+                BorderBrush="#34343F"
                 BorderThickness="1"
-                CornerRadius="12"
+                CornerRadius="14"
                 TextElement.FontSize="13"
                 TextElement.Foreground="#F2F2F4"
                 Visibility="Collapsed">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="24" Opacity="0.55" ShadowDepth="4" />
+                    <DropShadowEffect BlurRadius="28" Opacity="0.6" ShadowDepth="6" />
                 </Border.Effect>
+                <Border.Resources>
+                    <!-- Umschalter-Segment: gewählt = etwas helleres Grau, keine Akzentfarbe -->
+                    <Style x:Key="CcSeg" TargetType="ToggleButton">
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Foreground" Value="#A9A7B6" />
+                        <Setter Property="FontSize" Value="12.5" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                        <Setter Property="MinHeight" Value="30" />
+                        <Setter Property="Padding" Value="6,0" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bg" Padding="{TemplateBinding Padding}" Background="Transparent" CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#26262E" />
+                                            <Setter Property="Foreground" Value="#E6E5EE" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#383844" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.4" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <!-- Kachel (Schrift, Vorlage): gewählt = Rand in Akzentfarbe -->
+                    <Style x:Key="CcTile" TargetType="ToggleButton">
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Foreground" Value="White" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border
+                                        x:Name="Bg"
+                                        Padding="{TemplateBinding Padding}"
+                                        Background="#18181D"
+                                        BorderBrush="Transparent"
+                                        BorderThickness="1.5"
+                                        CornerRadius="10">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="BorderBrush" Value="#3E3E4A" />
+                                            <Setter TargetName="Bg" Property="Background" Value="#1D1D23" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <!-- Runder Chip (Schrift-Kategorien) -->
+                    <Style x:Key="CcPill" TargetType="ToggleButton">
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Foreground" Value="#A9A7B6" />
+                        <Setter Property="FontSize" Value="12" />
+                        <Setter Property="Height" Value="28" />
+                        <Setter Property="Padding" Value="11,0" />
+                        <Setter Property="Margin" Value="0,0,6,0" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border
+                                        x:Name="Bg"
+                                        Padding="{TemplateBinding Padding}"
+                                        Background="Transparent"
+                                        BorderBrush="#34343F"
+                                        BorderThickness="1"
+                                        CornerRadius="14">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Foreground" Value="#E6E5EE" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#383844" />
+                                            <Setter TargetName="Bg" Property="BorderBrush" Value="#383844" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <!-- Unauffälliger Knopf (Löschen, Schließen, Auge, Zeit …) -->
+                    <Style x:Key="CcGhost" TargetType="Button">
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Foreground" Value="#B9B7C6" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="Padding" Value="6,0" />
+                        <Setter Property="MinHeight" Value="28" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border
+                                        x:Name="Bg"
+                                        Padding="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#2C2C35" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.4" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <!-- Textfeld, das wie Text aussieht und erst beim Drüberfahren/Tippen ein Feld wird -->
+                    <Style x:Key="CcInline" TargetType="TextBox">
+                        <Setter Property="Foreground" Value="#F2F2F4" />
+                        <Setter Property="CaretBrush" Value="White" />
+                        <Setter Property="SelectionBrush" Value="#8F7CFF" />
+                        <Setter Property="FontSize" Value="13.5" />
+                        <Setter Property="Padding" Value="6,4" />
+                        <Setter Property="TextWrapping" Value="Wrap" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TextBox">
+                                    <Border
+                                        x:Name="Bg"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        BorderThickness="1"
+                                        CornerRadius="7">
+                                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#24242C" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#24242C" />
+                                            <Setter TargetName="Bg" Property="BorderBrush" Value="#4A4A58" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Border.Resources>
                 <DockPanel>
-                    <DockPanel Margin="0,0,0,8" DockPanel.Dock="Top">
-                        <ui:Button
-                            Width="30"
-                            Height="28"
+                    <!-- Kopf: Symbol, Titel + Stand, Zeitbereich, Löschen, Schließen -->
+                    <DockPanel Margin="16,14,10,12" DockPanel.Dock="Top">
+                        <Button
+                            Width="34"
+                            Height="34"
                             Padding="0"
                             Click="SubtitleClose_Click"
                             DockPanel.Dock="Right"
-                            FontSize="12"
-                            Focusable="False"
-                            Icon="{ui:SymbolIcon Dismiss24}"
-                            ToolTip="Fertig (Esc)" />
-                        <ui:Button
-                            Width="30"
-                            Height="28"
-                            Margin="0,0,6,0"
+                            Style="{StaticResource CcGhost}"
+                            ToolTip="Fertig (Esc)">
+                            <ui:SymbolIcon FontSize="17" Symbol="Dismiss24" />
+                        </Button>
+                        <Button
+                            Width="34"
+                            Height="34"
                             Padding="0"
                             Click="SubtitleDelete_Click"
                             DockPanel.Dock="Right"
-                            FontSize="12"
-                            Focusable="False"
-                            Icon="{ui:SymbolIcon Delete24}"
-                            ToolTip="Untertitel löschen" />
+                            Style="{StaticResource CcGhost}"
+                            ToolTip="Untertitel löschen">
+                            <ui:SymbolIcon FontSize="17" Symbol="Delete24" />
+                        </Button>
                         <Border
-                            Width="30"
-                            Height="30"
-                            Margin="0,0,10,0"
-                            Background="#8F7CFF"
-                            CornerRadius="7"
+                            Width="34"
+                            Height="34"
+                            Margin="0,0,12,0"
+                            CornerRadius="10"
                             DockPanel.Dock="Left">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Offset="0" Color="#A58BFF" />
+                                    <GradientStop Offset="1" Color="#7B5CF0" />
+                                </LinearGradientBrush>
+                            </Border.Background>
                             <ui:SymbolIcon
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                FontSize="16"
+                                FontSize="18"
                                 Foreground="White"
                                 Symbol="ClosedCaption24" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock FontWeight="SemiBold" Text="Untertitel" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Text="Untertitel" />
+                                <Border
+                                    x:Name="SubtitleBadge"
+                                    Margin="8,0,0,0"
+                                    Padding="8,2"
+                                    VerticalAlignment="Center"
+                                    Background="#2E2E38"
+                                    CornerRadius="9">
+                                    <TextBlock
+                                        x:Name="SubtitleBadgeText"
+                                        FontSize="11.5"
+                                        FontWeight="SemiBold"
+                                        Foreground="#C9C7D6" />
+                                </Border>
+                            </StackPanel>
                             <TextBlock
                                 x:Name="SubtitleCardInfo"
+                                Margin="0,2,0,0"
                                 FontSize="12"
-                                Foreground="#A5A5AD"
+                                Foreground="#8D8B9C"
                                 TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
-                    <!-- Reiter: Erkennen / Text / Sprecher / Aussehen -->
-                    <UniformGrid
-                        x:Name="SubtitleTabs"
-                        Margin="0,0,0,10"
-                        Columns="4"
+                    <!-- Reiter: ein Umschalter mit vier Teilen -->
+                    <Border
+                        Margin="16,0,16,12"
+                        Padding="3"
+                        Background="#18181D"
+                        CornerRadius="11"
+                        DockPanel.Dock="Top">
+                        <UniformGrid x:Name="SubtitleTabs" Columns="4" />
+                    </Border>
+                    <Border
+                        Height="1"
+                        Background="#2C2C35"
                         DockPanel.Dock="Top" />
+                    <!-- Fuß (nur bei „Erkennen“): Start-Knopf bzw. Fortschritt, bleibt stehen, wenn der Inhalt scrollt -->
+                    <Border
+                        x:Name="SubtitleFooter"
+                        Padding="16,12,16,14"
+                        BorderBrush="#2C2C35"
+                        BorderThickness="0,1,0,0"
+                        DockPanel.Dock="Bottom"
+                        Visibility="Collapsed">
+                        <StackPanel x:Name="SubtitleFooterPanel" />
+                    </Border>
                     <ScrollViewer
                         x:Name="SubtitleScroll"
                         Focusable="False"
                         HorizontalScrollBarVisibility="Disabled"
                         VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="SubtitleCardPanel" Margin="0,0,4,0" />
+                        <StackPanel x:Name="SubtitleCardPanel" Margin="16,12,14,14" />
                     </ScrollViewer>
                 </DockPanel>
             </Border>

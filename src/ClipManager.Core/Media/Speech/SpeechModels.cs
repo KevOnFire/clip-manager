@@ -8,7 +8,7 @@ public sealed record SpeechModelFile(string Name, long Size, string Sha256);
 /// <summary>
 /// Die Modelle für Untertitel. Werden erst geladen, wenn man zum ersten Mal Text erkennen lässt, von Clippys
 /// GitHub-Release „sprach-modelle-1“ (angelegt vom Workflow sprach-modelle.yml). Jede Datei wird per Prüfsumme kontrolliert.
-/// Whisper (OpenAI, MIT) als ggml-Datei von whisper.cpp; Stimmen-Erkennung: WeSpeaker ResNet34 (Apache 2.0, ONNX von sherpa-onnx).
+/// Whisper (OpenAI, MIT) als ggml-Datei von whisper.cpp, für Deutsch die nachtrainierte Fassung von primeline (Apache 2.0); Stimmen-Erkennung: WeSpeaker ResNet34 (Apache 2.0, ONNX von sherpa-onnx).
 /// </summary>
 public static class SpeechModels
 {
@@ -20,10 +20,15 @@ public static class SpeechModels
     /// <summary>„Genau“: Whisper large-v3-turbo (q5_0).</summary>
     public static readonly SpeechModelFile Accurate = new("ggml-large-v3-turbo-q5_0.bin", 574041195L, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2");
 
+    /// <summary>„Genau“ auf Deutsch: large-v3-turbo, von primeline extra auf Deutsch nachtrainiert (Apache 2.0, ggml von cstr), deutlich weniger Fehler.</summary>
+    public static readonly SpeechModelFile AccurateGerman = new("ggml-large-v3-turbo-german-q5_0.bin", 574041195L, "15e92e3db0993c52fffa781513eec9253475331c1be808f8fb409285c9d9d030");
+
     /// <summary>Stimmen unterscheiden: Fingerabdruck einer Stimme (256 Zahlen pro Stück Ton).</summary>
     public static readonly SpeechModelFile Speakers = new("wespeaker_en_voxceleb_resnet34.onnx", 26534404L, "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8");
 
-    public static SpeechModelFile Whisper(string quality) => quality == "fast" ? Fast : Accurate;
+    /// <summary>Modell für Genauigkeit + Sprache: „Genau“ auf Deutsch nimmt das deutsche Modell.</summary>
+    public static SpeechModelFile Whisper(string quality, string? language = null) =>
+        quality == "fast" ? Fast : language == "de" ? AccurateGerman : Accurate;
 
     /// <summary>Für die Anzeige: „ca. 190 MB“.</summary>
     public static string SizeText(long bytes) =>
@@ -38,9 +43,9 @@ public static class SpeechModels
     public static string PathOf(string folder, SpeechModelFile file) => Path.Combine(folder, file.Name);
 
     /// <summary>Welche Dateien für diese Einstellung noch fehlen.</summary>
-    public static List<SpeechModelFile> Missing(string folder, string quality, bool diarize)
+    public static List<SpeechModelFile> Missing(string folder, string quality, string? language, bool diarize)
     {
-        var need = new List<SpeechModelFile> { Whisper(quality) };
+        var need = new List<SpeechModelFile> { Whisper(quality, language) };
         if (diarize)
         {
             need.Add(Speakers);
@@ -97,7 +102,7 @@ public static class SpeechModels
 
     /// <summary>Größe aller geladenen Modelle (für die Einstellungen).</summary>
     public static long InstalledBytes(string folder) =>
-        new[] { Fast, Accurate, Speakers }.Where(f => IsInstalled(folder, f)).Sum(f => f.Size);
+        new[] { Fast, Accurate, AccurateGerman, Speakers }.Where(f => IsInstalled(folder, f)).Sum(f => f.Size);
 
     public static void Remove(string folder)
     {

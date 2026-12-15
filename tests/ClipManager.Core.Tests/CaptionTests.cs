@@ -61,6 +61,7 @@ public class CaptionTests
     public void States_CoverTheWholeBarWithoutGaps()
     {
         var item = Item(0, 10, Line("a", 1, 3, "eins zwei drei"), Line("b", 5, 6, "vier"));
+        item.Caption!.Anim = CaptionAnim.None;
         var states = CaptionTiming.States(item);
         Assert.Equal(0, states[0].Start);
         Assert.Equal(10, states[^1].End);
@@ -72,8 +73,115 @@ public class CaptionTests
 
         Assert.True(states[0].IsEmpty);
         // eins, eins zwei, eins zwei drei (+ Nachlauf) … vier
-        Assert.Contains(states, s => s.Key == "0:3:-1");
-        Assert.Contains(states, s => s.Key == "1:1:0");
+        Assert.Contains(states, s => s.Lines.Count == 1 && s.Lines[0] == new CaptionShown(0, 3, -1));
+        Assert.Contains(states, s => s.Lines.Count == 1 && s.Lines[0] == new CaptionShown(1, 1, 0));
+        Assert.Equal(3 + 3 + 3, states.Count); // leer, 3 Wörter, Nachlauf, leer, 1 Wort, Nachlauf, leer
+    }
+
+    [Fact]
+    public void HiddenSpeaker_IsNotShownAnywhere()
+    {
+        var item = Item(0, 10, Line("a", 1, 3, "ich rede"), Line("b", 1.5, 4, "ich auch"));
+        item.Caption!.Speakers.Add(new CaptionSpeaker { Id = "a", Name = "Kev" });
+        item.Caption.Speakers.Add(new CaptionSpeaker { Id = "b", Name = "Max", Hidden = true });
+        Assert.Equal(new[] { 0 }, CaptionTiming.At(item, 2).Select(s => s.Line).ToArray());
+        Assert.Empty(CaptionTiming.At(item, 3.8));
+        Assert.DoesNotContain(CaptionTiming.States(item), s => s.Lines.Any(l => l.Line == 1));
+    }
+
+    [Fact]
+    public void Pop_WordGrowsInSmoothly_ThenSettles()
+    {
+        var item = Item(0, 10, Line("a", 1, 3, "eins zwei"));
+        var data = item.Caption!;
+        data.Anim = CaptionAnim.Pop;
+        data.Mode = CaptionMode.Word;
+        var second = data.Lines[0].Words[1].Start;
+        Assert.Equal(0, CaptionTiming.Looks(data, 0, second - 0.01)[1].Opacity);
+        var start = CaptionTiming.Looks(data, 0, second + 0.03)[1];
+        Assert.InRange(start.Scale, 0.4, 0.9);
+        Assert.InRange(start.Opacity, 0.1, 0.4);
+        var max = Enumerable.Range(1, 30).Select(k => CaptionTiming.Looks(data, 0, second + k / 100.0)[1].Scale).Max();
+        Assert.True(max > 1.1, "kleines Überschwingen");
+
+        // Gesprochen + leuchtet: 1,1; das vorige Wort wird weich wieder normal
+        var rest = CaptionTiming.Looks(data, 0, second + 0.5);
+        Assert.Equal(1.1, rest[1].Scale, 3);
+        Assert.Equal(1, rest[1].Glow);
+        Assert.Equal(1, rest[0].Scale, 3);
+        Assert.Equal(0, rest[0].Glow);
+        var fading = CaptionTiming.Looks(data, 0, second + CaptionTiming.GlowTime / 2)[0].Glow;
+        Assert.InRange(fading, 0.3, 0.7);
+    }
+
+    [Fact]
+    public void Slide_LineFadesOutAtTheEnd()
+    {
+        var item = Item(0, 10, Line("a", 1, 2, "hallo"));
+        var data = item.Caption!;
+        data.Anim = CaptionAnim.Slide;
+        var until = CaptionTiming.VisibleUntil(data.Lines, 0);
+        Assert.True(CaptionTiming.Looks(data, 0, 1.05)[0].Offset > 0.05);
+        Assert.Equal(0, CaptionTiming.Looks(data, 0, 1.6)[0].Offset);
+        Assert.Equal(1, CaptionTiming.Looks(data, 0, until - 0.2)[0].Opacity);
+        Assert.InRange(CaptionTiming.Looks(data, 0, until - 0.05)[0].Opacity, 0.05, 0.9);
+    }
+
+    [Fact]
+    public void States_WithAnimation_StepsDuringMovementOnly()
+    {
+        var item = Item(0, 10, Line("a", 1, 3, "eins zwei drei"));
+        item.Caption!.Anim = CaptionAnim.Pop;
+        var states = CaptionTiming.States(item);
+        Assert.Equal(0, states[0].Start);
+        Assert.Equal(10, states[^1].End);
+        for (var i = 1; i < states.Count; i++)
+        {
+            Assert.Equal(states[i - 1].End, states[i].Start, 6);
+        }
+
+        // Bewegung in kleinen Schritten, danach lange ruhige Abschnitte
+        Assert.True(states.Count > 20);
+        Assert.True(states.Count < 80);
+        Assert.Contains(states, s => s.End - s.Start <= 1 / CaptionTiming.ExportSteps + 0.001 && !s.IsEmpty);
+        Assert.Contains(states, s => s.End - s.Start > 0.3 && !s.IsEmpty);
+    }
+
+    [Fact]
+    public void Regroup_SplitsAtSentenceAndComma_NoLonelyWords()
+    {
+        var lines = new List<CaptionLine>
+        {
+            Line("a", 1.2, 3.7, "Jo, wer steht da hinten rechts, ich sehe"),
+            Line("a", 3.8, 5.0, "ihn genau."),
+            Line("a", 5.7, 8.1, "Nein, warte, da sind zwei Gegner hinter"),
+            Line("a", 8.2, 8.8, "der Wand."),
+            Line("b", 9.8, 13.2, "Ich hab ihn, ich hab ihn, warte kurz auf"),
+            Line("b", 13.3, 13.7, "mich."),
+        };
+        var result = CaptionRecognition.Regroup(lines).Select(l => l.Speaker + ": " + l.Text).ToList();
+        Assert.Equal(new[]
+        {
+            "a: Jo, wer steht da hinten rechts,",
+            "a: ich sehe ihn genau.",
+            "a: Nein, warte, da sind zwei Gegner hinter der Wand.",
+            "b: Ich hab ihn, ich hab ihn,",
+            "b: warte kurz auf mich.",
+        }, result);
+    }
+
+    [Fact]
+    public void Presets_ApplyAndMatch()
+    {
+        var data = new CaptionData();
+        var meme = CaptionPresets.Find("meme")!;
+        meme.ApplyTo(data);
+        Assert.Equal("meme", data.Preset);
+        Assert.True(meme.Matches(data));
+        Assert.Equal(CaptionAnim.None, data.Anim);
+        data.Size = 80;
+        Assert.False(meme.Matches(data));
+        Assert.All(CaptionPresets.All, p => Assert.Equal(p.Font, CaptionFonts.Find(p.Font).Id));
     }
 
     [Fact]
@@ -96,7 +204,9 @@ public class CaptionTests
     {
         var tl = new EditTimeline(S(20));
         var item = Item(2, 9, Line("t2", 3, 4, "yo was geht"));
-        item.Caption!.Speakers.Add(new CaptionSpeaker { Id = "t2", Name = "Kev", Color = "#ff0000", Track = 2 });
+        item.Caption!.Speakers.Add(new CaptionSpeaker { Id = "t2", Name = "Kev", Color = "#ff0000", Track = 2, Hidden = true });
+        item.Caption.Anim = CaptionAnim.Slide;
+        item.Caption.Preset = "klassisch";
         item.Caption.Font = "pressstart";
         item.Caption.Mode = CaptionMode.Line;
         item.Caption.Tracks = new List<int> { 2, 3 };
@@ -112,6 +222,9 @@ public class CaptionTests
         Assert.Equal("#FF0000", o.Caption.Speakers[0].Color);
         Assert.Equal("pressstart", o.Caption.Font);
         Assert.Equal(CaptionMode.Line, o.Caption.Mode);
+        Assert.Equal(CaptionAnim.Slide, o.Caption.Anim);
+        Assert.Equal("klassisch", o.Caption.Preset);
+        Assert.True(o.Caption.Speakers[0].Hidden);
         Assert.Equal(new[] { 2, 3 }, o.Caption.Tracks);
     }
 

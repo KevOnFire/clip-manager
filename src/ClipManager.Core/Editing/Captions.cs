@@ -83,6 +83,9 @@ public sealed class CaptionSpeaker
     /// <summary>Tonspur, aus der die Person kommt (0-basiert).</summary>
     public int Track { get; set; }
 
+    /// <summary>Ausgeblendet: ihre Zeilen bleiben gespeichert, erscheinen aber nicht im Video.</summary>
+    public bool Hidden { get; set; }
+
     public CaptionSpeaker Clone() => (CaptionSpeaker)MemberwiseClone();
 }
 
@@ -92,11 +95,24 @@ public enum CaptionMode
     /// <summary>Wort für Wort: Wörter erscheinen, wenn sie gesagt werden, das aktuelle leuchtet in der Farbe der Person.</summary>
     Word,
 
-    /// <summary>Ganze Zeile sichtbar, das aktuelle Wort in der Farbe der Person.</summary>
+    /// <summary>Ganze Zeile auf einmal, nichts hervorgehoben.</summary>
     Line,
 
-    /// <summary>Ganze Zeile in der Farbe der Person, nichts hervorgehoben.</summary>
+    /// <summary>Ganze Zeile sichtbar, das gerade gesprochene Wort leuchtet in der Farbe der Person.</summary>
     Color,
+}
+
+/// <summary>Wie Wörter und Zeilen erscheinen.</summary>
+public enum CaptionAnim
+{
+    /// <summary>Wort ploppt weich rein (wächst mit kleinem Überschwingen).</summary>
+    Pop,
+
+    /// <summary>Wort gleitet von unten rein und blendet ein.</summary>
+    Slide,
+
+    /// <summary>Sofort, ohne Bewegung.</summary>
+    None,
 }
 
 /// <summary>Einstellungen und Ergebnis eines Untertitel-Objekts.</summary>
@@ -118,7 +134,7 @@ public sealed class CaptionData
     /// <summary>Welches Sprachmodell (<see cref="Media.Speech.SpeechModels"/>): "fast" oder "accurate".</summary>
     public string Quality { get; set; } = "accurate";
 
-    /// <summary>Stimmen auf einer Spur unterscheiden (wer redet gerade?).</summary>
+    /// <summary>Alt (bis Runde 1): Stimmen unterscheiden an/aus. Jetzt pro Spur über <see cref="SingleSpeakerTracks"/> („1 Person“ / „Mehrere“).</summary>
     public bool Diarize { get; set; } = true;
 
     public List<CaptionLine> Lines { get; set; } = new();
@@ -148,6 +164,11 @@ public sealed class CaptionData
     public bool Box { get; set; }
 
     public CaptionMode Mode { get; set; } = CaptionMode.Word;
+
+    public CaptionAnim Anim { get; set; } = CaptionAnim.Pop;
+
+    /// <summary>Gewählte Vorlage (<see cref="CaptionPresets"/>), null = eigene Einstellung.</summary>
+    public string? Preset { get; set; }
 
     /// <summary>Namen vor den Text schreiben ("Kev: …").</summary>
     public bool Names { get; set; }
@@ -208,7 +229,19 @@ public sealed class CaptionData
         {
             Mode = CaptionMode.Word;
         }
+
+        if (!Enum.IsDefined(Anim))
+        {
+            Anim = CaptionAnim.Pop;
+        }
+
+        if (Preset != null && CaptionPresets.Find(Preset) == null)
+        {
+            Preset = null;
+        }
     }
+
+    public bool IsHidden(string speakerId) => FindSpeaker(speakerId)?.Hidden == true;
 
     /// <summary>Zeilen, die im Bereich des Objekts liegen (die anderen sind erkannt, aber gerade abgeschnitten).</summary>
     public IEnumerable<CaptionLine> LinesIn(double start, double end) =>
@@ -272,18 +305,63 @@ public static class CaptionFonts
         category == "Alle" ? All : All.Where(f => f.Category == category);
 }
 
+/// <summary>Fertige Stil-Vorlage (setzt Schrift, Anzeige, Animation, Größe, Umriss, Kasten, Farbe, Großbuchstaben).</summary>
+public sealed record CaptionPreset(string Id, string Name, string Font, CaptionMode Mode, CaptionAnim Anim, double Size, double Outline, bool Box, bool Caps, string Color = "#FFFFFF")
+{
+    public void ApplyTo(CaptionData data)
+    {
+        data.Font = Font;
+        data.Mode = Mode;
+        data.Anim = Anim;
+        data.Size = Size;
+        data.Outline = Outline;
+        data.Box = Box;
+        data.Caps = Caps;
+        data.Color = Color;
+        data.Preset = Id;
+    }
+
+    /// <summary>Passt die Einstellung (noch) genau zur Vorlage?</summary>
+    public bool Matches(CaptionData data) =>
+        data.Font == Font && data.Mode == Mode && data.Anim == Anim && Math.Abs(data.Size - Size) < 0.5
+        && Math.Abs(data.Outline - Outline) < 0.05 && data.Box == Box && data.Caps == Caps
+        && string.Equals(data.Color, Color, StringComparison.OrdinalIgnoreCase);
+}
+
+public static class CaptionPresets
+{
+    public static readonly IReadOnlyList<CaptionPreset> All = new[]
+    {
+        new CaptionPreset("tiktok", "TikTok", "montserrat", CaptionMode.Word, CaptionAnim.Pop, 56, 5, false, true),
+        new CaptionPreset("klassisch", "Klassisch", "inter", CaptionMode.Line, CaptionAnim.Slide, 40, 0, true, false),
+        new CaptionPreset("gaming", "Gaming", "russo", CaptionMode.Color, CaptionAnim.Pop, 50, 4, false, true),
+        new CaptionPreset("comic", "Comic", "bangers", CaptionMode.Word, CaptionAnim.Pop, 62, 5, false, false),
+        new CaptionPreset("meme", "Meme", "anton", CaptionMode.Line, CaptionAnim.None, 60, 6, false, true),
+        new CaptionPreset("minimal", "Minimal", "inter", CaptionMode.Color, CaptionAnim.Slide, 36, 2, false, false),
+    };
+
+    public static CaptionPreset? Find(string? id) => All.FirstOrDefault(p => p.Id == id);
+}
+
+/// <summary>Aussehen eines Worts zu einer Zeit: Deckkraft, Größe, Versatz nach unten (in Schriftgrößen), wie stark es leuchtet (0..1).</summary>
+public readonly record struct CaptionLook(double Opacity, double Scale, double Offset, double Glow)
+{
+    public static readonly CaptionLook Rest = new(1, 1, 0, 0);
+
+    /// <summary>Gerundet, um gleiche Bilder zu erkennen (Vorschau zeichnet nur bei Änderung neu, Export macht nur ein PNG).</summary>
+    public string Key => $"{Opacity:0.00};{Scale:0.000};{Offset:0.000};{Glow:0.00}";
+}
+
 /// <summary>Was zu einer Zeit zu sehen ist: eine Zeile, wie viele Wörter schon gesagt sind und welches gerade.</summary>
 public readonly record struct CaptionShown(int Line, int Spoken, int Current);
 
-/// <summary>Ein Abschnitt, in dem sich das Bild der Untertitel nicht ändert (für den Export als ein Bild).</summary>
-public sealed record CaptionState(double Start, double End, IReadOnlyList<CaptionShown> Lines)
+/// <summary>Ein Abschnitt, in dem sich das Bild der Untertitel nicht ändert (für den Export als ein Bild, gezeichnet zur Zeit <see cref="Time"/>).</summary>
+public sealed record CaptionState(double Start, double End, IReadOnlyList<CaptionShown> Lines, string Key, double Time)
 {
     public bool IsEmpty => Lines.Count == 0;
-
-    public string Key => string.Join('|', Lines.Select(l => $"{l.Line}:{l.Spoken}:{l.Current}"));
 }
 
-/// <summary>Zeitliche Logik der Untertitel: welche Zeilen wann zu sehen sind. Vorschau und Export rechnen gleich.</summary>
+/// <summary>Zeitliche Logik der Untertitel: welche Zeilen wann zu sehen sind und wie sie gerade aussehen. Vorschau und Export rechnen gleich.</summary>
 public static class CaptionTiming
 {
     /// <summary>So lange bleibt eine Zeile nach dem letzten Wort stehen (wenn nichts Neues kommt).</summary>
@@ -292,7 +370,20 @@ public static class CaptionTiming
     /// <summary>Höchstens so viele Zeilen gleichzeitig (reden zwei durcheinander).</summary>
     public const int MaxLines = 2;
 
-    /// <summary>Zeilen, die zur Zeit t zu sehen sind (älteste zuerst), mit Stand der Wörter.</summary>
+    /// <summary>Dauer der Bewegungen (Sekunden): Pop, Gleiten, Farbe wechseln, Zeile ein-/ausblenden.</summary>
+    public const double PopTime = 0.26;
+    public const double SlideTime = 0.22;
+    public const double GlowTime = 0.16;
+    public const double LineIn = 0.2;
+    public const double LineOut = 0.15;
+
+    /// <summary>Bilder pro Sekunde, mit denen der Export Bewegungen zeichnet.</summary>
+    public const double ExportSteps = 30;
+
+    /// <summary>So stark wächst das leuchtende Wort.</summary>
+    public static double GlowScale(CaptionData data) => data.Anim == CaptionAnim.None ? 1 : data.Mode == CaptionMode.Word ? 1.1 : 1.06;
+
+    /// <summary>Zeilen, die zur Zeit t zu sehen sind (älteste zuerst), mit Stand der Wörter. Ausgeblendete Personen fehlen.</summary>
     public static IReadOnlyList<CaptionShown> At(OverlayItem item, double t)
     {
         if (item.Caption is not { } data || t < item.Start || t >= item.End)
@@ -305,7 +396,7 @@ public static class CaptionTiming
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            if (line.Start >= item.End || line.End <= item.Start || t < line.Start || t >= VisibleUntil(lines, i))
+            if (line.Start >= item.End || line.End <= item.Start || t < line.Start || t >= VisibleUntil(lines, i) || data.IsHidden(line.Speaker))
             {
                 continue;
             }
@@ -341,9 +432,91 @@ public static class CaptionTiming
         return until;
     }
 
+    /// <summary>Bis wann Wort wi „gerade gesprochen“ ist (dann kommt das nächste, beim letzten: Zeilenende).</summary>
+    public static double CurrentUntil(CaptionLine line, int wi) =>
+        wi + 1 < line.Words.Count ? line.Words[wi + 1].Start : line.End + 0.05;
+
+    /// <summary>Aussehen jedes Worts einer angezeigten Zeile zur Zeit t (Deckkraft 0 = noch nicht da).</summary>
+    public static CaptionLook[] Looks(CaptionData data, int lineIndex, double t)
+    {
+        var line = data.Lines[lineIndex];
+        var looks = new CaptionLook[line.Words.Count];
+        var anim = data.Anim;
+        var moving = anim != CaptionAnim.None;
+        var peak = GlowScale(data);
+        var lineIn = moving ? Clamp01((t - line.Start) / LineIn) : 1;
+        var lineOut = moving ? Clamp01((VisibleUntil(data.Lines, lineIndex) - t) / LineOut) : 1;
+        for (var wi = 0; wi < looks.Length; wi++)
+        {
+            var word = line.Words[wi];
+            double opacity = 1, scale = 1, offset = 0, glow = 0;
+            if (data.Mode != CaptionMode.Line)
+            {
+                var from = word.Start;
+                var until = CurrentUntil(line, wi);
+                if (!moving)
+                {
+                    glow = t >= from && t < until ? 1 : 0;
+                }
+                else if (t >= from)
+                {
+                    glow = Math.Min(Clamp01((t - from) / GlowTime), 1 - Clamp01((t - until) / GlowTime));
+                }
+            }
+
+            if (data.Mode == CaptionMode.Word)
+            {
+                var age = t - word.Start;
+                if (age < 0)
+                {
+                    looks[wi] = new CaptionLook(0, 1, 0, 0);
+                    continue;
+                }
+
+                switch (anim)
+                {
+                    case CaptionAnim.Pop:
+                        scale = 0.4 + 0.6 * EaseOutBack(Clamp01(age / PopTime));
+                        opacity = Clamp01(age / 0.12);
+                        break;
+                    case CaptionAnim.Slide:
+                        var e = EaseOutCubic(Clamp01(age / SlideTime));
+                        offset = 0.35 * (1 - e);
+                        opacity = e;
+                        break;
+                }
+            }
+            else if (moving)
+            {
+                // Ganze Zeile kommt zusammen rein
+                switch (anim)
+                {
+                    case CaptionAnim.Pop:
+                        scale = 0.85 + 0.15 * EaseOutBack(lineIn);
+                        break;
+                    case CaptionAnim.Slide:
+                        offset = 0.35 * (1 - EaseOutCubic(lineIn));
+                        break;
+                }
+
+                opacity = EaseOutCubic(lineIn);
+            }
+
+            scale *= 1 + (peak - 1) * Smooth(glow);
+            opacity *= EaseOutCubic(lineOut);
+            looks[wi] = new CaptionLook(Math.Round(opacity, 3), Math.Round(scale, 4), Math.Round(offset, 4), Math.Round(glow, 3));
+        }
+
+        return looks;
+    }
+
+    /// <summary>Schlüssel für das Bild zur Zeit t (gleich = gleiches Bild).</summary>
+    public static string KeyOf(CaptionData data, IReadOnlyList<CaptionShown> shown, double t) =>
+        string.Join('|', shown.Select(s => s.Line + ":" + string.Join(',', Looks(data, s.Line, t).Select(l => l.Key))));
+
     /// <summary>
     /// Zerlegt das Objekt in Abschnitte mit gleichem Bild (leere Abschnitte inklusive), lückenlos von Start bis End.
-    /// Daraus macht der Export eine Bildfolge.
+    /// Während einer Bewegung wird in <see cref="ExportSteps"/> Schritten pro Sekunde zerlegt. Daraus macht der Export eine Bildfolge.
     /// </summary>
     public static List<CaptionState> States(OverlayItem item)
     {
@@ -355,6 +528,8 @@ public static class CaptionTiming
 
         var times = new SortedSet<double> { item.Start, item.End };
         var lines = data.Lines;
+        var moving = data.Anim != CaptionAnim.None;
+        var step = 1 / ExportSteps;
         void Add(double t)
         {
             if (t > item.Start && t < item.End)
@@ -363,14 +538,37 @@ public static class CaptionTiming
             }
         }
 
+        void Steps(double from, double length)
+        {
+            Add(from);
+            if (!moving)
+            {
+                return;
+            }
+
+            for (var k = 1; k * step < length + step * 0.5; k++)
+            {
+                Add(from + k * step);
+            }
+        }
+
+        var wordTime = data.Anim == CaptionAnim.Pop ? PopTime : SlideTime;
         for (var i = 0; i < lines.Count; i++)
         {
-            Add(lines[i].Start);
-            Add(lines[i].End + 0.05);
-            Add(VisibleUntil(lines, i));
-            foreach (var w in lines[i].Words)
+            if (data.IsHidden(lines[i].Speaker))
             {
-                Add(w.Start);
+                continue;
+            }
+
+            var until = VisibleUntil(lines, i);
+            Steps(lines[i].Start, LineIn);
+            Add(lines[i].End + 0.05);
+            Steps(until - LineOut, LineOut);
+            Add(until);
+            for (var wi = 0; wi < lines[i].Words.Count; wi++)
+            {
+                Steps(lines[i].Words[wi].Start, Math.Max(wordTime, GlowTime));
+                Steps(CurrentUntil(lines[i], wi), GlowTime);
             }
         }
 
@@ -383,18 +581,33 @@ public static class CaptionTiming
                 continue;
             }
 
-            var shown = At(item, a + (b - a) / 2);
-            var state = new CaptionState(a, b, shown);
-            if (result.Count > 0 && result[^1].Key == state.Key)
+            var mid = a + (b - a) / 2;
+            var shown = At(item, mid);
+            var key = KeyOf(data, shown, mid);
+            if (result.Count > 0 && result[^1].Key == key)
             {
                 result[^1] = result[^1] with { End = b };
             }
             else
             {
-                result.Add(state);
+                result.Add(new CaptionState(a, b, shown, key, mid));
             }
         }
 
         return result;
+    }
+
+    private static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Clamp(v, 0, 1);
+
+    private static double EaseOutCubic(double p) => 1 - Math.Pow(1 - p, 3);
+
+    private static double Smooth(double p) => p * p * (3 - 2 * p);
+
+    /// <summary>Weiches Ankommen mit kleinem Überschwingen (wie CSS cubic-bezier(.34,1.56,.64,1)).</summary>
+    private static double EaseOutBack(double p)
+    {
+        const double c1 = 1.70158;
+        const double c3 = c1 + 1;
+        return 1 + c3 * Math.Pow(p - 1, 3) + c1 * Math.Pow(p - 1, 2);
     }
 }

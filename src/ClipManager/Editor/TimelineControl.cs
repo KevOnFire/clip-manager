@@ -2434,7 +2434,10 @@ public sealed partial class TimelineControl : FrameworkElement
                 continue;
             }
 
-            var color = (Color)ColorConverter.ConvertFromString(data.FindSpeaker(line.Speaker)?.Color ?? "#FFFFFF");
+            // Ausgeblendete Stimme: grau und halb durchsichtig
+            var color = data.IsHidden(line.Speaker)
+                ? Color.FromArgb(0x70, 0x9A, 0x98, 0xA8)
+                : (Color)ColorConverter.ConvertFromString(data.FindSpeaker(line.Speaker)?.Color ?? "#FFFFFF");
             var brush = new SolidColorBrush(color);
             brush.Freeze();
             dc.DrawRectangle(brush, null, new Rect(x0, rect.Bottom - h - 1, x1 - x0, h));
