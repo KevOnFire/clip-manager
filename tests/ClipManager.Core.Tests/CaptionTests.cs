@@ -303,7 +303,9 @@ public class CaptionTests
             });
         }
 
-        int[] Diar(float[] samples, IReadOnlyList<(double Start, double End)> pieces, CancellationToken ct) => pieces.Select((_, i) => i).ToArray();
+        // erste Person bis 1,8 s, dann die zweite (Zeiten relativ zum Ausschnitt)
+        SpeakerTimeline Diar(float[] samples, CancellationToken ct) =>
+            new(Enumerable.Range(0, samples.Length * SpeakerTimeline.Rate / 16000).Select(i => i < 180 ? 0 : 1).ToArray());
 
         var tracks = new[] { new CaptionTrackAudio(2, mic, "Mikro"), new CaptionTrackAudio(3, discord, "Discord"), new CaptionTrackAudio(4, discord, "Spotify") };
         var result = await CaptionRecognition.RunAsync(settings, 4, 8, tracks, Fake, Diar, "Kev");
@@ -413,6 +415,83 @@ public class CaptionTests
 
     private static string? SpeakerModel => Environment.GetEnvironmentVariable("CLIPMANAGER_SPEAKER_MODEL");
 
+    private static string? SegmentModel => Environment.GetEnvironmentVariable("CLIPMANAGER_SEGMENT_MODEL");
+
+    [Fact]
+    public void ClusterSeparated_KeepsSpeakersOfOneWindowApart()
+    {
+        // a und b klingen fast gleich, sind aber im selben Fenster gleichzeitig da = zwei Personen; c gehört zu a
+        var a = new[] { 1f, 0f, 0f };
+        var b = new[] { 0.95f, 0.31f, 0f };
+        var c = new[] { 0.99f, 0.1f, 0f };
+        var d = new[] { 0f, 0f, 1f };
+        var labels = SpeakerDiarizer.ClusterSeparated(new[] { a, b, c, d }, new[] { 0, 0, 1, 2 }, 0.35);
+        Assert.NotEqual(labels[0], labels[1]);
+        Assert.Equal(labels[0], labels[2]);
+        Assert.NotEqual(labels[3], labels[0]);
+        Assert.NotEqual(labels[3], labels[1]);
+
+        // ohne Sperre landen a und b zusammen
+        var free = SpeakerDiarizer.ClusterSeparated(new[] { a, b, c, d }, new[] { 0, 1, 2, 3 }, 0.35);
+        Assert.Equal(free[0], free[1]);
+    }
+
+    [Fact]
+    public void Timeline_MajorityAndNearestSpeaker()
+    {
+        // 0–1 s Person 0, 1–1,5 s Pause, 1,5–3 s Person 1
+        var labels = Enumerable.Range(0, 300).Select(i => i < 100 ? 0 : i < 150 ? -1 : 1).ToArray();
+        var timeline = new SpeakerTimeline(labels);
+        Assert.Equal(2, timeline.Count);
+        Assert.Equal(0, timeline.At(0.2, 0.6));
+        Assert.Equal(1, timeline.At(0.9, 2.5)); // meiste Zeit Person 1
+        Assert.Equal(0, timeline.At(1.1, 1.2)); // Pause: nächste Person ist 0
+        Assert.Equal(1, timeline.At(1.4, 1.45));
+        Assert.Equal(-1, new SpeakerTimeline(Enumerable.Repeat(-1, 600).ToArray()).At(1, 2));
+    }
+
+    [Fact]
+    public void ChunkStarts_CoverTheWholeTrack()
+    {
+        Assert.Equal(new[] { 0 }, SpeakerSegmenter.ChunkStarts(50_000, 16_000));
+        var starts = SpeakerSegmenter.ChunkStarts(400_000, 16_000);
+        Assert.Equal(0, starts[0]);
+        Assert.Equal(400_000 - SpeakerSegmenter.Window, starts[^1]);
+        Assert.All(starts.Zip(starts.Skip(1)), p => Assert.InRange(p.Second - p.First, 1, 16_000));
+    }
+
+    [Fact]
+    public async Task Recognition_SplitsOneSegmentAtSpeakerChange()
+    {
+        using var dir = new TempDir();
+        var wav = Path.Combine(dir.Path, "discord.wav");
+        WriteWav(wav, 48_000, 6);
+        var settings = new CaptionData { Tracks = new() { 3 } };
+
+        // Whisper liefert einen Satz über zwei Personen ohne Pause
+        Task<List<RecognizedSegment>> Fake(float[] samples, string lang, IProgress<double>? p, CancellationToken ct) =>
+            Task.FromResult(new List<RecognizedSegment>
+            {
+                new(0.5, 3.5, new[]
+                {
+                    new CaptionWord { Text = "kommst", Start = 0.5, End = 0.9 },
+                    new CaptionWord { Text = "du?", Start = 0.9, End = 1.4 },
+                    new CaptionWord { Text = "ja", Start = 1.5, End = 1.8 },
+                    new CaptionWord { Text = "gleich", Start = 1.8, End = 2.3 },
+                }),
+            });
+
+        SpeakerTimeline Diar(float[] samples, CancellationToken ct) =>
+            new(Enumerable.Range(0, 600).Select(i => i < 145 ? 0 : 1).ToArray());
+
+        var result = await CaptionRecognition.RunAsync(settings, 0, 6, new[] { new CaptionTrackAudio(3, wav, "Discord") }, Fake, Diar, "Kev");
+        Assert.Equal(2, result.Lines.Count);
+        Assert.Equal("kommst du?", result.Lines[0].Text);
+        Assert.Equal("ja gleich", result.Lines[1].Text);
+        Assert.NotEqual(result.Lines[0].Speaker, result.Lines[1].Speaker);
+        Assert.Equal(1.5, result.Lines[1].Start, 6);
+    }
+
     /// <summary>Echte Stimmen-Trennung, nur mit Modell (CLIPMANAGER_SPEAKER_MODEL) und WAVs mit zwei Stimmen (CLIPMANAGER_SPEAKER_TEST_DIR).</summary>
     [Fact]
     public void RealModel_SeparatesTwoVoices()
@@ -450,7 +529,8 @@ public class CaptionTests
     {
         var whisper = Environment.GetEnvironmentVariable("CLIPMANAGER_WHISPER_MODEL");
         var dir = Environment.GetEnvironmentVariable("CLIPMANAGER_SPEAKER_TEST_DIR");
-        if (whisper is null || !File.Exists(whisper) || SpeakerModel is not { } model || !File.Exists(model) || dir == null)
+        if (whisper is null || !File.Exists(whisper) || SpeakerModel is not { } model || !File.Exists(model) || dir == null
+            || SegmentModel is not { } segment || !File.Exists(segment))
         {
             return;
         }
@@ -486,6 +566,7 @@ public class CaptionTests
         }
 
         using var diarizer = new SpeakerDiarizer(model, gpu: false);
+        using var segmenter = new SpeakerSegmenter(segment, gpu: false);
         var settings = new CaptionData { Tracks = new() { 0 }, Language = "de" };
         var result = await CaptionRecognition.RunAsync(
             settings,
@@ -493,7 +574,7 @@ public class CaptionTests
             all.Count / 16000.0,
             new[] { new CaptionTrackAudio(0, wav, "Discord") },
             (s, lang, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, s, lang, p, ct),
-            (s, pieces, ct) => diarizer.Assign(s, pieces, ct),
+            (s, ct) => diarizer.Diarize(s, segmenter, ct),
             "Kev");
         var text = string.Join(" / ", result.Lines.Select(l => $"{l.Speaker}@{l.Start:0.0}: {l.Text}"));
         Console.WriteLine(text);

@@ -26,6 +26,9 @@ public static class SpeechModels
     /// <summary>Stimmen unterscheiden: Fingerabdruck einer Stimme (256 Zahlen pro Stück Ton).</summary>
     public static readonly SpeechModelFile Speakers = new("wespeaker_en_voxceleb_resnet34.onnx", 26534404L, "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8");
 
+    /// <summary>Wer wann redet (Sprecherwechsel auch ohne Pause): pyannote segmentation-3.0 (MIT), ONNX von sherpa-onnx.</summary>
+    public static readonly SpeechModelFile Segmentation = new("pyannote-segmentation-3.0.onnx", 5992913L, "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079");
+
     /// <summary>Modell für Genauigkeit + Sprache: „Genau“ auf Deutsch nimmt das deutsche Modell.</summary>
     public static SpeechModelFile Whisper(string quality, string? language = null) =>
         quality == "fast" ? Fast : language == "de" ? AccurateGerman : Accurate;
@@ -49,6 +52,7 @@ public static class SpeechModels
         if (diarize)
         {
             need.Add(Speakers);
+            need.Add(Segmentation);
         }
 
         return need.Where(f => !IsInstalled(folder, f)).ToList();
@@ -102,7 +106,7 @@ public static class SpeechModels
 
     /// <summary>Größe aller geladenen Modelle (für die Einstellungen).</summary>
     public static long InstalledBytes(string folder) =>
-        new[] { Fast, Accurate, AccurateGerman, Speakers }.Where(f => IsInstalled(folder, f)).Sum(f => f.Size);
+        new[] { Fast, Accurate, AccurateGerman, Speakers, Segmentation }.Where(f => IsInstalled(folder, f)).Sum(f => f.Size);
 
     public static void Remove(string folder)
     {

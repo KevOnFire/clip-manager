@@ -677,15 +677,17 @@ public partial class EditorView
             var result = await Task.Run(async () =>
             {
                 SpeakerDiarizer? diarizer = null;
+                SpeakerSegmenter? segmenter = null;
                 try
                 {
                     CaptionRecognition.Diarizer? diarize2 = null;
                     if (diarize)
                     {
-                        diarize2 = (samples, pieces, ct) =>
+                        diarize2 = (samples, ct) =>
                         {
                             diarizer ??= new SpeakerDiarizer(SpeechModels.PathOf(App.SpeechFolder, SpeechModels.Speakers));
-                            return diarizer.Assign(samples, pieces, ct);
+                            segmenter ??= new SpeakerSegmenter(SpeechModels.PathOf(App.SpeechFolder, SpeechModels.Segmentation));
+                            return diarizer.Diarize(samples, segmenter, ct);
                         };
                     }
 
@@ -703,6 +705,7 @@ public partial class EditorView
                 finally
                 {
                     diarizer?.Dispose();
+                    segmenter?.Dispose();
                 }
             });
 

@@ -20,8 +20,8 @@ public static class CaptionRecognition
 
     public delegate Task<List<RecognizedSegment>> Recognizer(float[] samples, string language, IProgress<double>? progress, CancellationToken ct);
 
-    /// <summary>Stimmen trennen: Samples + Stücke → Nummer pro Stück.</summary>
-    public delegate int[] Diarizer(float[] samples, IReadOnlyList<(double Start, double End)> pieces, CancellationToken ct);
+    /// <summary>Stimmen trennen: Samples → wer wann redet (<see cref="SpeakerDiarizer.Diarize"/>).</summary>
+    public delegate SpeakerTimeline Diarizer(float[] samples, CancellationToken ct);
 
     private static readonly string[] MicWords = { "mikro", "mic", "mik", "voice", "stimme", "ich" };
     private static readonly string[] VoiceWords = { "mikro", "mic", "mik", "voice", "stimme", "discord", "teamspeak", "ts3", "chat", "sprach", "party", "team", "freunde", "call" };
@@ -101,45 +101,58 @@ public static class CaptionRecognition
             }
 
             var single = settings.SingleSpeakerTracks.Contains(track.Track) || diarize == null;
-            int[] labels;
-            if (single)
-            {
-                labels = new int[segments.Count];
-            }
-            else
+            SpeakerTimeline? timeline = null;
+            if (!single)
             {
                 progress?.Report(new CaptionProgress(baseFraction + 0.85 / steps, "Stimmen werden unterschieden …"));
-                // Whisper teilt lange Sätze in kurze Zeilen. Für die Stimme zählt der ganze Redeabschnitt
-                // (Zeilen ohne Pause dazwischen), kurze Reste allein wären zu unsicher.
-                var turns = Turns(segments, samples);
-                var pieces = turns.Select(t => (segments[t.First].Start, segments[t.Last].End)).ToList();
-                var turnLabels = await Task.Run(() => diarize!(samples, pieces, ct), ct).ConfigureAwait(false);
-                labels = new int[segments.Count];
-                for (var t = 0; t < turns.Count; t++)
-                {
-                    for (var i = turns[t].First; i <= turns[t].Last; i++)
-                    {
-                        labels[i] = turnLabels[t];
-                    }
-                }
+                timeline = await Task.Run(() => diarize!(samples, ct), ct).ConfigureAwait(false);
             }
 
-            for (var i = 0; i < segments.Count; i++)
+            foreach (var seg in segments)
             {
-                var id = single ? $"t{track.Track}" : $"t{track.Track}s{labels[i]}";
-                if (!usedIds.Any(u => u.Id == id))
+                // Wörter nach Person aufteilen: wechselt die Stimme mitten in der Zeile, wird dort getrennt
+                var pieces = new List<(int Label, List<CaptionWord> Words)>();
+                foreach (var w in seg.Words)
                 {
-                    usedIds.Add((id, track.Track, single, labels[i]));
+                    var label = timeline?.At(w.Start, Math.Max(w.End, w.Start + 0.05)) ?? 0;
+                    if (label < 0)
+                    {
+                        label = pieces.Count > 0 ? pieces[^1].Label : -1;
+                    }
+
+                    if (pieces.Count == 0 || pieces[^1].Label != label)
+                    {
+                        pieces.Add((label, new List<CaptionWord>()));
+                    }
+
+                    pieces[^1].Words.Add(w);
                 }
 
-                var seg = segments[i];
-                lines.Add(new CaptionLine
+                // Anfang ohne Person: die nächste nehmen
+                for (var p = pieces.Count - 1; p >= 0; p--)
                 {
-                    Start = seg.Start + from,
-                    End = seg.End + from,
-                    Speaker = id,
-                    Words = seg.Words.Select(w => new CaptionWord { Text = w.Text, Start = w.Start + from, End = w.End + from }).ToList(),
-                });
+                    if (pieces[p].Label < 0)
+                    {
+                        pieces[p] = (p + 1 < pieces.Count ? pieces[p + 1].Label : timeline?.At(seg.Start, seg.End) is >= 0 and var l ? l : 0, pieces[p].Words);
+                    }
+                }
+
+                foreach (var (label, words) in pieces)
+                {
+                    var id = single ? $"t{track.Track}" : $"t{track.Track}s{label}";
+                    if (!usedIds.Any(u => u.Id == id))
+                    {
+                        usedIds.Add((id, track.Track, single, label));
+                    }
+
+                    lines.Add(new CaptionLine
+                    {
+                        Start = (pieces.Count == 1 ? seg.Start : words[0].Start) + from,
+                        End = (pieces.Count == 1 ? seg.End : words[^1].End) + from,
+                        Speaker = id,
+                        Words = words.Select(w => new CaptionWord { Text = w.Text, Start = w.Start + from, End = w.End + from }).ToList(),
+                    });
+                }
             }
         }
 
@@ -269,54 +282,6 @@ public static class CaptionRecognition
         {
             yield return new CaptionLine { Start = chunk[0].Start, End = Math.Max(chunk[0].Start, chunk[^1].End), Speaker = speaker, Words = chunk };
         }
-    }
-
-    /// <summary>Pause, ab der ein neuer Redeabschnitt beginnt (vielleicht eine andere Person).</summary>
-    public const double TurnGap = 0.2;
-
-    /// <summary>
-    /// Fasst Zeilen ohne Pause dazwischen zu Redeabschnitten zusammen (erste/letzte Zeile). Pause = irgendwo zwischen
-    /// dem letzten Wort der einen und dem ersten Wort der nächsten Zeile sind 0,2 s fast still
-    /// (die Wort-Zeiten allein sind dafür zu ungenau).
-    /// </summary>
-    public static List<(int First, int Last)> Turns(IReadOnlyList<RecognizedSegment> segments, float[] samples)
-    {
-        var turns = new List<(int First, int Last)>();
-        for (var i = 0; i < segments.Count; i++)
-        {
-            if (turns.Count > 0 && !HasPause(samples, segments[i - 1], segments[i]))
-            {
-                turns[^1] = (turns[^1].First, i);
-            }
-            else
-            {
-                turns.Add((i, i));
-            }
-        }
-
-        return turns;
-    }
-
-    private static bool HasPause(float[] samples, RecognizedSegment a, RecognizedSegment b)
-    {
-        var from = a.Words.Count > 0 ? a.Words[^1].Start : a.Start;
-        var to = b.Words.Count > 0 ? b.Words[0].Start : b.Start;
-        if (to - from < TurnGap)
-        {
-            return false;
-        }
-
-        var loud = Math.Max(SpeechAudio.Rms(samples, a.Start, a.End), SpeechAudio.Rms(samples, b.Start, b.End));
-        var quiet = Math.Max(SpeechRecognizer.SilenceRms, loud * 0.1);
-        for (var t = from; t + TurnGap <= to + 0.1; t += 0.05)
-        {
-            if (SpeechAudio.Rms(samples, t, t + TurnGap) < quiet)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Zeile einer anderen Person geben (Klick auf den Namen): der Reihe nach durch alle Sprecher.</summary>

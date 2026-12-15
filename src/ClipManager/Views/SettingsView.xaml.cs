@@ -259,7 +259,7 @@ public partial class SettingsView : UserControl
         SpeechRemoveButton.Visibility = bytes > 0 ? Visibility.Visible : Visibility.Collapsed;
         SpeechStatusText.Text = bytes > 0
             ? $"Heruntergeladen: {ClipManager.Core.Media.Speech.SpeechModels.SizeText(bytes)}."
-            : "Noch keine Sprachmodelle geladen (Schnell ~190 MB, Genau ~570 MB, Stimmen ~27 MB).";
+            : "Noch keine Sprachmodelle geladen (Schnell ~190 MB, Genau ~570 MB, Stimmen ~33 MB).";
     }
 
     private async void SpeechRemove_Click(object sender, RoutedEventArgs e)
