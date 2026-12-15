@@ -11,6 +11,8 @@
     <PackageReference Include="SoundTouch.Net" Version="2.3.2" />
     <!-- KI-Verfolgen (VitTrack, SAM 2): nur die C#-Seite; die App bringt ONNX Runtime mit DirectML (Grafikkarte) mit, die Tests die CPU-Version -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.4" />
+    <!-- Untertitel: Spracherkennung mit Whisper (whisper.cpp, MIT). Nur die C#-Seite; die App bringt die Programmteile mit (Prozessor + Vulkan = Grafikkarte) -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ClipManager.Core.Tests" />

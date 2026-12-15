@@ -10,12 +10,14 @@ namespace ClipManager.Core.Export;
 /// Unschärfe: Das PNG ist eine Maske (weiß = verwischen, schwarz = nicht) und BlurRadius &gt; 0.
 /// Bewegtes Bild (GIF): FrameRate &gt; 0 und ImagePath ist ein Muster wie "objekt3_%04d.png" (Bilder ab 1),
 /// das in Schleife läuft und beim Start des Objekts mit dem ersten Bild beginnt.
+/// Bildfolge mit eigenen Zeiten (Untertitel): IsSequence, ImagePath ist eine FFmpeg-Concat-Liste (ffconcat),
+/// die beim Start des Objekts beginnt. AboveZoom: wird erst nach dem Zoom draufgelegt (zoomt nicht mit).
 /// </summary>
-public sealed record OverlayLayer(string ImagePath, PixelRect Area, double Start, double End, int BlurRadius = 0, double FrameRate = 0)
+public sealed record OverlayLayer(string ImagePath, PixelRect Area, double Start, double End, int BlurRadius = 0, double FrameRate = 0, bool IsSequence = false, bool AboveZoom = false)
 {
     public bool IsBlur => BlurRadius > 0;
 
-    public bool IsAnimated => FrameRate > 0 && !IsBlur;
+    public bool IsAnimated => FrameRate > 0 && !IsBlur && !IsSequence;
 }
 
 /// <summary>
@@ -72,6 +74,12 @@ public static class ExportCommand
         // Jedes Objekt-Bild als eigene Quelle, wiederholt über die ganze Länge (GIF: Bildfolge in Schleife).
         foreach (var layer in layers)
         {
+            if (layer.IsSequence)
+            {
+                args.AddRange(new[] { "-f", "concat", "-safe", "0", "-i", layer.ImagePath });
+                continue;
+            }
+
             var rate = layer.IsAnimated ? layer.FrameRate : sourceFps > 1 ? sourceFps : 60;
             args.AddRange(new[]
             {
@@ -175,10 +183,7 @@ public static class ExportCommand
         // Objekte zuerst ins ganze Video (Zeiten ab dem Sprungpunkt), danach schneiden.
         var videoSource = "[0:v]";
         var layers = overlays ?? Array.Empty<OverlayLayer>();
-        if (layers.Count > 0)
-        {
-            videoSource = AppendOverlays(sb, layers, offset);
-        }
+        videoSource = AppendOverlays(sb, layers, offset, videoSource, aboveZoom: false);
 
         // Zoom nach den Objekten (sie zoomen mit, wie in der Vorschau), vor dem Schneiden.
         var width = sourceWidth > 0 ? sourceWidth : (int)Math.Round(sourceHeight * 16 / 9.0);
@@ -187,6 +192,9 @@ public static class ExportCommand
             sb.Append($"{videoSource}{zoom}[zm];");
             videoSource = "[zm]";
         }
+
+        // Untertitel liegen über dem Zoom (bleiben gleich groß und lesbar).
+        videoSource = AppendOverlays(sb, layers, offset, videoSource, aboveZoom: true);
 
         var processed = videoSource != "[0:v]";
         if (processed)
@@ -394,6 +402,27 @@ public static class ExportCommand
         return result;
     }
 
+    /// <summary>
+    /// FFmpeg-Concat-Liste für eine Bildfolge mit eigenen Zeiten (Untertitel): jedes Bild so lange, wie angegeben.
+    /// Das letzte Bild steht nochmal ohne Dauer drin, sonst übernimmt FFmpeg dessen Dauer nicht.
+    /// </summary>
+    public static string ConcatList(IReadOnlyList<(string Path, double Duration)> frames)
+    {
+        static string Quote(string path) => "'" + path.Replace('\\', '/').Replace("'", "'\\''") + "'";
+        var sb = new StringBuilder("ffconcat version 1.0\n");
+        foreach (var (path, duration) in frames)
+        {
+            sb.Append($"file {Quote(path)}\nduration {F4(Math.Max(0.001, duration))}\n");
+        }
+
+        if (frames.Count > 0)
+        {
+            sb.Append($"file {Quote(frames[^1].Path)}\n");
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>Kürzeste Stelle (im Original), für die Zwischenbilder berechnet werden.</summary>
     public const double MinSmoothSeconds = 0.2;
 
@@ -410,12 +439,16 @@ public static class ExportCommand
     /// Unschärfe: Bereich ausschneiden, verwischen, mit der Maske (gedrehte Form) zurücklegen.
     /// Gibt das Etikett des Ergebnisses zurück.
     /// </summary>
-    private static string AppendOverlays(StringBuilder sb, IReadOnlyList<OverlayLayer> layers, TimeSpan offset)
+    private static string AppendOverlays(StringBuilder sb, IReadOnlyList<OverlayLayer> layers, TimeSpan offset, string current, bool aboveZoom)
     {
-        var current = "[0:v]";
         for (var k = 0; k < layers.Count; k++)
         {
             var layer = layers[k];
+            if (layer.AboveZoom != aboveZoom)
+            {
+                continue;
+            }
+
             var a = layer.Area;
             var start = Math.Max(0, layer.Start - offset.TotalSeconds);
             var end = layer.End - offset.TotalSeconds;
@@ -428,6 +461,13 @@ public static class ExportCommand
                 sb.Append($"{input}format=gray[o{k}m];");
                 sb.Append($"[o{k}c][o{k}m]alphamerge[o{k}d];");
                 sb.Append($"[o{k}a][o{k}d]overlay={a.X}:{a.Y}:{enable}[ol{k}];");
+            }
+            else if (layer.IsSequence)
+            {
+                // Bildfolge beginnt beim Start des Objekts (darf vor dem Sprungpunkt liegen).
+                var shift = layer.Start - offset.TotalSeconds;
+                sb.Append($"{input}format=rgba,setpts=PTS-STARTPTS{(shift < 0 ? "-" : "+")}{F(Math.Abs(shift))}/TB[g{k}];");
+                sb.Append($"{current}[g{k}]overlay={a.X}:{a.Y}:eof_action=pass:{enable}[ol{k}];");
             }
             else if (layer.IsAnimated)
             {
