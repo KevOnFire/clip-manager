@@ -186,6 +186,9 @@ public sealed class AppSettings
     /// <summary>Untertitel: Name für die eigene Mikro-Spur (Standard „Ich“, wird beim Umbenennen gemerkt).</summary>
     public string CaptionMyName { get; set; } = "Ich";
 
+    /// <summary>Untertitel: Namen und Wörter, die oft vorkommen (Freunde, Spielbegriffe); Hinweis für die Erkennung.</summary>
+    public string CaptionWords { get; set; } = "";
+
     /// <summary>Untertitel: zuletzt benutztes Aussehen und Erkennungs-Einstellungen (ohne Text), Vorlage für neue.</summary>
     public Editing.CaptionData? CaptionStyle { get; set; }
 

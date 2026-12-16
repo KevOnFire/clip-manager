@@ -1646,8 +1646,17 @@ public partial class EditorView
         if (item.IsSubtitle)
         {
             // Untertitel: wie beim Sound nur Bearbeiten (Karte) oder Löschen
+            var at = Position.TotalSeconds;
             ShowMenu(
                 ("Bearbeiten", Wpf.Ui.Controls.SymbolRegular.Edit24, () => OpenSubtitleCard(id)),
+                (at >= item.Start && at < item.End ? $"Text hier einfügen ({TimeText.Format(Position)})" : null!, Wpf.Ui.Controls.SymbolRegular.TextAdd20, () =>
+                {
+                    OpenSubtitleCard(id);
+                    if (SubtitleItem is { } sub)
+                    {
+                        AddCaptionLineAt(sub, Math.Clamp(at, sub.Start, Math.Max(sub.Start, sub.End - CaptionEditing.MinLineSeconds)));
+                    }
+                }),
                 ("Untertitel löschen", Wpf.Ui.Controls.SymbolRegular.Delete24, () => DeleteSubtitle(id)));
             return;
         }

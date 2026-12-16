@@ -480,8 +480,29 @@ public partial class EditorView
         panel.Children.Add(Hint(data.Quality == "fast"
             ? "Schnell: kleines Modell, gut bei klarer Sprache."
             : data.Language == "de"
-                ? "Genau + Deutsch: extra auf Deutsch trainiertes Modell, macht deutlich weniger Fehler."
-                : "Genau: versteht am meisten, braucht etwas länger."));
+                ? "Genau + Deutsch: extra auf Deutsch trainiertes Modell, prüft mehrere Möglichkeiten pro Satz. Dauert länger, macht deutlich weniger Fehler."
+                : "Genau: großes Modell, prüft mehrere Möglichkeiten pro Satz. Dauert länger, versteht am meisten."));
+
+        // Namen und Spielbegriffe als Hinweis für Whisper (gilt für alle Clips)
+        panel.Children.Add(SectionLabel("Namen & Wörter", "optional, für alle Clips"));
+        var words = new Wpf.Ui.Controls.TextBox
+        {
+            PlaceholderText = "z. B. Kev, Jonas, Valorant, Spike, Clutch",
+            Text = App.Settings.CaptionWords,
+            IsEnabled = !running,
+            TextWrapping = TextWrapping.Wrap,
+            AcceptsReturn = false,
+        };
+        words.LostKeyboardFocus += (_, _) =>
+        {
+            if (words.Text != App.Settings.CaptionWords)
+            {
+                App.Settings.CaptionWords = words.Text.Trim();
+                App.SaveSettings();
+            }
+        };
+        panel.Children.Add(words);
+        panel.Children.Add(Hint("Namen von Freunden und Begriffe aus dem Spiel, durch Komma getrennt. Die KI schreibt sie dann eher richtig."));
 
         BuildCaptionFooter(item, data, names);
     }
@@ -672,6 +693,7 @@ public partial class EditorView
             var offset = missing.Count > 0 ? 0.3 : 0;
             var inner = new Progress<CaptionProgress>(p => ShowCaptionProgress(new CaptionProgress(offset + p.Fraction * (1 - offset), p.Text)));
             var myName = App.Settings.CaptionMyName;
+            var options = SpeechOptions.For(whisper, App.Settings.CaptionWords);
             var settings = data.Clone();
             var (from, to) = (item.Start, item.End);
             var result = await Task.Run(async () =>
@@ -696,7 +718,7 @@ public partial class EditorView
                         from,
                         to,
                         tracks,
-                        (samples, language, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, samples, language, p, ct),
+                        (samples, language, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, samples, language, p, ct, options),
                         diarize2,
                         myName,
                         inner,
@@ -762,13 +784,17 @@ public partial class EditorView
     {
         var panel = SubtitleCardPanel;
         var lines = data.Lines.Select((l, i) => (Line: l, Index: i)).Where(x => x.Line.Start < item.End - 0.01 && x.Line.End > item.Start + 0.01).ToList();
+        BuildCaptionTextTools(item, data);
         if (lines.Count == 0)
         {
-            panel.Children.Add(Empty(data.IsRecognized ? "In diesem Bereich wurde nichts gesagt." : "Noch kein Text. Erst unter „Erkennen“ starten."));
+            panel.Children.Add(Empty(data.IsRecognized
+                ? "In diesem Bereich wurde nichts gesagt. Mit „Text hier“ kannst du selbst etwas einfügen."
+                : "Noch kein Text. Unter „Erkennen“ starten oder mit „Text hier“ selbst schreiben."));
             return;
         }
 
-        panel.Children.Add(new TextBlock { Text = "Text anklicken und ändern. Zeit = hinspringen, Name = andere Person.", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(new TextBlock { Text = "Text anklicken und ändern. Zeit = hinspringen, Name = Person wählen, ⋯ = teilen, verbinden, Zeiten.", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        TextBox? focus = null;
         foreach (var (line, index) in lines)
         {
             var speaker = data.FindSpeaker(line.Speaker);
@@ -788,6 +814,9 @@ public partial class EditorView
                 BuildSubtitleCard();
             };
             head.Children.Add(Docked(remove, Dock.Right));
+            var more = new Button { Style = CardStyle<Style>("CcGhost"), Width = 26, MinHeight = 24, Height = 24, Padding = new Thickness(0), ToolTip = "Teilen, verbinden, Zeiten", Content = new TextBlock { Text = "⋯", FontSize = 14, Margin = new Thickness(0, -3, 0, 0) } };
+            more.Click += (_, _) => ShowCaptionLineMenu(more, item, lineIndex);
+            head.Children.Add(Docked(more, Dock.Right));
 
             var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var who = new Button
@@ -797,7 +826,7 @@ public partial class EditorView
                 MinHeight = 24,
                 Height = 24,
                 Padding = new Thickness(4, 0, 4, 0),
-                ToolTip = "Klick = andere Person",
+                ToolTip = "Person wählen",
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -808,14 +837,10 @@ public partial class EditorView
                     },
                 },
             };
-            who.Click += (_, _) =>
-            {
-                ChangeCaption(d => d.Lines[lineIndex].Speaker = CaptionRecognition.NextSpeaker(d, d.Lines[lineIndex].Speaker), rememberStyle: false);
-                BuildSubtitleCard();
-            };
+            who.Click += (_, _) => ShowSpeakerPicker(who, lineIndex);
             heading.Children.Add(who);
             var start = line.Start;
-            var time = new Button { Style = CardStyle<Style>("CcGhost"), Foreground = CardMuted, MinHeight = 24, Height = 24, Padding = new Thickness(4, 0, 4, 0), ToolTip = "Hierhin springen", Content = new TextBlock { Text = TimeText.Format(TimeSpan.FromSeconds(line.Start)), FontSize = 12 } };
+            var time = new Button { Style = CardStyle<Style>("CcGhost"), Foreground = CardMuted, MinHeight = 24, Height = 24, Padding = new Thickness(4, 0, 4, 0), ToolTip = "Hierhin springen", Content = new TextBlock { Text = $"{TimeText.Format(TimeSpan.FromSeconds(line.Start))} · {line.End - line.Start:0.0} s", FontSize = 12 } };
             time.Click += (_, _) => Seek(TimeSpan.FromSeconds(start));
             heading.Children.Add(time);
             if (hidden)
@@ -869,7 +894,230 @@ public partial class EditorView
             dock.Children.Add(body);
             card.Child = dock;
             panel.Children.Add(card);
+            if (index == _focusCaptionLine)
+            {
+                focus = text;
+                card.BorderBrush = AccentBrush;
+                card.BorderThickness = new Thickness(1);
+            }
         }
+
+        // Neu eingefügte Zeile: hinscrollen und gleich zum Tippen bereit
+        _focusCaptionLine = -1;
+        if (focus is { } box)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                box.BringIntoView();
+                box.Focus();
+                box.SelectAll();
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>Zeile, die nach dem Neuaufbau den Fokus bekommt (gerade eingefügt), −1 = keine.</summary>
+    private int _focusCaptionLine = -1;
+
+    /// <summary>Gerade offen: Suchen und Ersetzen.</summary>
+    private bool _captionReplaceOpen;
+    private string _captionFind = "";
+    private string _captionReplace = "";
+
+    /// <summary>Oben im Text-Reiter: „+ Text hier“ und „Ersetzen“ (aufklappbar).</summary>
+    private void BuildCaptionTextTools(OverlayItem item, CaptionData data)
+    {
+        var panel = SubtitleCardPanel;
+        var at = Math.Clamp(Position.TotalSeconds, item.Start, Math.Max(item.Start, item.End - CaptionEditing.MinLineSeconds));
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var replaceToggle = new ToggleButton { Style = CardStyle<Style>("CcPill"), IsChecked = _captionReplaceOpen, Content = "Ersetzen …", ToolTip = "Ein Wort überall ändern, z. B. einen falsch erkannten Namen" };
+        replaceToggle.Click += (_, _) =>
+        {
+            _captionReplaceOpen = replaceToggle.IsChecked == true;
+            BuildSubtitleCard();
+        };
+        bar.Children.Add(Docked(replaceToggle, Dock.Right));
+        var add = new Button
+        {
+            Style = CardStyle<Style>("CcGhost"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 0, 12, 0),
+            MinHeight = 30,
+            Background = CardGroup,
+            ToolTip = "Neue Zeile am Abspielkopf (2 s lang)",
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Add24, FontSize = 14, Margin = new Thickness(0, 0, 6, 0) },
+                    new TextBlock { Text = $"Text hier ({TimeText.Format(TimeSpan.FromSeconds(at))})", FontSize = 12.5 },
+                },
+            },
+        };
+        add.Click += (_, _) => AddCaptionLineAt(item, at);
+        bar.Children.Add(add);
+        panel.Children.Add(bar);
+
+        if (!_captionReplaceOpen)
+        {
+            return;
+        }
+
+        var box = new StackPanel { Margin = new Thickness(12, 10, 12, 12) };
+        var find = new Wpf.Ui.Controls.TextBox { PlaceholderText = "Suchen, z. B. Kevin", Text = _captionFind, Margin = new Thickness(0, 0, 0, 6) };
+        var replace = new Wpf.Ui.Controls.TextBox { PlaceholderText = "Ersetzen durch, z. B. Kev (leer = löschen)", Text = _captionReplace };
+        var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var go = new Button { Style = CardStyle<Style>("CcGhost"), Background = AccentBrush, Foreground = Brushes.White, Padding = new Thickness(12, 0, 12, 0), MinHeight = 28, Content = "Alle ersetzen" };
+        var count = new TextBlock { FontSize = 12, Foreground = CardMuted, VerticalAlignment = VerticalAlignment.Center };
+        void Update()
+        {
+            _captionFind = find.Text;
+            _captionReplace = replace.Text;
+            var n = string.IsNullOrWhiteSpace(find.Text) || SubtitleItem?.Caption is not { } d ? 0 : CaptionEditing.Count(d, find.Text);
+            count.Text = string.IsNullOrWhiteSpace(find.Text) ? "" : n == 1 ? "1 Treffer" : $"{n} Treffer";
+            go.IsEnabled = n > 0;
+        }
+
+        find.TextChanged += (_, _) => Update();
+        replace.TextChanged += (_, _) => Update();
+        go.Click += (_, _) =>
+        {
+            var findText = find.Text;
+            var replaceText = replace.Text;
+            ChangeCaption(d => CaptionEditing.ReplaceAll(d, findText, replaceText), rememberStyle: false);
+            _captionFind = "";
+            _captionReplace = "";
+            BuildSubtitleCard();
+        };
+        row.Children.Add(Docked(go, Dock.Right));
+        row.Children.Add(count);
+        box.Children.Add(find);
+        box.Children.Add(replace);
+        box.Children.Add(row);
+        Update();
+        var group = Group(box);
+        group.Margin = new Thickness(0, 0, 0, 12);
+        panel.Children.Add(group);
+    }
+
+    /// <summary>Neue Zeile am Abspielkopf; Person = wer davor geredet hat (sonst du), danach sofort tippen.</summary>
+    private void AddCaptionLineAt(OverlayItem item, double at)
+    {
+        if (item.Caption is not { } data)
+        {
+            return;
+        }
+
+        var before = data.Lines.LastOrDefault(l => l.Start <= at);
+        var speaker = before?.Speaker ?? data.Speakers.FirstOrDefault()?.Id;
+        var index = -1;
+        ChangeCaption(d =>
+        {
+            speaker ??= CaptionEditing.AddSpeaker(d, App.Settings.CaptionMyName);
+            index = CaptionEditing.AddLine(d, at, speaker, "Text", item.End);
+        }, rememberStyle: false);
+        _subtitleTab = "text";
+        _focusCaptionLine = index;
+        BuildSubtitleCard();
+    }
+
+    /// <summary>Menü „⋯“ einer Zeile: am Abspielkopf teilen, mit nächster verbinden, Anfang/Ende auf den Abspielkopf.</summary>
+    private void ShowCaptionLineMenu(FrameworkElement target, OverlayItem item, int lineIndex)
+    {
+        if (item.Caption is not { } data || lineIndex >= data.Lines.Count)
+        {
+            return;
+        }
+
+        var line = data.Lines[lineIndex];
+        var now = Position.TotalSeconds;
+        var time = TimeText.Format(TimeSpan.FromSeconds(now));
+        var inside = now > line.Start + 0.05 && now < line.End - 0.05 && line.Words.Count > 1;
+        var hasNext = lineIndex + 1 < data.Lines.Count;
+        var menu = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom };
+        void Add(string text, Wpf.Ui.Controls.SymbolRegular icon, bool enabled, Action<CaptionData> change)
+        {
+            var entry = new MenuItem { Header = text, IsEnabled = enabled, Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = icon, FontSize = 16 } };
+            entry.Click += (_, _) =>
+            {
+                ChangeCaption(change, rememberStyle: false);
+                BuildSubtitleCard();
+            };
+            menu.Items.Add(entry);
+        }
+
+        Add(inside ? $"Hier teilen ({time})" : line.Words.Count > 1 ? "In der Mitte teilen" : "Teilen (nur ein Wort)", Wpf.Ui.Controls.SymbolRegular.SplitVertical24, line.Words.Count > 1,
+            d => CaptionEditing.Split(d, lineIndex, inside ? now : double.MaxValue));
+        Add("Mit nächster Zeile verbinden", Wpf.Ui.Controls.SymbolRegular.ArrowJoin20, hasNext, d => CaptionEditing.MergeWithNext(d, lineIndex));
+        menu.Items.Add(new Separator());
+        Add($"Anfang auf {time} setzen", Wpf.Ui.Controls.SymbolRegular.ArrowStepInLeft24, line.End - now >= CaptionEditing.MinLineSeconds,
+            d => CaptionEditing.SetTimes(d, lineIndex, now, d.Lines[lineIndex].End));
+        Add($"Ende auf {time} setzen", Wpf.Ui.Controls.SymbolRegular.ArrowStepInRight24, now - line.Start >= CaptionEditing.MinLineSeconds,
+            d => CaptionEditing.SetTimes(d, lineIndex, d.Lines[lineIndex].Start, now));
+        Add("0,5 s länger", Wpf.Ui.Controls.SymbolRegular.Add24, true, d => CaptionEditing.SetTimes(d, lineIndex, d.Lines[lineIndex].Start, d.Lines[lineIndex].End + 0.5));
+        Add("0,5 s kürzer", Wpf.Ui.Controls.SymbolRegular.Subtract24, line.End - line.Start - 0.5 >= CaptionEditing.MinLineSeconds,
+            d => CaptionEditing.SetTimes(d, lineIndex, d.Lines[lineIndex].Start, d.Lines[lineIndex].End - 0.5));
+        menu.Items.Add(new Separator());
+        Add("Neue Zeile danach", Wpf.Ui.Controls.SymbolRegular.TextAdd20, true, d => _focusCaptionLine = CaptionEditing.AddLine(d, d.Lines[lineIndex].End, d.Lines[lineIndex].Speaker, "Text", item.End));
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Klick auf den Namen einer Zeile: Liste aller Personen zum Auswählen (+ neue Person).</summary>
+    private void ShowSpeakerPicker(FrameworkElement target, int lineIndex)
+    {
+        if (SubtitleItem?.Caption is not { } data || lineIndex >= data.Lines.Count)
+        {
+            return;
+        }
+
+        var current = data.Lines[lineIndex].Speaker;
+        var popup = new Popup { PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
+        var list = new StackPanel { MinWidth = 190 };
+        void Pick(Func<CaptionData, string> speaker)
+        {
+            popup.IsOpen = false;
+            ChangeCaption(d => d.Lines[lineIndex].Speaker = speaker(d), rememberStyle: false);
+            BuildSubtitleCard();
+        }
+
+        foreach (var s in data.Speakers)
+        {
+            var id = s.Id;
+            var row = new DockPanel();
+            if (id == current)
+            {
+                row.Children.Add(Docked(new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Checkmark24, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(10, 0, 0, 0) }, Dock.Right));
+            }
+
+            row.Children.Add(Docked(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(CaptionVisuals.ColorOf(s.Color)), Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
+            row.Children.Add(new TextBlock { Text = s.Name + (s.Hidden ? " (ausgeblendet)" : ""), FontSize = 13, Foreground = s.Hidden ? CardMuted : Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            var button = new Button { Style = CardStyle<Style>("CcGhost"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 0, 10, 0), MinHeight = 32, Content = row };
+            button.Click += (_, _) => Pick(_ => id);
+            list.Children.Add(button);
+        }
+
+        list.Children.Add(new Border { Height = 1, Background = CardDivider, Margin = new Thickness(4, 4, 4, 4) });
+        var add = new Button
+        {
+            Style = CardStyle<Style>("CcGhost"),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 0, 10, 0),
+            MinHeight = 32,
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.PersonAdd24, FontSize = 14, Margin = new Thickness(0, 0, 8, 0) },
+                    new TextBlock { Text = "Neue Person", FontSize = 13 },
+                },
+            },
+            ToolTip = "Name änderst du unter „Sprecher“",
+        };
+        add.Click += (_, _) => Pick(d => CaptionEditing.AddSpeaker(d, null, d.FindSpeaker(current)?.Track ?? -1));
+        list.Children.Add(add);
+        popup.Child = new Border { Background = CardPopup, BorderBrush = CardLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Child = list };
+        popup.IsOpen = true;
     }
 
     // ----- Reiter „Sprecher“ -----
