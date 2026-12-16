@@ -12,6 +12,9 @@ public enum OverlayKind
 
     /// <summary>Eigener Sound (mp3, wav, Ton aus einem Video …): nichts im Bild, wird zum Ton dazugemischt.</summary>
     Sound,
+
+    /// <summary>Untertitel per Spracherkennung: Text aus den Tonspuren, Wort für Wort eingeblendet (<see cref="OverlayItem.Caption"/>).</summary>
+    Subtitle,
 }
 
 /// <summary>
@@ -111,6 +114,13 @@ public sealed class OverlayItem
 
     public bool IsSound => Kind == OverlayKind.Sound;
 
+    // ---------- Untertitel ----------
+
+    /// <summary>Untertitel: Einstellungen, erkannter Text und Sprecher.</summary>
+    public CaptionData? Caption { get; set; }
+
+    public bool IsSubtitle => Kind == OverlayKind.Subtitle;
+
     /// <summary>Tatsächliche Übergänge: passen beide nicht in die Länge, werden sie anteilig gekürzt.</summary>
     public (double In, double Out) SoundFades
     {
@@ -175,15 +185,19 @@ public sealed class OverlayItem
     public bool IsVisibleAt(TimeSpan t) => t.TotalSeconds >= Start && t.TotalSeconds <= End;
 
     /// <summary>Kann gedreht werden (Stift-Zeichnungen nicht, die liegen übers ganze Bild).</summary>
-    public bool CanRotate => Kind is not (OverlayKind.Pen or OverlayKind.Sound);
+    public bool CanRotate => Kind is not (OverlayKind.Pen or OverlayKind.Sound or OverlayKind.Subtitle);
 
-    /// <summary>Liegt im Bild (alles außer Sounds).</summary>
-    public bool IsVisual => Kind != OverlayKind.Sound;
+    /// <summary>
+    /// Normales Objekt im Bild (verschieben, Größe, Ebenen). Nicht: Sounds (nur Ton) und Untertitel
+    /// (eigene Vorschau über dem Video und eigener Export, siehe <see cref="CaptionTiming"/>).
+    /// </summary>
+    public bool IsVisual => Kind is not (OverlayKind.Sound or OverlayKind.Subtitle);
 
     public OverlayItem Clone()
     {
         var copy = (OverlayItem)MemberwiseClone();
         copy.Paths = Paths?.Select(p => p.Select(pt => (double[])pt.Clone()).ToList()).ToList();
+        copy.Caption = Caption?.Clone();
         return copy;
     }
 
@@ -243,6 +257,12 @@ public sealed class OverlayItem
         Blur = Math.Clamp(Finite(Blur, DefaultBlur), MinBlur, MaxBlur);
         Stroke = Math.Clamp(Finite(Stroke, DefaultStroke), 0.001, 0.05);
         Color = NormalizeColor(Color);
+        if (Kind == OverlayKind.Subtitle)
+        {
+            Caption ??= new CaptionData();
+            Caption.Normalize();
+        }
+
         Id = string.IsNullOrWhiteSpace(Id) ? Guid.NewGuid().ToString("N") : Id;
     }
 
@@ -273,6 +293,7 @@ public sealed class OverlayItem
         OverlayKind.Pen => "Stift",
         OverlayKind.Image => "Bild",
         OverlayKind.Sound => string.IsNullOrWhiteSpace(SoundName) ? "Sound" : SoundName!,
+        OverlayKind.Subtitle => "Untertitel",
         _ => "Objekt",
     };
 }

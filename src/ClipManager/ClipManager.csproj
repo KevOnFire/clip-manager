@@ -28,6 +28,9 @@
     <!-- KI-Verfolgen auf der Grafikkarte (NVIDIA, AMD, Intel) per DirectML, sonst Prozessor -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <!-- Untertitel: Whisper auf der Grafikkarte (Vulkan: NVIDIA, AMD, Intel), sonst Prozessor -->
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\clippy.png" />
@@ -35,6 +38,9 @@
     <Resource Include="Assets\clippy-silhouette.png" />
     <Resource Include="Assets\clippy-large.png" />
     <Resource Include="Assets\soggy.jpg" />
+    <!-- Schriften für Untertitel (SIL OFL / Apache 2.0, Lizenzen in Fonts\Lizenzen) -->
+    <Resource Include="Fonts\*.ttf" />
+    <None Include="Fonts\Lizenzen\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Wird im GitHub-Build aus Editor\Shaders\VideoLevels.fx übersetzt (fxc gibt es nur unter Windows). -->
     <Resource Include="Editor\Shaders\VideoLevels.ps" Condition="Exists('Editor\Shaders\VideoLevels.ps')" />
   </ItemGroup>
@@ -48,4 +54,15 @@
   <ItemGroup>
     <ProjectReference Include="..\ClipManager.Core\ClipManager.Core.csproj" />
   </ItemGroup>
+  <!--
+    Whisper (Untertitel): die Pakete legen ihre DLLs unter runtimes/(vulkan/)win-x64 ab und Whisper.net lädt sie
+    per Pfad. Deshalb nicht in die Einzel-exe packen, sondern lose daneben lassen; nur win-x64 mitnehmen.
+  -->
+  <Target Name="WhisperLoseDateien" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_WhisperFremd Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('whisper')) and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('win-x64/'))" />
+      <ResolvedFileToPublish Remove="@(_WhisperFremd)" />
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('whisper'))" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 </Project>

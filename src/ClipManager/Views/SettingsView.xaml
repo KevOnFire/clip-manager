@@ -232,6 +232,26 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Untertitel (Spracherkennung) -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Untertitel (Spracherkennung)" />
+                            <TextBlock Style="{StaticResource Hint}" Text="Im Editor gibt es das Objekt „Untertitel“: Clippy hört die Tonspuren ab und schreibt mit, wer was sagt. Das läuft komplett auf deinem PC (Whisper von OpenAI, offline). Die Sprachmodelle lädt Clippy beim ersten Erkennen einmal herunter." />
+                            <TextBlock
+                                x:Name="SpeechStatusText"
+                                Margin="0,8,0,0"
+                                Style="{StaticResource Hint}"
+                                TextWrapping="Wrap" />
+                            <ui:Button
+                                x:Name="SpeechRemoveButton"
+                                Margin="0,8,0,0"
+                                Click="SpeechRemove_Click"
+                                Content="Sprachmodelle löschen"
+                                Icon="{ui:SymbolIcon Delete24}"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
                     <!-- Speicherplatz -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
@@ -931,7 +951,7 @@
                                 <TextBlock
                                     Margin="0,8,0,0"
                                     Style="{StaticResource Hint}"
-                                    Text="KI fürs Verfolgen: VitTrack aus dem OpenCV Zoo und SAM 2.1 von Meta (ONNX-Fassung von square-zero-labs), beide unter Apache-Lizenz 2.0."
+                                    Text="KI fürs Verfolgen: VitTrack aus dem OpenCV Zoo und SAM 2.1 von Meta (ONNX-Fassung von square-zero-labs), beide unter Apache-Lizenz 2.0. Untertitel: Whisper von OpenAI (MIT) über whisper.cpp und Whisper.net (MIT), für Deutsch whisper-large-v3-turbo-german von primeline (Apache 2.0), Stimmen-Erkennung WeSpeaker (Apache 2.0) und pyannote segmentation-3.0 (MIT), beide über sherpa-onnx. Schriften von Google Fonts (SIL Open Font License bzw. Apache 2.0, Lizenzen im Programmordner unter Fonts\Lizenzen)."
                                     TextWrapping="Wrap" />
                                 <ui:Button
                                     Margin="0,10,0,0"

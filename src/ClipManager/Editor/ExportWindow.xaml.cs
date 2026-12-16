@@ -218,14 +218,25 @@ public partial class ExportWindow : FluentWindow
         IReadOnlyList<OverlayLayer>? layers = null;
         string? layerFolder = null;
         // Zeichen-Werkzeuge vorerst aus: gespeicherte Objekte nicht mit exportieren.
-        if (Features.Overlays && _timeline.Overlays.Any(o => o.IsVisual))
+        if (Features.Overlays && _timeline.Overlays.Any(o => o.IsVisual || o.IsSubtitle))
         {
             try
             {
                 var width = _info is { Width: > 0 } ? _info.Width : 1920;
                 var height = _info is { Height: > 0 } ? _info.Height : 1080;
                 layerFolder = Path.Combine(App.ExportTempFolder, "objekte-" + Guid.NewGuid().ToString("N")[..8]);
-                layers = OverlayVisuals.RenderLayers(_timeline.Overlays.Where(o => o.IsVisual), width, height, layerFolder);
+                var all = new List<OverlayLayer>(OverlayVisuals.RenderLayers(_timeline.Overlays.Where(o => o.IsVisual), width, height, layerFolder));
+
+                // Untertitel: eine Bildfolge pro Objekt (jeder Abschnitt mit gleichem Bild = ein PNG), über dem Zoom
+                foreach (var item in _timeline.Overlays.Where(o => o.IsSubtitle))
+                {
+                    if (CaptionVisuals.RenderSequence(item, width, height, layerFolder) is { } seq)
+                    {
+                        all.Add(new OverlayLayer(seq.ListPath, new PixelRect(seq.X, seq.Y, 0, 0), item.Start, item.End, IsSequence: true, AboveZoom: true));
+                    }
+                }
+
+                layers = all;
             }
             catch (Exception ex)
             {

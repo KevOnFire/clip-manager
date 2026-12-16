@@ -2400,6 +2400,50 @@ public sealed partial class TimelineControl : FrameworkElement
 
     private static readonly Pen SoundWavePen = CreateSoundWavePen();
 
+    /// <summary>Untertitel-Balken: lila (wie in der Vorschau).</summary>
+    public static readonly Color SubtitleColor = Color.FromRgb(0x8F, 0x7C, 0xFF);
+
+    /// <summary>Untertitel: unten im Balken kleine Stücke in der Farbe der Person, die gerade redet.</summary>
+    private void DrawSubtitleChunks(DrawingContext dc, OverlayItem item, Rect rect)
+    {
+        if (item.Caption is not { } data)
+        {
+            return;
+        }
+
+        if (!data.IsRecognized)
+        {
+            // Noch nicht erkannt: schräg gestreift
+            var stripe = new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), 3);
+            stripe.Freeze();
+            for (var x = rect.Left - rect.Height; x < rect.Right; x += 10)
+            {
+                dc.DrawLine(stripe, new Point(x, rect.Bottom), new Point(x + rect.Height, rect.Top));
+            }
+
+            return;
+        }
+
+        var h = Math.Min(5, rect.Height / 4);
+        foreach (var line in data.LinesIn(item.Start, item.End))
+        {
+            var x0 = Math.Max(rect.Left, X(TimeSpan.FromSeconds(line.Start)));
+            var x1 = Math.Min(rect.Right, X(TimeSpan.FromSeconds(line.End)));
+            if (x1 - x0 < 1)
+            {
+                continue;
+            }
+
+            // Ausgeblendete Stimme: grau und halb durchsichtig
+            var color = data.IsHidden(line.Speaker)
+                ? Color.FromArgb(0x70, 0x9A, 0x98, 0xA8)
+                : (Color)ColorConverter.ConvertFromString(data.FindSpeaker(line.Speaker)?.Color ?? "#FFFFFF");
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            dc.DrawRectangle(brush, null, new Rect(x0, rect.Bottom - h - 1, x1 - x0, h));
+        }
+    }
+
     private static Pen CreateSoundWavePen()
     {
         var pen = new Pen(new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0xFF, 0xFF)), 1.2);
@@ -2425,6 +2469,11 @@ public sealed partial class TimelineControl : FrameworkElement
             return SoundColor;
         }
 
+        if (item.Kind == OverlayKind.Subtitle)
+        {
+            return SubtitleColor;
+        }
+
         var c = (Color)ColorConverter.ConvertFromString(item.Color);
         var lum = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
         if (lum < 0.18)
@@ -2434,6 +2483,10 @@ public sealed partial class TimelineControl : FrameworkElement
 
         return lum > 0.88 ? Color.FromRgb(0x8D, 0x87, 0x96) : c;
     }
+
+    private static string SubtitleLabel(OverlayItem item) =>
+        item.Caption is not { IsRecognized: true } data ? "Untertitel · noch nicht erkannt"
+        : data.LinesIn(item.Start, item.End).Count() is var n and > 0 ? $"Untertitel · {n} Zeile{(n == 1 ? "" : "n")}" : "Untertitel · kein Text";
 
     /// <summary>Objekt-Reihen: pro Objekt ein Balken in seiner Farbe, mit Ebenen-Nummer (1 = ganz vorne) und Namen.</summary>
     private void DrawObjectLanes(DrawingContext dc, EditTimeline tl, Rect strip, double inX, double outX)
@@ -2464,11 +2517,17 @@ public sealed partial class TimelineControl : FrameworkElement
                 DrawSoundWave(dc, item, rect);
                 dc.Pop();
             }
+            else if (item.IsSubtitle)
+            {
+                dc.PushClip(new RectangleGeometry(rect, 4, 4));
+                DrawSubtitleChunks(dc, item, rect);
+                dc.Pop();
+            }
 
             var lum = (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255;
-            var textBrush = lum > 0.6 && !item.IsSound ? Brushes.Black : Brushes.White;
+            var textBrush = lum > 0.6 && !item.IsSound && !item.IsSubtitle ? Brushes.Black : Brushes.White;
             var text = new FormattedText(
-                item.IsSound ? $"♪  {item.Label}" : $"{count - i}  {item.Label}",
+                item.IsSound ? $"♪  {item.Label}" : item.IsSubtitle ? $"CC  {SubtitleLabel(item)}" : $"{count - i}  {item.Label}",
                 CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight,
                 new Typeface(Font.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),

@@ -70,6 +70,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         InitOverlays();
         InitZoom();
         InitSounds();
+        InitCaptions();
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _saveTimer.Tick += (_, _) => FlushEdits();
 
