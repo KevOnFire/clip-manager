@@ -80,6 +80,12 @@ public static class SpeechRecognizer
     /// <summary>Luft vor und nach der Sprache in jedem Stück (Whisper verschluckt sonst das erste Wort).</summary>
     public const double ChunkPadding = 0.4;
 
+    /// <summary>Liegt das erste Wort eines Satzes so weit vor dem zweiten, hat DTW es falsch gelegt.</summary>
+    public const double MaxFirstWordLead = 1.5;
+
+    /// <summary>Ungefähre Sprechdauer eines Worts (für Zeiten, die korrigiert werden müssen): 0,1 s + 0,07 s je Buchstabe, max. 0,8 s.</summary>
+    internal static double SpokenSeconds(string word) => Math.Min(0.8, 0.1 + 0.07 * word.Count(char.IsLetterOrDigit));
+
     /// <summary>Lücken ab dieser Länge (Sprache ohne erkannte Wörter) werden einzeln nochmal erkannt.</summary>
     public const double RefillMinSeconds = 1.0;
 
@@ -391,17 +397,25 @@ public static class SpeechRecognizer
             parts.Add(new SpeechRegion(start, r.End));
         }
 
+        // Stellen mit kurzen Pausen (bis 2 s) gehören zusammen. Wird so ein Lauf länger als ein Stück, wird er in möglichst
+        // wenige, möglichst gleich lange Stücke geteilt. Früher: auffüllen bis 25 s, dann blieb oft ein kurzer Rest allein,
+        // dem Whisper der Zusammenhang fehlte (im Test „Er hat jemand gesehen“ statt „Hat jemand gesehen“).
         var groups = new List<(double Start, double End)>();
+        var run = new List<SpeechRegion>();
         foreach (var r in parts)
         {
-            if (groups.Count > 0 && r.Start - groups[^1].End <= MaxGapInChunk && r.End - groups[^1].Start + 2 * ChunkPadding <= MaxChunkSeconds)
+            if (run.Count > 0 && r.Start - run[^1].End > MaxGapInChunk)
             {
-                groups[^1] = (groups[^1].Start, r.End);
+                groups.AddRange(Balance(run));
+                run.Clear();
             }
-            else
-            {
-                groups.Add((r.Start, r.End));
-            }
+
+            run.Add(r);
+        }
+
+        if (run.Count > 0)
+        {
+            groups.AddRange(Balance(run));
         }
 
         var chunks = new List<(double From, double To)>();
@@ -423,6 +437,55 @@ public static class SpeechRecognizer
         }
 
         return chunks;
+    }
+
+    /// <summary>
+    /// Teilt aufeinanderfolgende Sprach-Stellen in Stücke (je höchstens <see cref="MaxChunkSeconds"/> mit Luft):
+    /// so wenige wie möglich, und unter gleich vielen die, deren kürzestes Stück am längsten ist (gleichmäßig).
+    /// </summary>
+    internal static List<(double Start, double End)> Balance(IReadOnlyList<SpeechRegion> run)
+    {
+        var k = run.Count;
+        var limit = MaxChunkSeconds - 2 * ChunkPadding;
+        var count = new int[k + 1];
+        var shortest = new double[k + 1];
+        var from = new int[k + 1];
+        shortest[0] = double.MaxValue;
+        for (var j = 1; j <= k; j++)
+        {
+            count[j] = int.MaxValue;
+            for (var i = j - 1; i >= 0; i--)
+            {
+                var span = run[j - 1].End - run[i].Start;
+                if (span > limit && i < j - 1)
+                {
+                    break;
+                }
+
+                if (count[i] == int.MaxValue)
+                {
+                    continue;
+                }
+
+                var c = count[i] + 1;
+                var s = Math.Min(shortest[i], span);
+                if (c < count[j] || (c == count[j] && s > shortest[j]))
+                {
+                    count[j] = c;
+                    shortest[j] = s;
+                    from[j] = i;
+                }
+            }
+        }
+
+        var result = new List<(double Start, double End)>();
+        for (var j = k; j > 0; j = from[j])
+        {
+            result.Add((run[from[j]].Start, run[j - 1].End));
+        }
+
+        result.Reverse();
+        return result;
     }
 
     /// <summary>Zeitpunkt mit der geringsten Lautstärke (20-ms-Schritte) im Zeitraum.</summary>
@@ -610,10 +673,24 @@ public static class SpeechRecognizer
 
         if (dtw)
         {
-            // Wort endet, wo das nächste anfängt (höchstens 1 s); das letzte bekommt seine Satzzeichen-Zeit
+            // DTW legt das erste Wort manchmal weit vor den Rest (im Test „Hier“ 8 s zu früh, mitten in eine Stelle, die
+            // Whisper übersprungen hatte): liegt es mehr als 1,5 s vor dem zweiten, rückt es direkt davor
+            if (words.Count >= 2 && words[1].Start - words[0].Start > MaxFirstWordLead)
+            {
+                words[0].Start = words[1].Start - SpokenSeconds(words[0].Text);
+            }
+
+            // Wort endet, wo das nächste anfängt (höchstens 1 s); das letzte bekommt seine Satzzeichen-Zeit,
+            // aber höchstens so lange, wie man fürs Sprechen braucht (sonst bleibt es in die Pause hinein hervorgehoben)
             for (var i = 0; i + 1 < words.Count; i++)
             {
                 words[i].End = Math.Clamp(words[i + 1].Start, words[i].Start + 0.05, words[i].Start + 1.0);
+            }
+
+            if (words.Count > 0)
+            {
+                var last = words[^1];
+                last.End = Math.Min(last.End, last.Start + 0.3 + SpokenSeconds(last.Text));
             }
         }
 

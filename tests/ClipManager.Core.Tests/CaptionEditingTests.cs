@@ -302,4 +302,38 @@ public class SpeechChunkTests
         Assert.Equal(0.4f, words[0].Confidence!.Value, 3); // Satzzeichen zählt nicht
         Assert.Equal(0.95f, words[1].Confidence!.Value, 3);
     }
+
+    [Fact]
+    public void Words_MoveStrayFirstWord_AndKeepLastWordShort()
+    {
+        // „Hier“ liegt laut DTW 8 s vor dem Rest, das letzte Wort reicht bis weit in die Pause
+        var tokens = new List<Whisper.net.WhisperToken>
+        {
+            new() { Text = " Hier", Probability = 0.9f, DtwTimestamp = 1190 },
+            new() { Text = " ist", Probability = 0.9f, DtwTimestamp = 1974 },
+            new() { Text = " es", Probability = 0.9f, DtwTimestamp = 1994 },
+            new() { Text = " nicht", Probability = 0.9f, DtwTimestamp = 2012 },
+            new() { Text = ".", Probability = 0.9f, DtwTimestamp = 2150 },
+        };
+        var words = SpeechRecognizer.Words(tokens, 0, 25);
+        Assert.Equal(19.74, words[1].Start, 2);
+        Assert.InRange(words[0].Start, 19.0, 19.5); // direkt vor „ist“
+        Assert.Equal(19.74, words[0].End, 2);
+        Assert.InRange(words[^1].End, 20.3, 20.9); // nicht bis 21,5 s
+    }
+
+    [Fact]
+    public void Balance_SplitsLongRunsEvenly()
+    {
+        // 34 s Sprache mit kurzen Pausen: früher 24 s + 10 s Rest, jetzt zwei etwa gleich lange Stücke
+        var run = Enumerable.Range(0, 17).Select(i => new SpeechRegion(i * 2.0, i * 2.0 + 1.6)).ToList();
+        var groups = SpeechRecognizer.Balance(run);
+        Assert.Equal(2, groups.Count);
+        Assert.All(groups, g => Assert.InRange(g.End - g.Start, 14, 20));
+        Assert.Equal(0, groups[0].Start);
+        Assert.Equal(run[^1].End, groups[^1].End);
+
+        // passt alles in ein Stück: bleibt eins
+        Assert.Single(SpeechRecognizer.Balance(run.Take(5).ToList()));
+    }
 }
