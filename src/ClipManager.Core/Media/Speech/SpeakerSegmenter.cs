@@ -4,16 +4,20 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace ClipManager.Core.Media.Speech;
 
-/// <summary>Ergebnis der Segmentierung eines 10-s-Fensters: welche der (bis zu 3) Stimmen in jedem Bild redet.</summary>
-public sealed record SegmentChunk(int StartSample, bool[,] Active)
+/// <summary>
+/// Ergebnis der Segmentierung eines 10-s-Fensters: welche der (bis zu 3) Stimmen in jedem Bild redet, und wie sicher
+/// überhaupt jemand redet (0..1 je Bild, für die Sprach-Erkennung <see cref="SpeechActivity"/>).
+/// </summary>
+public sealed record SegmentChunk(int StartSample, bool[,] Active, float[]? Speech = null)
 {
     public int Frames => Active.GetLength(0);
 }
 
 /// <summary>
-/// Erkennt in 10-s-Fenstern, wann welche Stimme redet, auch ohne Pause dazwischen und wenn zwei gleichzeitig reden
-/// (pyannote segmentation-3.0, MIT, ONNX-Fassung von sherpa-onnx, 6 MB). Die Stimmen sind nur innerhalb eines
-/// Fensters nummeriert; wer wer ist, entscheiden danach die Stimm-Fingerabdrücke (<see cref="SpeakerDiarizer.Diarize"/>).
+/// Erkennt in 10-s-Fenstern, wann geredet wird und von wie vielen Stimmen (pyannote segmentation-3.0, MIT, ONNX-Fassung
+/// von sherpa-onnx, 6 MB). Genutzt wird daraus die Sprach-Wahrscheinlichkeit (<see cref="SpeechActivity.FromSegments"/>):
+/// Stücke für Whisper und welche Fenster einen Stimm-Fingerabdruck bekommen (<see cref="SpeakerDiarizer.DiarizeWindows(float[], SpeechActivity, CancellationToken)"/>).
+/// Die Stimmen je Fenster selbst warfen ähnliche Stimmen zusammen (Runde 5) und werden nicht mehr zum Trennen genutzt.
 /// </summary>
 public sealed class SpeakerSegmenter : IDisposable
 {
@@ -60,6 +64,9 @@ public sealed class SpeakerSegmenter : IDisposable
         return starts;
     }
 
+    /// <summary>Schritt zwischen den Fenstern: bis 60 s Ton jede Sekunde, darüber alle 2 s (schneller, kaum schlechter).</summary>
+    public static int StepFor(int sampleCount) => sampleCount <= 60 * SpeechAudio.Rate ? SpeechAudio.Rate : 2 * SpeechAudio.Rate;
+
     public List<SegmentChunk> Run(float[] samples, int step, CancellationToken ct = default)
     {
         var starts = ChunkStarts(samples.Length, step);
@@ -87,8 +94,11 @@ public sealed class SpeakerSegmenter : IDisposable
             for (var c = 0; c < count; c++)
             {
                 var active = new bool[frames, LocalSpeakers];
+                var speech = new float[frames];
                 for (var f = 0; f < frames; f++)
                 {
+                    // Ausgabe = Logarithmus der Wahrscheinlichkeiten; Klasse 0 = niemand redet
+                    speech[f] = (float)Math.Clamp(1 - Math.Exp(y[c, f, 0]), 0, 1);
                     var best = 0;
                     for (var k = 1; k < classes && k < Classes.Length; k++)
                     {
@@ -104,7 +114,7 @@ public sealed class SpeakerSegmenter : IDisposable
                     }
                 }
 
-                result.Add(new SegmentChunk(starts[b + c], active));
+                result.Add(new SegmentChunk(starts[b + c], active, speech));
             }
         }
 

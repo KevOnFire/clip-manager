@@ -15,6 +15,15 @@ public sealed record RecognizedSegment(double Start, double End, IReadOnlyList<C
 /// <param name="Prompt">Hinweis-Text für Whisper (Schreibweise, Wörter), leer = keiner.</param>
 public sealed record SpeechOptions(int BeamSize = 1, string? Prompt = null, bool Gpu = true)
 {
+    /// <summary>Stellen mit Sprache, aus denen kein Text kam, einzeln nochmal erkennen.</summary>
+    public bool Refill { get; init; } = true;
+
+    /// <summary>Lärm zwischen den Sprach-Stellen leiser machen, bevor Whisper ihn hört.</summary>
+    public bool Gate { get; init; }
+
+    /// <summary>Den sicher erkannten Text des vorigen Stücks als Hinweis mitgeben (Namen, Schreibweise bleiben gleich).</summary>
+    public bool Context { get; init; }
+
     /// <summary>Standard je Modell: die großen Modelle („Genau“) suchen mit Strahlsuche.</summary>
     public static SpeechOptions For(string modelPath, string? words = null) =>
         new(Path.GetFileName(modelPath).Contains("large", StringComparison.OrdinalIgnoreCase) ? 5 : 1, PromptFor(words));
@@ -38,8 +47,13 @@ public sealed record SpeechOptions(int BeamSize = 1, string? Prompt = null, bool
 /// <summary>Spracherkennung mit Whisper (whisper.cpp über Whisper.net). Läuft komplett auf dem Rechner.</summary>
 public static class SpeechRecognizer
 {
-    /// <summary>Unter dieser Lautstärke (RMS) ist ein Stück Stille; Whisper erfindet dort sonst gern Sätze.</summary>
-    public const double SilenceRms = 0.004;
+    /// <summary>
+    /// Unter dieser Lautstärke (RMS, −66 dB) ist ein Stück wirklich still; Whisper erfindet dort sonst gern Sätze.
+    /// Früher 0,004 (−48 dB): damit flogen leise aufgenommene Stimmen samt richtig erkanntem Text raus
+    /// (im Test mit echten, nicht lauter gemachten Aufnahmen fehlte so das Satzende). Ob geredet wird, entscheidet jetzt
+    /// die Sprach-Erkennung (<see cref="SpeechActivity"/>).
+    /// </summary>
+    public const double SilenceRms = 0.0005;
 
     /// <summary>Längste Zeile in Buchstaben (danach neue Zeile, gut lesbar im Video).</summary>
     public const int MaxLineChars = 42;
@@ -54,17 +68,30 @@ public static class SpeechRecognizer
         @"^\W*(untertitel(ung)?\b.*|.*amara\.org.*|vielen dank (fürs|für's|für das) zu(sehen|schauen)\W*|thanks? (you )?for watching\W*|bis zum nächsten mal\W*|copyright.*|swr \d+|\.+|♪+)\W*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Geräusch-Beschreibungen wie *Groan*, [Musik], (lacht), ♪ – sind keine gesprochenen Wörter.</summary>
+    private static readonly Regex SoundTag = new(@"^\W*([\*\[\(♪].*[\*\]\)♪]|♪+)\W*$", RegexOptions.CultureInvariant);
+
     /// <summary>Längstes Stück, das Whisper am Stück bekommt (Whisper sieht immer 30 s; Rest bleibt Luft).</summary>
     public const double MaxChunkSeconds = 25;
 
-    /// <summary>Ab dieser Länge wird an der nächsten Pause geschnitten.</summary>
-    public const double MinChunkSeconds = 8;
+    /// <summary>Pausen ab dieser Länge trennen zwei Stücke (darin wäre nur Lärm, Whisper erfindet dort gern etwas).</summary>
+    public const double MaxGapInChunk = 2.0;
+
+    /// <summary>Luft vor und nach der Sprache in jedem Stück (Whisper verschluckt sonst das erste Wort).</summary>
+    public const double ChunkPadding = 0.4;
+
+    /// <summary>Lücken ab dieser Länge (Sprache ohne erkannte Wörter) werden einzeln nochmal erkannt.</summary>
+    public const double RefillMinSeconds = 1.0;
+
+    /// <summary>Was beim zweiten Versuch herauskommt, zählt nur, wenn Whisper sich im Schnitt so sicher ist.</summary>
+    public const double RefillMinConfidence = 0.45;
 
     /// <summary>
-    /// Erkennt Text in 16-kHz-Mono-Samples. language: "auto", "de", "en" …
-    /// progress: 0..1. Der Ton wird an Pausen in Stücke bis 25 s geteilt, jedes Stück wird für sich erkannt
-    /// (ohne den Text davor als Hinweis): Whisper hörte sonst nach einer Verwechslung oft ganz auf oder
-    /// wiederholte sich. Ganz stille Stücke werden übersprungen.
+    /// Erkennt Text in 16-kHz-Mono-Samples. language: "auto", "de", "en" …, progress: 0..1.
+    /// Ablauf: wo geredet wird (<paramref name="activity"/>, sonst aus der Lautstärke), daraus Stücke bis 25 s, jedes Stück
+    /// für sich erkennen (ohne den Text davor, Whisper verrannte sich sonst und hörte auf). Danach jede Stelle mit Sprache,
+    /// aus der kein Text kam, einzeln nochmal (Whisper überspringt bei undeutlichen Stimmen sonst ganze Sätze), und zuletzt
+    /// Erfundenes raus (Lärm-Stellen, typische Untertitel-Sätze, Geräusch-Beschreibungen, Wiederholungs-Schleifen).
     /// </summary>
     public static async Task<List<RecognizedSegment>> RecognizeAsync(
         string modelPath,
@@ -72,14 +99,19 @@ public static class SpeechRecognizer
         string language,
         IProgress<double>? progress = null,
         CancellationToken ct = default,
-        SpeechOptions? options = null)
+        SpeechOptions? options = null,
+        SpeechActivity? activity = null)
     {
         options ??= SpeechOptions.For(modelPath);
-        var result = new List<RecognizedSegment>();
         if (samples.Length < SpeechAudio.Rate / 4)
         {
-            return result;
+            return new List<RecognizedSegment>();
         }
+
+        activity ??= SpeechActivity.FromLevel(samples);
+        var regions = activity.Regions();
+        var seconds = samples.Length / (double)SpeechAudio.Rate;
+        var plan = PlanChunks(regions, samples);
 
         // DTW-Zeiten: viel genauer als die normalen Token-Zeiten (die liegen oft eine Sekunde zu früh).
         var heads = HeadsFor(modelPath);
@@ -94,75 +126,418 @@ public static class SpeechRecognizer
             ? "Grafikkarte"
             : "Prozessor";
 
-        var chunks = Chunks(samples);
-        var total = Math.Max(1, chunks.Sum(c => c.Length));
-        var done = 0;
-        foreach (var (from, length) in chunks)
+        // 1. Stücke erkennen (bis 90 % des Fortschritts)
+        var found = new List<Decoded>();
+        var total = Math.Max(0.1, plan.Sum(c => c.To - c.From));
+        var done = 0.0;
+        string? previous = null;
+        foreach (var chunk in plan)
         {
             ct.ThrowIfCancellationRequested();
-            var piece = new float[length];
-            Array.Copy(samples, from, piece, 0, length);
-            var offset = from / (double)SpeechAudio.Rate;
-            var doneBefore = done;
-            var builder = factory.CreateBuilder()
-                .WithLanguage(string.IsNullOrWhiteSpace(language) ? "auto" : language)
-                .WithTokenTimestamps()
-                .SplitOnWord()
-                .WithMaxSegmentLength(MaxLineChars)
-                .WithNoSpeechThreshold(0.6f)
-                .WithNoContext()
-                .WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8));
-            if (options.BeamSize > 1)
-            {
-                builder = builder.WithBeamSearchSamplingStrategy(b => b.WithBeamSize(options.BeamSize));
-            }
-
-            if (!string.IsNullOrWhiteSpace(options.Prompt))
-            {
-                builder = builder.WithPrompt(options.Prompt);
-            }
-
-            if (progress != null)
-            {
-                builder = builder.WithProgressHandler(p =>
-                    progress.Report(Math.Clamp((doneBefore + length * Math.Clamp(p / 100.0, 0, 1)) / total, 0, 1)));
-            }
-
-            using (var processor = builder.Build())
-            {
-                await foreach (var segment in processor.ProcessAsync(piece, ct).ConfigureAwait(false))
-                {
-                    var words = Words(segment.Tokens, segment.Start.TotalSeconds, segment.End.TotalSeconds);
-                    if (words.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    foreach (var w in words)
-                    {
-                        w.Start += offset;
-                        w.End += offset;
-                    }
-
-                    var start = words[0].Start;
-                    var end = Math.Max(words[^1].End, start + 0.05);
-                    var text = string.Join(' ', words.Select(w => w.Text));
-                    // Lautstärke mit etwas Rand prüfen (Wort-Zeiten sind nicht aufs Sample genau)
-                    if (Hallucination.IsMatch(text) || SpeechAudio.Rms(samples, start - 0.5, end + 0.5) < SilenceRms || segment.NoSpeechProbability > 0.8f)
-                    {
-                        continue;
-                    }
-
-                    result.Add(new RecognizedSegment(start, end, words));
-                }
-            }
-
+            var before = done;
+            var length = chunk.To - chunk.From;
+            var chunkOptions = options.Context && previous != null ? options with { Prompt = JoinPrompt(options.Prompt, previous) } : options;
+            var decoded = await DecodeAsync(factory, samples, chunk, regions, language, chunkOptions,
+                p => progress?.Report(Math.Clamp((before + length * p) / total * 0.9, 0, 0.9)), ct).ConfigureAwait(false);
+            found.AddRange(decoded);
+            var chunkWords = decoded.SelectMany(d => d.Segment.Words).ToList();
+            previous = chunkWords.Count > 0 && chunkWords.Average(w => w.Confidence ?? 1) >= 0.7
+                ? string.Join(' ', chunkWords.Select(w => w.Text))
+                : null;
             done += length;
-            progress?.Report(Math.Clamp(done / (double)total, 0, 1));
+            progress?.Report(Math.Clamp(done / total * 0.9, 0, 0.9));
+        }
+
+        // 2. Übersprungene Sprache einzeln nochmal
+        if (options.Refill)
+        {
+            var gaps = Uncovered(regions, activity, found.SelectMany(d => d.Segment.Words).ToList(), seconds);
+            for (var g = 0; g < gaps.Count; g++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var gap = gaps[g];
+                var again = await DecodeAsync(factory, samples, gap.Window, regions, language, options, null, ct).ConfigureAwait(false);
+                var words = found.SelectMany(d => d.Segment.Words).ToList();
+                // nur Wörter in der Lücke, die nicht schon erkannt sind
+                var keep = again.SelectMany(d => d.Segment.Words).Where(w =>
+                {
+                    var mid = (w.Start + w.End) / 2;
+                    return mid >= gap.Part.Start - 0.3 && mid <= gap.Part.End + 0.3 && !words.Any(o => mid >= o.Start - 0.1 && mid <= o.End + 0.1);
+                }).ToList();
+                // Aus kurzem Ton ohne Zusammenhang erfindet Whisper gern ganze Sätze: nur nehmen, wenn es sich sicher ist
+                // und nicht mehr Wörter herauskommen, als in die Zeit passen
+                if (keep.Count > 0 && keep.Average(w => w.Confidence ?? 1) >= RefillMinConfidence
+                    && keep.Count <= 4.5 * (gap.Part.Length + 0.6))
+                {
+                    var noSpeech = again.Count > 0 ? again.Min(d => d.NoSpeech) : 0;
+                    found.Add(new Decoded(new RecognizedSegment(keep[0].Start, Math.Max(keep[^1].End, keep[0].Start + 0.05), keep), noSpeech, Refilled: true));
+                }
+
+                progress?.Report(0.9 + 0.1 * (g + 1) / gaps.Count);
+            }
+        }
+
+        // 3. Erfundenes raus, deutsche Schreibweise
+        var result = Clean(found, samples, activity);
+        if (language is "de" or "auto" || string.IsNullOrWhiteSpace(language))
+        {
+            GermanSpelling.Apply(result.SelectMany(r => r.Words));
         }
 
         progress?.Report(1);
         return result;
+    }
+
+    /// <summary>
+    /// Andere Möglichkeiten für eine Zeile [from, to) (Sekunden in <paramref name="samples"/>): derselbe Ton wird auf
+    /// mehrere Arten nochmal erkannt – breitere Strahlsuche, mehr Ton drumherum, etwas Zufall. Gibt die verschiedenen
+    /// Ergebnisse zurück (ohne <paramref name="current"/>), sicherste zuerst. Wörter mit Zeiten wie bei der Erkennung.
+    /// </summary>
+    public static async Task<List<RecognizedSegment>> AlternativesAsync(
+        string modelPath,
+        float[] samples,
+        double from,
+        double to,
+        string language,
+        SpeechOptions options,
+        string current,
+        IProgress<double>? progress = null,
+        CancellationToken ct = default)
+    {
+        var heads = HeadsFor(modelPath);
+        using var factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions
+        {
+            UseGpu = options.Gpu,
+            UseDtwTimeStamps = heads != WhisperAlignmentHeadsPreset.None,
+            HeadsPreset = heads,
+        });
+        var seconds = samples.Length / (double)SpeechAudio.Rate;
+        var none = Array.Empty<SpeechRegion>();
+        var tries = new (double Margin, int Beam, float Temperature)[] { (0.6, 8, 0), (2.0, 5, 0), (0.6, 1, 0.4f), (0.6, 1, 0.8f), (1.2, 1, 0.6f) };
+        var seen = new HashSet<string> { Key(current) };
+        var result = new List<RecognizedSegment>();
+        for (var i = 0; i < tries.Length; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (margin, beam, temperature) = tries[i];
+            var window = (Math.Max(0, from - margin), Math.Min(seconds, to + margin));
+            var decoded = await DecodeAsync(factory, samples, window, none, language, options with { BeamSize = beam }, null, ct, temperature).ConfigureAwait(false);
+            var words = decoded.SelectMany(d => d.Segment.Words)
+                .Where(w => (w.Start + w.End) / 2 >= from - 0.25 && (w.Start + w.End) / 2 <= to + 0.25 && !SoundTag.IsMatch(w.Text))
+                .ToList();
+            if (language is "de" or "auto")
+            {
+                GermanSpelling.Apply(words);
+            }
+
+            var text = string.Join(' ', words.Select(w => w.Text));
+            if (words.Count > 0 && !Hallucination.IsMatch(text) && seen.Add(Key(text)))
+            {
+                result.Add(new RecognizedSegment(words[0].Start, Math.Max(words[^1].End, words[0].Start + 0.05), words));
+            }
+
+            progress?.Report((i + 1) / (double)tries.Length);
+        }
+
+        return result.OrderByDescending(r => r.Words.Average(w => w.Confidence ?? 1)).ToList();
+
+        static string Key(string text) => new string(text.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+    }
+
+    /// <summary>Hinweis aus „Namen &amp; Wörter“ + Ende des vorigen Texts (höchstens ~200 Zeichen davon).</summary>
+    private static string JoinPrompt(string? words, string previous)
+    {
+        if (previous.Length > 200)
+        {
+            var cut = previous.IndexOf(' ', previous.Length - 200);
+            previous = cut > 0 ? previous[(cut + 1)..] : previous[^200..];
+        }
+
+        return string.IsNullOrWhiteSpace(words) ? previous : words + " " + previous;
+    }
+
+    /// <summary>Ein erkanntes Stück mit Whispers eigener Einschätzung, ob dort überhaupt geredet wird.</summary>
+    internal sealed record Decoded(RecognizedSegment Segment, float NoSpeech, bool Refilled = false);
+
+    private static async Task<List<Decoded>> DecodeAsync(
+        WhisperFactory factory,
+        float[] samples,
+        (double From, double To) window,
+        IReadOnlyList<SpeechRegion> regions,
+        string language,
+        SpeechOptions options,
+        Action<double>? progress,
+        CancellationToken ct,
+        float temperature = 0)
+    {
+        var from = Math.Max(0, (int)(window.From * SpeechAudio.Rate));
+        var to = Math.Min(samples.Length, (int)(window.To * SpeechAudio.Rate));
+        var result = new List<Decoded>();
+        if (to - from < SpeechAudio.Rate / 4)
+        {
+            return result;
+        }
+
+        var piece = new float[to - from];
+        Array.Copy(samples, from, piece, 0, piece.Length);
+        if (options.Gate)
+        {
+            GateNoise(piece, from / (double)SpeechAudio.Rate, regions);
+        }
+
+        var offset = from / (double)SpeechAudio.Rate;
+        var builder = factory.CreateBuilder()
+            .WithLanguage(string.IsNullOrWhiteSpace(language) ? "auto" : language)
+            .WithTokenTimestamps()
+            .SplitOnWord()
+            .WithMaxSegmentLength(MaxLineChars)
+            .WithNoSpeechThreshold(0.6f)
+            .WithNoContext()
+            .WithProbabilities()
+            .WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8));
+        if (temperature > 0)
+        {
+            // etwas Zufall: andere, aber noch passende Möglichkeiten (für „Andere Vorschläge“)
+            builder = builder.WithTemperature(temperature).WithTemperatureInc(0);
+        }
+        else if (options.BeamSize > 1)
+        {
+            builder = builder.WithBeamSearchSamplingStrategy(b => b.WithBeamSize(options.BeamSize));
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.Prompt))
+        {
+            builder = builder.WithPrompt(options.Prompt);
+        }
+
+        if (progress != null)
+        {
+            builder = builder.WithProgressHandler(p => progress(Math.Clamp(p / 100.0, 0, 1)));
+        }
+
+        using var processor = builder.Build();
+        await foreach (var segment in processor.ProcessAsync(piece, ct).ConfigureAwait(false))
+        {
+            var words = Words(segment.Tokens, segment.Start.TotalSeconds, segment.End.TotalSeconds);
+            if (words.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var w in words)
+            {
+                w.Start += offset;
+                w.End += offset;
+            }
+
+            result.Add(new Decoded(new RecognizedSegment(words[0].Start, Math.Max(words[^1].End, words[0].Start + 0.05), words), segment.NoSpeechProbability));
+        }
+
+        return result;
+    }
+
+    /// <summary>Lärm außerhalb der Sprach-Stellen (mit 0,25 s Rand) auf ein Zehntel, mit weichen Übergängen.</summary>
+    private static void GateNoise(float[] piece, double offset, IReadOnlyList<SpeechRegion> regions)
+    {
+        const double margin = 0.25;
+        const double ramp = 0.05;
+        const float floor = 0.1f;
+        for (var i = 0; i < piece.Length; i++)
+        {
+            var t = offset + i / (double)SpeechAudio.Rate;
+            var gain = floor;
+            foreach (var r in regions)
+            {
+                if (t < r.Start - margin - ramp)
+                {
+                    break;
+                }
+
+                if (t > r.End + margin + ramp)
+                {
+                    continue;
+                }
+
+                var d = t < r.Start - margin ? r.Start - margin - t : t > r.End + margin ? t - r.End - margin : 0;
+                gain = Math.Max(gain, (float)(1 - (1 - floor) * Math.Clamp(d / ramp, 0, 1)));
+            }
+
+            piece[i] *= gain;
+        }
+    }
+
+    /// <summary>
+    /// Stücke für Whisper aus den Sprach-Stellen: Stellen mit Pausen unter <see cref="MaxGapInChunk"/> kommen zusammen,
+    /// solange das Stück höchstens <see cref="MaxChunkSeconds"/> lang wird. Jedes Stück bekommt <see cref="ChunkPadding"/>
+    /// Luft davor und danach (höchstens bis zur Mitte der Pause zum Nachbarn). Eine Stelle ohne jede Pause über 25 s
+    /// wird an der leisesten Stelle der letzten 5 s geteilt. Ohne Sprache: keine Stücke.
+    /// </summary>
+    public static List<(double From, double To)> PlanChunks(IReadOnlyList<SpeechRegion> regions, float[] samples)
+    {
+        var seconds = samples.Length / (double)SpeechAudio.Rate;
+        // zu lange Stellen vorher teilen
+        var parts = new List<SpeechRegion>();
+        foreach (var r in regions)
+        {
+            var start = r.Start;
+            while (r.End - start > MaxChunkSeconds - 2 * ChunkPadding)
+            {
+                var limit = start + MaxChunkSeconds - 2 * ChunkPadding;
+                var cut = QuietestPoint(samples, limit - 5, limit);
+                parts.Add(new SpeechRegion(start, cut));
+                start = cut;
+            }
+
+            parts.Add(new SpeechRegion(start, r.End));
+        }
+
+        var groups = new List<(double Start, double End)>();
+        foreach (var r in parts)
+        {
+            if (groups.Count > 0 && r.Start - groups[^1].End <= MaxGapInChunk && r.End - groups[^1].Start + 2 * ChunkPadding <= MaxChunkSeconds)
+            {
+                groups[^1] = (groups[^1].Start, r.End);
+            }
+            else
+            {
+                groups.Add((r.Start, r.End));
+            }
+        }
+
+        var chunks = new List<(double From, double To)>();
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var from = groups[i].Start - ChunkPadding;
+            var to = groups[i].End + ChunkPadding;
+            if (i > 0)
+            {
+                from = Math.Max(from, (groups[i - 1].End + groups[i].Start) / 2);
+            }
+
+            if (i + 1 < groups.Count)
+            {
+                to = Math.Min(to, (groups[i].End + groups[i + 1].Start) / 2);
+            }
+
+            chunks.Add((Math.Max(0, from), Math.Min(seconds, to)));
+        }
+
+        return chunks;
+    }
+
+    /// <summary>Zeitpunkt mit der geringsten Lautstärke (20-ms-Schritte) im Zeitraum.</summary>
+    private static double QuietestPoint(float[] samples, double from, double to)
+    {
+        var best = to;
+        var bestRms = double.MaxValue;
+        for (var t = Math.Max(0, from); t < to; t += 0.02)
+        {
+            var rms = SpeechAudio.Rms(samples, t, t + 0.02);
+            if (rms < bestRms)
+            {
+                bestRms = rms;
+                best = t + 0.01;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Stellen mit Sprache (ab 1 s), zu denen kein erkanntes Wort in der Nähe liegt: Teil = die Lücke selbst,
+    /// Fenster = was Whisper dafür hört (0,7 s Rand, mindestens 2,5 s). Höchstens 40 (Zeit).
+    /// </summary>
+    internal static List<(SpeechRegion Part, (double From, double To) Window)> Uncovered(
+        IReadOnlyList<SpeechRegion> regions, SpeechActivity activity, IReadOnlyList<CaptionWord> words, double seconds)
+    {
+        var covered = words.Select(w => (A: w.Start - 0.5, B: w.End + 0.5)).OrderBy(c => c.A).ToList();
+        var gaps = new List<(SpeechRegion, (double, double))>();
+        foreach (var r in regions.Where(r => r.Length >= RefillMinSeconds))
+        {
+            var t = r.Start;
+            foreach (var c in covered.Where(c => c.B > r.Start && c.A < r.End).Append((A: r.End, B: r.End)))
+            {
+                if (c.A - t >= RefillMinSeconds && activity.Mean(t, c.A) >= 0.6)
+                {
+                    var part = new SpeechRegion(t, c.A);
+                    var from = part.Start - 0.7;
+                    var to = part.End + 0.7;
+                    var missing = 2.5 - (to - from);
+                    if (missing > 0)
+                    {
+                        from -= missing / 2;
+                        to += missing / 2;
+                    }
+
+                    gaps.Add((part, (Math.Max(0, from), Math.Min(seconds, to))));
+                }
+
+                t = Math.Max(t, c.B);
+            }
+        }
+
+        return gaps.Take(40).ToList();
+    }
+
+    /// <summary>
+    /// Erfundenes raus: typische Untertitel-Sätze, Geräusch-Beschreibungen, Stellen ohne Ton, Stücke, die laut
+    /// Sprach-Erkennung im Lärm liegen und unsicher sind, und Schleifen („ja ja ja ja ja ja …“).
+    /// </summary>
+    internal static List<RecognizedSegment> Clean(IReadOnlyList<Decoded> found, float[] samples, SpeechActivity activity)
+    {
+        var result = new List<RecognizedSegment>();
+        foreach (var d in found.OrderBy(d => d.Segment.Start))
+        {
+            var words = d.Segment.Words.Where(w => !SoundTag.IsMatch(w.Text)).ToList();
+            words = CollapseRepeats(words);
+            if (words.Count == 0)
+            {
+                continue;
+            }
+
+            var start = words[0].Start;
+            var end = Math.Max(words[^1].End, start + 0.05);
+            var text = string.Join(' ', words.Select(w => w.Text));
+            var speech = activity.Mean(start - 0.2, end + 0.2);
+            var sure = words.Average(w => w.Confidence ?? 1);
+            if (Hallucination.IsMatch(text)
+                || SpeechAudio.Rms(samples, start - 0.5, end + 0.5) < SilenceRms
+                || (d.NoSpeech > 0.8f && speech < 0.3)
+                || (speech < 0.1 && (d.NoSpeech > 0.5f || sure < 0.5))
+                || (words.Count <= 2 && sure < 0.3)) // einzelnes „Ah!“ im Lärm, bei dem Whisper selbst zweifelt
+            {
+                continue;
+            }
+
+            result.Add(new RecognizedSegment(start, end, words));
+        }
+
+        return result;
+    }
+
+    /// <summary>Wort-Folgen (1–4 Wörter), die sich mehr als 4-mal direkt wiederholen, auf 2-mal kürzen.</summary>
+    internal static List<CaptionWord> CollapseRepeats(List<CaptionWord> words)
+    {
+        static string Key(CaptionWord w) => new string(w.Text.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        for (var n = 1; n <= 4; n++)
+        {
+            for (var i = 0; i + n <= words.Count; i++)
+            {
+                var repeats = 1;
+                while (i + (repeats + 1) * n <= words.Count
+                       && Enumerable.Range(0, n).All(k => Key(words[i + k]) == Key(words[i + repeats * n + k]) && Key(words[i + k]).Length > 0))
+                {
+                    repeats++;
+                }
+
+                if (repeats > 4)
+                {
+                    words = words.Take(i + 2 * n).Concat(words.Skip(i + repeats * n)).ToList();
+                }
+            }
+        }
+
+        return words;
     }
 
     private static WhisperAlignmentHeadsPreset HeadsFor(string modelPath)
@@ -176,89 +551,10 @@ public static class SpeechRecognizer
     }
 
     /// <summary>
-    /// Teilt den Ton an Pausen in Stücke (Start-Sample, Länge): ab 8 s an der nächsten Pause (0,3 s leise),
-    /// spätestens nach 25 s an der leisesten Stelle der letzten 5 s. Stücke ohne Sprache (alles unter der
-    /// Stille-Grenze) fallen weg. Leise = unter 15 % der typischen Sprach-Lautstärke, mindestens <see cref="SilenceRms"/>.
-    /// </summary>
-    public static List<(int From, int Length)> Chunks(float[] samples)
-    {
-        const int frame = SpeechAudio.Rate / 50; // 20 ms
-        var frames = samples.Length / frame + (samples.Length % frame > 0 ? 1 : 0);
-        var rms = new double[frames];
-        for (var f = 0; f < frames; f++)
-        {
-            double sum = 0;
-            var a = f * frame;
-            var b = Math.Min(samples.Length, a + frame);
-            for (var i = a; i < b; i++)
-            {
-                sum += samples[i] * samples[i];
-            }
-
-            rms[f] = Math.Sqrt(sum / Math.Max(1, b - a));
-        }
-
-        var loud = rms.Where(r => r >= SilenceRms).OrderBy(r => r).ToArray();
-        var speech = loud.Length == 0 ? SilenceRms : loud[(int)(loud.Length * 0.8)];
-        var quiet = Math.Max(SilenceRms, speech * 0.15);
-        var minFrames = (int)(MinChunkSeconds * 50);
-        var maxFrames = (int)(MaxChunkSeconds * 50);
-        const int pauseFrames = 15; // 0,3 s
-
-        var cuts = new List<int> { 0 };
-        var run = 0;
-        for (var f = 0; f < frames; f++)
-        {
-            run = rms[f] < quiet ? run + 1 : 0;
-            var length = f - cuts[^1];
-            if (length >= minFrames && run >= pauseFrames)
-            {
-                cuts.Add(f - run / 2);
-                run = 0;
-            }
-            else if (length >= maxFrames)
-            {
-                // keine Pause gefunden: leiseste Stelle der letzten 5 s
-                var best = f;
-                for (var g = f; g > f - 250 && g > cuts[^1] + minFrames; g--)
-                {
-                    if (rms[g] < rms[best])
-                    {
-                        best = g;
-                    }
-                }
-
-                cuts.Add(best);
-                run = 0;
-                f = best;
-            }
-        }
-
-        cuts.Add(frames);
-        var chunks = new List<(int From, int Length)>();
-        for (var i = 0; i + 1 < cuts.Count; i++)
-        {
-            var from = cuts[i] * frame;
-            var to = Math.Min(samples.Length, cuts[i + 1] * frame);
-            var hasSpeech = false;
-            for (var f = cuts[i]; f < cuts[i + 1] && !hasSpeech; f++)
-            {
-                hasSpeech = rms[f] >= quiet && rms[f] >= SilenceRms * 2;
-            }
-
-            if (to - from >= SpeechAudio.Rate / 4 && hasSpeech)
-            {
-                chunks.Add((from, to - from));
-            }
-        }
-
-        return chunks;
-    }
-
-    /// <summary>
     /// Wörter aus Whisper-Teilstücken (Tokens): ein Teilstück mit Leerzeichen vorne beginnt ein neues Wort.
     /// Sonderzeichen-Tokens ([_BEG_], &lt;|de|&gt; …) fallen weg. Zeiten der Tokens sind in 10 ms.
     /// Gibt es DTW-Zeiten (genauer), beginnt ein Wort dort und endet, wo das nächste beginnt.
+    /// Sicherheit eines Worts = kleinste Wahrscheinlichkeit seiner Buchstaben-Teile (Satzzeichen zählen nicht).
     /// </summary>
     public static List<CaptionWord> Words(IReadOnlyList<WhisperToken>? tokens, double segmentStart, double segmentEnd)
     {
@@ -279,6 +575,7 @@ public static class SpeechRecognizer
 
             var start = dtw && token.DtwTimestamp >= 0 ? token.DtwTimestamp / 100.0 : Math.Clamp(token.Start / 100.0, segmentStart, segmentEnd);
             var end = dtw ? start + 0.05 : Math.Clamp(token.End / 100.0, start, segmentEnd);
+            float? sure = text.Any(char.IsLetterOrDigit) ? Math.Clamp(token.Probability, 0, 1) : null;
             if (words.Count == 0 || char.IsWhiteSpace(text[0]))
             {
                 var trimmed = text.Trim();
@@ -287,12 +584,16 @@ public static class SpeechRecognizer
                     continue;
                 }
 
-                words.Add(new CaptionWord { Text = trimmed, Start = start, End = end });
+                words.Add(new CaptionWord { Text = trimmed, Start = start, End = end, Confidence = sure });
             }
             else
             {
                 words[^1].Text += text.TrimEnd();
                 words[^1].End = Math.Max(words[^1].End, end);
+                if (sure is { } p)
+                {
+                    words[^1].Confidence = Math.Min(words[^1].Confidence ?? 1, p);
+                }
             }
         }
 

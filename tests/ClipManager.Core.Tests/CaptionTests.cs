@@ -293,7 +293,7 @@ public class CaptionTests
         var settings = new CaptionData { Tracks = new() { 2, 3 }, SingleSpeakerTracks = new() { 2 } };
         settings.Speakers.Add(new CaptionSpeaker { Id = "t3s1", Name = "Jonas", Color = "#00FF00", Track = 3 });
 
-        Task<List<RecognizedSegment>> Fake(float[] samples, string lang, IProgress<double>? p, CancellationToken ct)
+        Task<List<RecognizedSegment>> Fake(float[] samples, string lang, SpeechActivity? activity, IProgress<double>? p, CancellationToken ct)
         {
             Assert.InRange(samples.Length, 16_000 * 4 - 16, 16_000 * 4 + 16);
             return Task.FromResult(new List<RecognizedSegment>
@@ -304,7 +304,7 @@ public class CaptionTests
         }
 
         // erste Person bis 1,8 s, dann die zweite (Zeiten relativ zum Ausschnitt)
-        SpeakerTimeline Diar(float[] samples, CancellationToken ct) =>
+        SpeakerTimeline Diar(float[] samples, IReadOnlyList<SegmentChunk>? segments, CancellationToken ct) =>
             new(Enumerable.Range(0, samples.Length * SpeakerTimeline.Rate / 16000).Select(i => i < 180 ? 0 : 1).ToArray());
 
         var tracks = new[] { new CaptionTrackAudio(2, mic, "Mikro"), new CaptionTrackAudio(3, discord, "Discord"), new CaptionTrackAudio(4, discord, "Spotify") };
@@ -375,18 +375,60 @@ public class CaptionTests
     }
 
     [Fact]
-    public void Cluster_GroupsSimilarVoices_AndFillsShortPieces()
+    public void ClusterWindows_FindsVoices_AndIgnoresTinyGroups()
     {
-        static float[] V(params float[] v)
+        // drei Stimmen (je 20 Fenster, etwas verrauscht) + 2 Ausreißer-Fenster einer „vierten“
+        var rng = new Random(3);
+        float[] Around(params float[] center)
         {
+            var v = center.Select(c => c + (float)(rng.NextDouble() - 0.5) * 0.3f).ToArray();
             var n = (float)Math.Sqrt(v.Sum(x => x * x));
             return v.Select(x => x / n).ToArray();
         }
 
-        var emb = new float[]?[] { V(1, 0, 0.1f), V(0, 1, 0), V(0.95f, 0.05f, 0), null, V(0.05f, 1, 0.1f) };
-        var pieces = new[] { (0.0, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 3.2), (3.3, 4.0) };
-        var labels = SpeakerDiarizer.Cluster(emb, pieces);
-        Assert.Equal(new[] { 0, 1, 0, 1, 1 }, labels);
+        var emb = new List<float[]>();
+        var truth = new List<int>();
+        for (var i = 0; i < 60; i++)
+        {
+            var who = i / 5 % 3; // wechselt alle 5 Fenster
+            emb.Add(who switch { 0 => Around(1, 0, 0, 0), 1 => Around(0, 1, 0, 0), _ => Around(0, 0, 1, 0) });
+            truth.Add(who);
+        }
+
+        emb.Add(Around(0, 0, 0, 1));
+        emb.Add(Around(0, 0, 0, 1));
+        var labels = SpeakerDiarizer.ClusterWindows(emb);
+        Assert.Equal(3, labels.Distinct().Count()); // die 2 Ausreißer sind keine eigene Person
+        for (var i = 0; i < 60; i++)
+        {
+            Assert.Equal(labels[truth.IndexOf(truth[i])], labels[i]);
+        }
+
+        // eine Stimme bleibt eine Person
+        var one = Enumerable.Range(0, 30).Select(_ => Around(1, 0.2f, 0, 0)).ToList();
+        Assert.All(SpeakerDiarizer.ClusterWindows(one), l => Assert.Equal(0, l));
+    }
+
+    [Fact]
+    public void Smooth_IgnoresSingleOddWindow_ButSwitchesFreelyAfterPause()
+    {
+        var a = new[] { 1f, 0f };
+        var b = new[] { 0f, 1f };
+        var odd = new[] { 0.6f, 0.8f }; // passt knapp besser zu b
+        var centers = new[] { a, b };
+
+        // 0,25 s Abstand: ein einzelnes abweichendes Fenster ist kein Wechsel
+        var emb = new[] { a, a, odd, a, a };
+        var windows = Enumerable.Range(0, 5).Select(i => (i * 0.25, i * 0.25 + 1.5)).ToList();
+        Assert.Equal(new[] { 0, 0, 0, 0, 0 }, SpeakerDiarizer.Smooth(emb, windows, centers, 0.25));
+
+        // eindeutiger Wechsel bleibt
+        var change = new[] { a, a, b, b, b };
+        Assert.Equal(new[] { 0, 0, 1, 1, 1 }, SpeakerDiarizer.Smooth(change, windows, centers, 0.25));
+
+        // nach einer Pause (Lücke zwischen den Fenstern) kostet der Wechsel nichts
+        var gap = new List<(double, double)> { (0, 1.5), (0.25, 1.75), (5, 6.5), (5.25, 6.75), (5.5, 7) };
+        Assert.Equal(new[] { 0, 0, 1, 0, 0 }, SpeakerDiarizer.Smooth(new[] { a, a, odd, a, a }, gap, centers, 0.25));
     }
 
     [Fact]
@@ -416,25 +458,6 @@ public class CaptionTests
     private static string? SpeakerModel => Environment.GetEnvironmentVariable("CLIPMANAGER_SPEAKER_MODEL");
 
     private static string? SegmentModel => Environment.GetEnvironmentVariable("CLIPMANAGER_SEGMENT_MODEL");
-
-    [Fact]
-    public void ClusterSeparated_KeepsSpeakersOfOneWindowApart()
-    {
-        // a und b klingen fast gleich, sind aber im selben Fenster gleichzeitig da = zwei Personen; c gehört zu a
-        var a = new[] { 1f, 0f, 0f };
-        var b = new[] { 0.95f, 0.31f, 0f };
-        var c = new[] { 0.99f, 0.1f, 0f };
-        var d = new[] { 0f, 0f, 1f };
-        var labels = SpeakerDiarizer.ClusterSeparated(new[] { a, b, c, d }, new[] { 0, 0, 1, 2 }, 0.35);
-        Assert.NotEqual(labels[0], labels[1]);
-        Assert.Equal(labels[0], labels[2]);
-        Assert.NotEqual(labels[3], labels[0]);
-        Assert.NotEqual(labels[3], labels[1]);
-
-        // ohne Sperre landen a und b zusammen
-        var free = SpeakerDiarizer.ClusterSeparated(new[] { a, b, c, d }, new[] { 0, 1, 2, 3 }, 0.35);
-        Assert.Equal(free[0], free[1]);
-    }
 
     [Fact]
     public void Timeline_MajorityAndNearestSpeaker()
@@ -469,7 +492,7 @@ public class CaptionTests
         var settings = new CaptionData { Tracks = new() { 3 } };
 
         // Whisper liefert einen Satz über zwei Personen ohne Pause
-        Task<List<RecognizedSegment>> Fake(float[] samples, string lang, IProgress<double>? p, CancellationToken ct) =>
+        Task<List<RecognizedSegment>> Fake(float[] samples, string lang, SpeechActivity? activity, IProgress<double>? p, CancellationToken ct) =>
             Task.FromResult(new List<RecognizedSegment>
             {
                 new(0.5, 3.5, new[]
@@ -481,7 +504,7 @@ public class CaptionTests
                 }),
             });
 
-        SpeakerTimeline Diar(float[] samples, CancellationToken ct) =>
+        SpeakerTimeline Diar(float[] samples, IReadOnlyList<SegmentChunk>? segments, CancellationToken ct) =>
             new(Enumerable.Range(0, 600).Select(i => i < 145 ? 0 : 1).ToArray());
 
         var result = await CaptionRecognition.RunAsync(settings, 0, 6, new[] { new CaptionTrackAudio(3, wav, "Discord") }, Fake, Diar, "Kev");
@@ -515,7 +538,9 @@ public class CaptionTests
         }
 
         using var diarizer = new SpeakerDiarizer(model, gpu: false);
-        var labels = diarizer.Assign(all.ToArray(), pieces);
+        var samples = all.ToArray();
+        var timeline = diarizer.DiarizeWindows(samples, SpeechActivity.FromLevel(samples));
+        var labels = pieces.Select(p => timeline.At(p.Item1, p.Item2)).ToArray();
         var expected = files.Select(f => Path.GetFileName(f).StartsWith("a", StringComparison.Ordinal) ? 0 : 1).ToArray();
         Assert.Equal(expected, labels);
     }
@@ -573,9 +598,10 @@ public class CaptionTests
             0,
             all.Count / 16000.0,
             new[] { new CaptionTrackAudio(0, wav, "Discord") },
-            (s, lang, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, s, lang, p, ct),
-            (s, ct) => diarizer.Diarize(s, segmenter, ct),
-            "Kev");
+            (s, lang, activity, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, s, lang, p, ct, null, activity),
+            (s, chunks, ct) => chunks != null ? diarizer.DiarizeWindows(s, chunks, ct) : diarizer.DiarizeWindows(s, SpeechActivity.FromLevel(s), ct),
+            "Kev",
+            segment: (s, ct) => segmenter.Run(s, SpeakerSegmenter.StepFor(s.Length), ct));
         var text = string.Join(" / ", result.Lines.Select(l => $"{l.Speaker}@{l.Start:0.0}: {l.Text}"));
         Console.WriteLine(text);
         Assert.Contains("hinten", text, StringComparison.OrdinalIgnoreCase);

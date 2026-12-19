@@ -1,4 +1,5 @@
 using ClipManager.Core.Editing;
+using ClipManager.Core.Media.Speech;
 
 namespace ClipManager.Core.Tests;
 
@@ -99,6 +100,25 @@ public class CaptionEditingTests
         Assert.Equal("m2", CaptionEditing.AddSpeaker(data, "Jonas"));
         Assert.Equal("Jonas", data.FindSpeaker("m2")!.Name);
     }
+
+    [Fact]
+    public void MergeSpeakers_MovesLinesAndRemovesPerson()
+    {
+        var data = new CaptionData();
+        data.Speakers.Add(new CaptionSpeaker { Id = "s1", Name = "Person 1" });
+        data.Speakers.Add(new CaptionSpeaker { Id = "s2", Name = "Person 2" });
+        data.Lines.Add(Line(0, "s1", "hi"));
+        data.Lines.Add(Line(2, "s2", "na", "du", "wie", "gehts"));
+        data.Lines.Add(Line(5, "s2", "gut"));
+        Assert.Equal("na du wie gehts", CaptionEditing.LongestLine(data, "s2")!.Text);
+        Assert.Null(CaptionEditing.LongestLine(data, "s2", 10, 20));
+
+        Assert.Equal(2, CaptionEditing.MergeSpeakers(data, "s2", "s1"));
+        Assert.All(data.Lines, l => Assert.Equal("s1", l.Speaker));
+        Assert.Single(data.Speakers);
+        Assert.Equal(0, CaptionEditing.MergeSpeakers(data, "s1", "s1"));
+        Assert.Equal(0, CaptionEditing.MergeSpeakers(data, "s9", "s1"));
+    }
 }
 
 public class SpeechChunkTests
@@ -132,36 +152,154 @@ public class SpeechChunkTests
     }
 
     [Fact]
-    public void Chunks_CutAtPauses_SkipSilence_StayShort()
+    public void Activity_FromLevel_FindsSpeech()
     {
-        // 0–40 s Gerede mit kurzen Pausen alle 6 s, 40–70 s Stille, 70–75 s Satz, dann 40 s ohne jede Pause
-        var parts = new List<(double, double)>();
-        for (var t = 0.0; t < 40; t += 6)
+        var audio = Audio(20, (1, 3), (6, 6.8), (12, 18));
+        var activity = SpeechActivity.FromLevel(audio);
+        var regions = activity.Regions();
+        Assert.Equal(3, regions.Count);
+        Assert.InRange(regions[0].Start, 0.8, 1.1);
+        Assert.InRange(regions[0].End, 2.9, 3.2);
+        Assert.InRange(regions[1].Start, 5.8, 6.1);
+        Assert.InRange(regions[2].End, 17.9, 18.2);
+        Assert.True(activity.Mean(8, 11) < 0.05);
+        Assert.True(activity.Mean(13, 17) > 0.9);
+    }
+
+    [Fact]
+    public void Activity_FromSegments_AveragesWindows()
+    {
+        // zwei Fenster überlappen bei 5–10 s: eins sagt Sprache, das andere nicht → Mittelwert
+        var frames = (SpeakerSegmenter.Window - SpeakerSegmenter.FrameSize) / SpeakerSegmenter.FrameShift + 1;
+        float[] Speech(Func<double, float> at) => Enumerable.Range(0, frames)
+            .Select(f => at(SpeakerSegmenter.FrameCenter(f) / SpeechAudio.Rate)).ToArray();
+        var a = new SegmentChunk(0, new bool[frames, 3], Speech(t => t >= 2 ? 1f : 0f));
+        var b = new SegmentChunk(5 * SpeechAudio.Rate, new bool[frames, 3], Speech(t => 0f));
+        var activity = SpeechActivity.FromSegments(new[] { a, b }, 15 * SpeechAudio.Rate);
+        Assert.Equal(1500, activity.Count);
+        Assert.InRange(activity.Mean(0, 1.9), 0, 0.01);
+        Assert.InRange(activity.Mean(2.1, 4.9), 0.99, 1);
+        Assert.InRange(activity.Mean(5.2, 9.8), 0.45, 0.55);
+        Assert.InRange(activity.Mean(10.2, 14.9), 0, 0.01);
+    }
+
+    [Fact]
+    public void PlanChunks_PadsGroupsAndStaysShort()
+    {
+        var samples = new float[130 * SpeechAudio.Rate];
+        var regions = new List<SpeechRegion>
         {
-            parts.Add((t, t + 5.4));
+            new(1.0, 3.0), new(3.8, 6.0), // kurze Pause: ein Stück
+            new(12.0, 14.0), // lange Pause davor: neues Stück
+            new(14.5, 20.0), new(20.5, 30.0), // würde über 25 s gehen: neues Stück
+            new(40.0, 100.0), // ohne Pause, 60 s lang: wird geteilt
+            new(129.8, 130.0),
+        };
+        var chunks = SpeechRecognizer.PlanChunks(regions, samples);
+        Assert.All(chunks, c => Assert.True(c.To - c.From <= SpeechRecognizer.MaxChunkSeconds + 0.01));
+        Assert.Equal((0.6, 6.4), (Math.Round(chunks[0].From, 2), Math.Round(chunks[0].To, 2)));
+        Assert.Equal(11.6, chunks[1].From, 2);
+        // jede Sprechstelle liegt ganz in einem Stück
+        foreach (var r in regions)
+        {
+            Assert.Contains(chunks, c => c.From <= r.Start + 1e-9 && c.To >= r.End - 1e-9 || r.Length > 20);
         }
 
-        parts.Add((70, 75));
-        parts.Add((80, 120));
-        var audio = Audio(120, parts.ToArray());
-        var chunks = ClipManager.Core.Media.Speech.SpeechRecognizer.Chunks(audio);
-        var rate = ClipManager.Core.Media.Speech.SpeechAudio.Rate;
-        Assert.All(chunks, c => Assert.True(c.Length <= rate * 25 + rate / 50));
-        Assert.All(chunks, c => Assert.True(c.Length >= rate / 4));
+        // die 60 s am Stück sind vollständig abgedeckt, ohne Lücke
+        var inLong = chunks.Where(c => c.To > 40 && c.From < 100).OrderBy(c => c.From).ToList();
+        Assert.True(inLong.Count >= 3);
+        Assert.True(inLong[0].From <= 40);
+        Assert.True(inLong[^1].To >= 100);
+        Assert.All(inLong.Zip(inLong.Skip(1)), p => Assert.True(p.Second.From <= p.First.To + 1e-9));
+        Assert.Equal(130, chunks[^1].To, 2);
+        Assert.Empty(SpeechRecognizer.PlanChunks(new List<SpeechRegion>(), samples));
+    }
 
-        // jede Sprechstelle liegt in einem Stück
-        foreach (var t in new[] { 1.0, 13.0, 25.0, 37.0, 72.0, 85.0, 100.0, 118.0 })
+    [Fact]
+    public void Uncovered_FindsSpeechWithoutWords()
+    {
+        var p = new float[2000];
+        for (var i = 100; i < 400; i++)
         {
-            Assert.Contains(chunks, c => c.From <= t * rate && c.From + c.Length > t * rate);
+            p[i] = 1; // 1–4 s Sprache
         }
 
-        // die stille Mitte (45–65 s) bekommt Whisper nicht
-        Assert.DoesNotContain(chunks, c => c.From <= 55 * rate && c.From + c.Length > 55 * rate);
-        // Schnitte im Gerede liegen in Pausen (5,4–6 s usw.)
-        foreach (var c in chunks.Where(c => c.From > 0 && c.From < 40 * rate))
+        for (var i = 1000; i < 1600; i++)
         {
-            var at = c.From / (double)rate % 6;
-            Assert.InRange(at, 5.3, 6.05);
+            p[i] = 1; // 10–16 s Sprache
         }
+
+        var activity = new SpeechActivity(p);
+        var words = new List<CaptionWord>
+        {
+            new() { Text = "hallo", Start = 1.2, End = 1.6 },
+            new() { Text = "du", Start = 1.7, End = 3.8 },
+            new() { Text = "ende", Start = 15.0, End = 15.5 },
+        };
+        var gaps = SpeechRecognizer.Uncovered(activity.Regions(), activity, words, 20);
+        var gap = Assert.Single(gaps);
+        Assert.InRange(gap.Part.Start, 9.9, 10.1);
+        Assert.InRange(gap.Part.End, 14.4, 14.6);
+        Assert.True(gap.Window.From < gap.Part.Start && gap.Window.To > gap.Part.End);
+    }
+
+    [Fact]
+    public void Clean_DropsInventedText()
+    {
+        var audio = Audio(20, (0, 10));
+        var p = new float[2000];
+        for (var i = 0; i < 1000; i++)
+        {
+            p[i] = 1;
+        }
+
+        var activity = new SpeechActivity(p);
+        SpeechRecognizer.Decoded Seg(double start, float noSpeech, float sure, params string[] words) =>
+            new(new RecognizedSegment(start, start + words.Length * 0.4, words.Select((w, i) => new CaptionWord { Text = w, Start = start + i * 0.4, End = start + i * 0.4 + 0.35, Confidence = sure }).ToList()), noSpeech);
+        var found = new List<SpeechRecognizer.Decoded>
+        {
+            Seg(1, 0.1f, 0.9f, "Hallo", "*Groan*", "Leute"), // Geräusch-Beschreibung fliegt raus, Rest bleibt
+            Seg(3, 0.1f, 0.9f, "Untertitel", "im", "Auftrag", "des", "ZDF"),
+            Seg(5, 0.1f, 0.9f, "ja", "ja", "ja", "ja", "ja", "ja", "ja", "ja"),
+            Seg(14, 0.7f, 0.9f, "Danke."), // Stille-Teil (kein Ton): weg
+            Seg(12, 0.9f, 0.3f, "Tschüss"), // keine Sprache, Whisper selbst unsicher: weg
+            Seg(8.2, 0.1f, 0.2f, "Ah!"), // einzelnes Wort, ganz unsicher: weg
+            Seg(9, 0.1f, 0.9f, "Ja."), // kurz, aber sicher: bleibt
+        };
+        var result = SpeechRecognizer.Clean(found, audio, activity);
+        Assert.Equal(3, result.Count);
+        Assert.Equal("Hallo Leute", result[0].Text);
+        Assert.Equal("ja ja", result[1].Text);
+        Assert.Equal("Ja.", result[2].Text);
+    }
+
+    [Fact]
+    public void GermanSpelling_FixesSwissSs()
+    {
+        Assert.Equal("Spaß", GermanSpelling.Fix("Spass"));
+        Assert.Equal("dreißig,", GermanSpelling.Fix("dreissig,"));
+        Assert.Equal("„Scheiße!“", GermanSpelling.Fix("„Scheisse!“"));
+        Assert.Equal("weißt", GermanSpelling.Fix("weisst"));
+        Assert.Equal("Größe", GermanSpelling.Fix("Grösse"));
+        foreach (var keep in new[] { "muss", "dass", "Boss", "Pass", "bisschen", "Schuss", "lass", "SCHEISSE", "Weissbier" })
+        {
+            Assert.Equal(keep, GermanSpelling.Fix(keep));
+        }
+    }
+
+    [Fact]
+    public void Words_TakeConfidenceFromTokens()
+    {
+        var tokens = new List<Whisper.net.WhisperToken>
+        {
+            new() { Text = " Hal", Probability = 0.9f, DtwTimestamp = 100 },
+            new() { Text = "lo", Probability = 0.4f, DtwTimestamp = 120 },
+            new() { Text = ",", Probability = 0.1f, DtwTimestamp = 130 },
+            new() { Text = " du", Probability = 0.95f, DtwTimestamp = 150 },
+        };
+        var words = SpeechRecognizer.Words(tokens, 0, 3);
+        Assert.Equal(new[] { "Hallo,", "du" }, words.Select(w => w.Text).ToArray());
+        Assert.Equal(0.4f, words[0].Confidence!.Value, 3); // Satzzeichen zählt nicht
+        Assert.Equal(0.95f, words[1].Confidence!.Value, 3);
     }
 }

@@ -9,19 +9,23 @@ public sealed record CaptionTrackAudio(int Track, string WavPath, string Name);
 public readonly record struct CaptionProgress(double Fraction, string Text);
 
 /// <summary>
-/// Ablauf „Text erkennen“: pro gewählter Spur den Bereich abhören (Whisper), auf Spuren mit mehreren Leuten
-/// die Stimmen unterscheiden, daraus Zeilen und Sprecher machen. Erkennung und Stimmen-Trennung kommen als
-/// Funktionen rein (Tests können sie ersetzen).
+/// Ablauf „Text erkennen“: pro gewählter Spur erst suchen, wo geredet wird (Segmentierung, einmal für alles),
+/// dann den Bereich abhören (Whisper), auf Spuren mit mehreren Leuten die Stimmen unterscheiden, daraus Zeilen und
+/// Sprecher machen. Erkennung, Segmentierung und Stimmen-Trennung kommen als Funktionen rein (Tests können sie ersetzen).
 /// </summary>
 public static class CaptionRecognition
 {
     /// <summary>Farben der Sprecher der Reihe nach (gut lesbar auf Video, unterscheidbar).</summary>
     public static readonly IReadOnlyList<string> Palette = new[] { "#FFD54A", "#4FC3F7", "#FF8A65", "#A5E36B", "#F48FB1", "#C3A6FF", "#FFFFFF", "#7DF9FF" };
 
-    public delegate Task<List<RecognizedSegment>> Recognizer(float[] samples, string language, IProgress<double>? progress, CancellationToken ct);
+    /// <summary>Text erkennen; activity = wo geredet wird (null = Erkennung schätzt es aus der Lautstärke).</summary>
+    public delegate Task<List<RecognizedSegment>> Recognizer(float[] samples, string language, SpeechActivity? activity, IProgress<double>? progress, CancellationToken ct);
 
-    /// <summary>Stimmen trennen: Samples → wer wann redet (<see cref="SpeakerDiarizer.Diarize"/>).</summary>
-    public delegate SpeakerTimeline Diarizer(float[] samples, CancellationToken ct);
+    /// <summary>Stimmen trennen: Samples (+ fertige Segmentierung, falls da) → wer wann redet (<see cref="SpeakerDiarizer.DiarizeWindows(float[], IReadOnlyList{SegmentChunk}, CancellationToken)"/>).</summary>
+    public delegate SpeakerTimeline Diarizer(float[] samples, IReadOnlyList<SegmentChunk>? segments, CancellationToken ct);
+
+    /// <summary>Segmentierung (<see cref="SpeakerSegmenter.Run"/>): daraus kommt, wo geredet wird, und sie hilft beim Stimmen-Trennen.</summary>
+    public delegate IReadOnlyList<SegmentChunk> Segmenter(float[] samples, CancellationToken ct);
 
     private static readonly string[] MicWords = { "mikro", "mic", "mik", "voice", "stimme", "ich" };
     private static readonly string[] VoiceWords = { "mikro", "mic", "mik", "voice", "stimme", "discord", "teamspeak", "ts3", "chat", "sprach", "party", "team", "freunde", "call" };
@@ -79,7 +83,8 @@ public static class CaptionRecognition
         Diarizer? diarize,
         string myName,
         IProgress<CaptionProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Segmenter? segment = null)
     {
         var result = settings.Clone();
         var lines = new List<CaptionLine>();
@@ -93,8 +98,18 @@ public static class CaptionRecognition
             var baseFraction = (double)k / steps;
             progress?.Report(new CaptionProgress(baseFraction, $"{track.Name} wird abgehört …"));
             var samples = await Task.Run(() => SpeechAudio.Read(track.WavPath, from, to), ct).ConfigureAwait(false);
+
+            // Wo wird geredet? (einmal rechnen, hilft der Erkennung und dem Stimmen-Trennen)
+            IReadOnlyList<SegmentChunk>? chunks = null;
+            if (segment != null)
+            {
+                progress?.Report(new CaptionProgress(baseFraction, $"{track.Name}: Stimmen werden gesucht …"));
+                chunks = await Task.Run(() => segment(samples, ct), ct).ConfigureAwait(false);
+            }
+
+            var activity = chunks != null ? SpeechActivity.FromSegments(chunks, samples.Length) : null;
             var inner = new Progress<double>(p => progress?.Report(new CaptionProgress(baseFraction + p * 0.85 / steps, $"{track.Name} wird abgehört …")));
-            var segments = await recognize(samples, settings.Language, inner, ct).ConfigureAwait(false);
+            var segments = await recognize(samples, settings.Language, activity, inner, ct).ConfigureAwait(false);
             if (segments.Count == 0)
             {
                 continue;
@@ -105,7 +120,7 @@ public static class CaptionRecognition
             if (!single)
             {
                 progress?.Report(new CaptionProgress(baseFraction + 0.85 / steps, "Stimmen werden unterschieden …"));
-                timeline = await Task.Run(() => diarize!(samples, ct), ct).ConfigureAwait(false);
+                timeline = await Task.Run(() => diarize!(samples, chunks, ct), ct).ConfigureAwait(false);
             }
 
             foreach (var seg in segments)
@@ -150,7 +165,7 @@ public static class CaptionRecognition
                         Start = (pieces.Count == 1 ? seg.Start : words[0].Start) + from,
                         End = (pieces.Count == 1 ? seg.End : words[^1].End) + from,
                         Speaker = id,
-                        Words = words.Select(w => new CaptionWord { Text = w.Text, Start = w.Start + from, End = w.End + from }).ToList(),
+                        Words = words.Select(w => new CaptionWord { Text = w.Text, Start = w.Start + from, End = w.End + from, Confidence = w.Confidence }).ToList(),
                     });
                 }
             }

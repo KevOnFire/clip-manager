@@ -702,14 +702,27 @@ public partial class EditorView
                 SpeakerSegmenter? segmenter = null;
                 try
                 {
+                    // Segmentierung: findet, wo geredet wird (auch leise/unter Lärm), und hilft beim Stimmen-Trennen
+                    CaptionRecognition.Segmenter? segment = null;
+                    if (SpeechModels.IsInstalled(App.SpeechFolder, SpeechModels.Segmentation))
+                    {
+                        segment = (samples, ct) =>
+                        {
+                            segmenter ??= new SpeakerSegmenter(SpeechModels.PathOf(App.SpeechFolder, SpeechModels.Segmentation));
+                            return segmenter.Run(samples, SpeakerSegmenter.StepFor(samples.Length), ct);
+                        };
+                    }
+
                     CaptionRecognition.Diarizer? diarize2 = null;
                     if (diarize)
                     {
-                        diarize2 = (samples, ct) =>
+                        // Stimmen nach Fingerabdruck (alle 0,25 s) trennen; wo geredet wird, sagt die Segmentierung
+                        diarize2 = (samples, chunks, ct) =>
                         {
                             diarizer ??= new SpeakerDiarizer(SpeechModels.PathOf(App.SpeechFolder, SpeechModels.Speakers));
-                            segmenter ??= new SpeakerSegmenter(SpeechModels.PathOf(App.SpeechFolder, SpeechModels.Segmentation));
-                            return diarizer.Diarize(samples, segmenter, ct);
+                            return chunks != null
+                                ? diarizer.DiarizeWindows(samples, chunks, ct)
+                                : diarizer.DiarizeWindows(samples, SpeechActivity.FromLevel(samples), ct);
                         };
                     }
 
@@ -718,11 +731,12 @@ public partial class EditorView
                         from,
                         to,
                         tracks,
-                        (samples, language, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, samples, language, p, ct, options),
+                        (samples, language, activity, p, ct) => SpeechRecognizer.RecognizeAsync(whisper, samples, language, p, ct, options, activity),
                         diarize2,
                         myName,
                         inner,
-                        cts.Token);
+                        cts.Token,
+                        segment);
                 }
                 finally
                 {
@@ -793,8 +807,16 @@ public partial class EditorView
             return;
         }
 
-        panel.Children.Add(new TextBlock { Text = "Text anklicken und ändern. Zeit = hinspringen, Name = Person wählen, ⋯ = teilen, verbinden, Zeiten.", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(new TextBlock { Text = "Text anklicken und ändern. Zeit = hinspringen, Name = Person wählen, ⋯ = teilen, verbinden, Zeiten, andere Vorschläge.", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        var unsureCount = lines.Sum(x => x.Line.Words.Count(w => w.IsUnsure));
+        if (unsureCount > 0)
+        {
+            panel.Children.Add(BuildUnsureBar(item, data, lines.Select(x => x.Index).ToList(), unsureCount));
+        }
+
         TextBox? focus = null;
+        var focusWord = _focusCaptionWord;
+        _focusCaptionWord = -1;
         foreach (var (line, index) in lines)
         {
             var speaker = data.FindSpeaker(line.Speaker);
@@ -814,9 +836,24 @@ public partial class EditorView
                 BuildSubtitleCard();
             };
             head.Children.Add(Docked(remove, Dock.Right));
-            var more = new Button { Style = CardStyle<Style>("CcGhost"), Width = 26, MinHeight = 24, Height = 24, Padding = new Thickness(0), ToolTip = "Teilen, verbinden, Zeiten", Content = new TextBlock { Text = "⋯", FontSize = 14, Margin = new Thickness(0, -3, 0, 0) } };
+            var more = new Button { Style = CardStyle<Style>("CcGhost"), Width = 26, MinHeight = 24, Height = 24, Padding = new Thickness(0), ToolTip = "Teilen, verbinden, Zeiten, andere Vorschläge", Content = new TextBlock { Text = "⋯", FontSize = 14, Margin = new Thickness(0, -3, 0, 0) } };
             more.Click += (_, _) => ShowCaptionLineMenu(more, item, lineIndex);
             head.Children.Add(Docked(more, Dock.Right));
+            var listen = new Button { Style = CardStyle<Style>("CcGhost"), Width = 26, MinHeight = 24, Height = 24, Padding = new Thickness(0), ToolTip = "Anhören (nur diese Zeile)", Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Play24, Filled = true, FontSize = 12 } };
+            var lineStart = line.Start;
+            var lineEnd = line.End;
+            listen.Click += (_, _) => PlayCaptionRange(lineStart, lineEnd);
+            head.Children.Add(Docked(listen, Dock.Right));
+            if (line.HasUnsure)
+            {
+                var ok = new Button { Style = CardStyle<Style>("CcGhost"), Foreground = UnsureBrush, Width = 26, MinHeight = 24, Height = 24, Padding = new Thickness(0), ToolTip = "Passt so (Markierung weg)", Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Checkmark24, FontSize = 13 } };
+                ok.Click += (_, _) =>
+                {
+                    ChangeCaption(d => d.Lines[lineIndex].MarkChecked(), rememberStyle: false);
+                    BuildSubtitleCard();
+                };
+                head.Children.Add(Docked(ok, Dock.Right));
+            }
 
             var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var who = new Button
@@ -889,14 +926,89 @@ public partial class EditorView
                     e.Handled = true;
                 }
             };
-            text.GotKeyboardFocus += (_, _) => Seek(TimeSpan.FromSeconds(start));
-            body.Children.Add(text);
+            var seekOnFocus = true;
+            text.GotKeyboardFocus += (_, _) =>
+            {
+                if (seekOnFocus)
+                {
+                    Seek(TimeSpan.FromSeconds(start));
+                }
+
+                seekOnFocus = true;
+            };
+
+            if (line.HasUnsure)
+            {
+                // Unsichere Wörter orange; Klick auf ein Wort = gleich ändern (Wort ist markiert), Abspielkopf springt hin
+                var view = UnsureView(line, out var wordAt);
+                var viewBox = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 5, 9, 5), Background = Brushes.Transparent, Cursor = Cursors.IBeam, Child = view, ToolTip = "Orange = unsicher erkannt. Anklicken zum Ändern." };
+                viewBox.MouseEnter += (_, _) => viewBox.Background = CardHover;
+                viewBox.MouseLeave += (_, _) => viewBox.Background = Brushes.Transparent;
+                void Edit(int word)
+                {
+                    viewBox.Visibility = Visibility.Collapsed;
+                    text.Visibility = Visibility.Visible;
+                    if (word >= 0 && word < wordAt.Count)
+                    {
+                        seekOnFocus = false;
+                        Seek(TimeSpan.FromSeconds(Math.Max(0, line.Words[word].Start - 0.2)));
+                    }
+
+                    text.Focus();
+                    if (word >= 0 && word < wordAt.Count)
+                    {
+                        text.Select(wordAt[word].At, wordAt[word].Length);
+                    }
+                    else
+                    {
+                        text.CaretIndex = text.Text.Length;
+                    }
+                }
+
+                viewBox.MouseLeftButtonUp += (_, e) =>
+                {
+                    Edit(e.OriginalSource is System.Windows.Documents.Run { Tag: int w } ? w : -1);
+                    e.Handled = true;
+                };
+                text.Visibility = Visibility.Collapsed;
+                text.LostKeyboardFocus += (_, _) =>
+                {
+                    // nichts geändert: wieder mit Markierung zeigen
+                    if (text.Text.Trim() == line.Text)
+                    {
+                        text.Visibility = Visibility.Collapsed;
+                        viewBox.Visibility = Visibility.Visible;
+                    }
+                };
+                var both = new Grid();
+                both.Children.Add(viewBox);
+                both.Children.Add(text);
+                body.Children.Add(both);
+                if (index == _focusCaptionLine && focusWord >= 0)
+                {
+                    var w = focusWord;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        card.BringIntoView();
+                        Edit(w);
+                    }, System.Windows.Threading.DispatcherPriority.Loaded);
+                }
+            }
+            else
+            {
+                body.Children.Add(text);
+            }
+
             dock.Children.Add(body);
             card.Child = dock;
             panel.Children.Add(card);
             if (index == _focusCaptionLine)
             {
-                focus = text;
+                if (!line.HasUnsure || focusWord < 0)
+                {
+                    focus = text;
+                }
+
                 card.BorderBrush = AccentBrush;
                 card.BorderThickness = new Thickness(1);
             }
@@ -908,11 +1020,98 @@ public partial class EditorView
         {
             Dispatcher.BeginInvoke(() =>
             {
+                box.Visibility = Visibility.Visible;
                 box.BringIntoView();
                 box.Focus();
                 box.SelectAll();
             }, System.Windows.Threading.DispatcherPriority.Loaded);
         }
+    }
+
+    private static readonly Brush UnsureBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x4C)));
+    private static readonly Brush CardHover = Freeze(new SolidColorBrush(Color.FromRgb(0x24, 0x24, 0x2C)));
+
+    /// <summary>Wort, das nach dem Neuaufbau gleich markiert wird (in <see cref="_focusCaptionLine"/>), −1 = keins.</summary>
+    private int _focusCaptionWord = -1;
+
+    /// <summary>Zeile als Text mit orange markierten unsicheren Wörtern; wordAt = Stelle jedes Worts im Text (zum Markieren beim Ändern).</summary>
+    private static TextBlock UnsureView(CaptionLine line, out List<(int At, int Length)> wordAt)
+    {
+        var view = new TextBlock { FontSize = 13.5, Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF4)), TextWrapping = TextWrapping.Wrap };
+        var dotted = new TextDecoration(TextDecorationLocation.Underline, new Pen(UnsureBrush, 1.6) { DashStyle = DashStyles.Dot }, 2, TextDecorationUnit.FontRecommended, TextDecorationUnit.Pixel);
+        wordAt = new List<(int, int)>();
+        var offset = 0;
+        for (var i = 0; i < line.Words.Count; i++)
+        {
+            if (i > 0)
+            {
+                view.Inlines.Add(new System.Windows.Documents.Run(" "));
+                offset++;
+            }
+
+            var word = line.Words[i];
+            var run = new System.Windows.Documents.Run(word.Text) { Tag = i };
+            if (word.IsUnsure)
+            {
+                run.Foreground = UnsureBrush;
+                run.TextDecorations = new TextDecorationCollection { dotted };
+            }
+
+            view.Inlines.Add(run);
+            wordAt.Add((offset, word.Text.Length));
+            offset += word.Text.Length;
+        }
+
+        return view;
+    }
+
+    /// <summary>Oben im Text-Reiter: wie viele Wörter unsicher sind + „Nächstes“ springt zum nächsten (hört man gleich).</summary>
+    private FrameworkElement BuildUnsureBar(OverlayItem item, CaptionData data, List<int> visible, int count)
+    {
+        var bar = new Border { Background = Freeze(new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xB0, 0x4C))), BorderBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xB0, 0x4C))), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 6, 6, 6), Margin = new Thickness(0, 0, 0, 10) };
+        var dock = new DockPanel();
+        var next = new Button { Style = CardStyle<Style>("CcGhost"), Foreground = UnsureBrush, MinHeight = 26, Padding = new Thickness(8, 0, 8, 0), Content = "Nächstes ›", ToolTip = "Zum nächsten unsicheren Wort springen und ändern" };
+        next.Click += (_, _) =>
+        {
+            // ab dem Abspielkopf das nächste unsichere Wort (am Ende wieder von vorne)
+            var now = Position.TotalSeconds + 0.05;
+            var all = visible.SelectMany(i => data.Lines[i].Words.Select((w, k) => (Line: i, Word: k, w.Start, w.IsUnsure))).Where(x => x.IsUnsure).OrderBy(x => x.Start).ToList();
+            if (all.Count == 0)
+            {
+                return;
+            }
+
+            var hit = all.FirstOrDefault(x => x.Start > now);
+            if (hit == default)
+            {
+                hit = all[0];
+            }
+
+            _focusCaptionLine = hit.Line;
+            _focusCaptionWord = hit.Word;
+            BuildSubtitleCard();
+        };
+        dock.Children.Add(Docked(next, Dock.Right));
+        dock.Children.Add(Docked(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = UnsureBrush, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
+        dock.Children.Add(new TextBlock
+        {
+            Text = count == 1 ? "1 Wort ist unsicher (orange). Anhören und verbessern oder ✓ = passt." : $"{count} Wörter sind unsicher (orange). Anhören und verbessern oder ✓ = passt.",
+            FontSize = 12,
+            Foreground = Brushes.White,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        bar.Child = dock;
+        return bar;
+    }
+
+    /// <summary>Nur diesen Teil abspielen (etwas Luft davor/danach), danach hält es an.</summary>
+    private void PlayCaptionRange(double from, double to)
+    {
+        SetPlaying(false);
+        Seek(TimeSpan.FromSeconds(Math.Max(0, from - 0.3)));
+        SetPlaying(true);
+        _playUntil = TimeSpan.FromSeconds(to + 0.3);
     }
 
     /// <summary>Zeile, die nach dem Neuaufbau den Fokus bekommt (gerade eingefügt), −1 = keine.</summary>
@@ -1059,7 +1258,114 @@ public partial class EditorView
             d => CaptionEditing.SetTimes(d, lineIndex, d.Lines[lineIndex].Start, d.Lines[lineIndex].End - 0.5));
         menu.Items.Add(new Separator());
         Add("Neue Zeile danach", Wpf.Ui.Controls.SymbolRegular.TextAdd20, true, d => _focusCaptionLine = CaptionEditing.AddLine(d, d.Lines[lineIndex].End, d.Lines[lineIndex].Speaker, "Text", item.End));
+        var alternatives = new MenuItem { Header = "Andere Vorschläge …", IsEnabled = _captionRun == null, Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Sparkle24, FontSize = 16 } };
+        alternatives.Click += (_, _) => _ = ShowCaptionAlternativesAsync(target, item, lineIndex);
+        menu.Items.Insert(0, alternatives);
+        menu.Items.Insert(1, new Separator());
         menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// „Andere Vorschläge“: die Zeile wird nochmal auf mehrere Arten erkannt (genauer, mit mehr Ton drumherum, mit etwas
+    /// Zufall). Die anderen Ergebnisse stehen zur Auswahl, Klick übernimmt sie (mit Wort-Zeiten). Läuft nur für diese Zeile.
+    /// </summary>
+    private async Task ShowCaptionAlternativesAsync(FrameworkElement target, OverlayItem item, int lineIndex)
+    {
+        if (item.Caption is not { } data || lineIndex >= data.Lines.Count || _timeline is not { } timeline || App.LocateFfmpeg() is not { } ffmpeg)
+        {
+            return;
+        }
+
+        var line = data.Lines[lineIndex].Clone();
+        var whisper = SpeechModels.PathOf(App.SpeechFolder, SpeechModels.Whisper(data.Quality, data.Language));
+        var popup = new Popup { PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, HorizontalOffset = -260 };
+        var list = new StackPanel { Width = 300, Margin = new Thickness(6) };
+        popup.Child = new Border { Background = CardPopup, BorderBrush = CardLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Child = list };
+        list.Children.Add(new TextBlock { Text = "Andere Vorschläge", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(6, 2, 6, 2) });
+        var status = new TextBlock { Text = "Hört nochmal genauer hin …", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 2, 6, 6) };
+        list.Children.Add(status);
+        var bar = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Margin = new Thickness(6, 0, 6, 6) };
+        list.Children.Add(bar);
+        popup.IsOpen = true;
+        if (!System.IO.File.Exists(whisper))
+        {
+            status.Text = "Erst einmal unter „Erkennen“ starten, dann ist das Sprachmodell da.";
+            list.Children.Remove(bar);
+            return;
+        }
+
+        using var cts = new CancellationTokenSource();
+        popup.Closed += (_, _) => cts.Cancel();
+        try
+        {
+            var wavs = await App.AudioTracks.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, timeline.Tracks.Count, cts.Token);
+            var track = data.FindSpeaker(line.Speaker)?.Track is >= 0 and var t ? t : data.Tracks.FirstOrDefault();
+            if (wavs == null || track >= wavs.Count)
+            {
+                throw new InvalidOperationException("Die Tonspur konnte nicht gelesen werden.");
+            }
+
+            var from = Math.Max(0, line.Start - 2.5);
+            var to = line.End + 2.5;
+            var samples = await Task.Run(() => SpeechAudio.Read(wavs[track], from, to), cts.Token);
+            var options = SpeechOptions.For(whisper, App.Settings.CaptionWords);
+            var progress = new Progress<double>(p => bar.Value = p);
+            var found = await Task.Run(() => SpeechRecognizer.AlternativesAsync(whisper, samples, line.Start - from, line.End - from, data.Language, options, line.Text, progress, cts.Token), cts.Token);
+            list.Children.Remove(bar);
+            if (found.Count == 0)
+            {
+                status.Text = "Keine anderen Möglichkeiten gefunden. Du kannst den Text auch direkt anklicken und ändern.";
+                return;
+            }
+
+            status.Text = "Anklicken zum Übernehmen:";
+            foreach (var alt in found)
+            {
+                var words = alt.Words.Select(w => new CaptionWord { Text = w.Text, Start = w.Start + from, End = w.End + from }).ToList();
+                var choice = new Button
+                {
+                    Style = CardStyle<Style>("CcGhost"),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(10, 6, 10, 6),
+                    Margin = new Thickness(0, 0, 0, 2),
+                    Content = new TextBlock { Text = alt.Text, FontSize = 13, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
+                };
+                choice.Click += (_, _) =>
+                {
+                    popup.IsOpen = false;
+                    ChangeCaption(d =>
+                    {
+                        // Zeile suchen (falls inzwischen Zeilen dazukamen), Wörter tauschen, Zeit der Zeile bleibt
+                        var i = d.Lines.FindIndex(l => Math.Abs(l.Start - line.Start) < 0.001 && l.Speaker == line.Speaker);
+                        if (i < 0)
+                        {
+                            return;
+                        }
+
+                        var target = d.Lines[i];
+                        foreach (var w in words)
+                        {
+                            w.Start = Math.Clamp(w.Start, target.Start, target.End);
+                            w.End = Math.Clamp(w.End, w.Start, target.End);
+                        }
+
+                        target.Words = words;
+                    }, rememberStyle: false);
+                    BuildSubtitleCard();
+                };
+                list.Children.Add(choice);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // zugemacht
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Andere Vorschläge fehlgeschlagen", ex);
+            list.Children.Remove(bar);
+            status.Text = "Ging leider nicht: " + ex.Message;
+        }
     }
 
     /// <summary>Klick auf den Namen einer Zeile: Liste aller Personen zum Auswählen (+ neue Person).</summary>
@@ -1164,7 +1470,7 @@ public partial class EditorView
             top.Children.Add(Docked(only, Dock.Right));
         }
 
-        top.Children.Add(new TextBlock { Text = "Auge aus = diese Stimme erscheint nicht im Video. Der Text bleibt gespeichert.", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        top.Children.Add(new TextBlock { Text = "Auge aus = diese Stimme erscheint nicht im Video (Text bleibt gespeichert). ▶ = reinhören, wer das ist. Eine Person doppelt erkannt? Mit dem Verbinden-Knopf zusammenlegen.", FontSize = 12, Foreground = CardMuted, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
         panel.Children.Add(top);
 
         foreach (var speaker in data.Speakers)
@@ -1203,6 +1509,39 @@ public partial class EditorView
                 BuildSubtitleCard();
             };
             row.Children.Add(Docked(eye, Dock.Right));
+
+            // ▶ = längste Zeile anhören (wer ist das überhaupt?)
+            if (CaptionEditing.LongestLine(data, id, item.Start, item.End) is { } sample)
+            {
+                var (from, to) = (sample.Start, sample.End);
+                var play = new Button
+                {
+                    Style = CardStyle<Style>("CcGhost"),
+                    Width = 34,
+                    Height = 34,
+                    Padding = new Thickness(0),
+                    ToolTip = "Anhören: die längste Zeile dieser Person",
+                    Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Play24, FontSize = 16 },
+                };
+                play.Click += (_, _) => PlayCaptionRange(from, to);
+                row.Children.Add(Docked(play, Dock.Right));
+            }
+
+            // Zusammenlegen: die KI hat dieselbe Stimme als zwei Personen erkannt
+            if (data.Speakers.Count > 1)
+            {
+                var merge = new Button
+                {
+                    Style = CardStyle<Style>("CcGhost"),
+                    Width = 34,
+                    Height = 34,
+                    Padding = new Thickness(0),
+                    ToolTip = "Mit einer anderen Person zusammenlegen (gleiche Stimme doppelt erkannt)",
+                    Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowJoin20, FontSize = 16 },
+                };
+                merge.Click += (_, _) => ShowMergeSpeakers(merge, id);
+                row.Children.Add(Docked(merge, Dock.Right));
+            }
 
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Opacity = hidden ? 0.55 : 1 };
             var name = new TextBox { Text = speaker.Name, Style = CardStyle<Style>("CcInline"), FontWeight = FontWeights.SemiBold, FontSize = 14, Padding = new Thickness(4, 2, 4, 2), TextWrapping = TextWrapping.NoWrap, ToolTip = "Name ändern" };
@@ -1259,6 +1598,38 @@ public partial class EditorView
             card.Child = row;
             panel.Children.Add(card);
         }
+    }
+
+    /// <summary>Liste „Zusammenlegen mit …“: alle Zeilen der Person gehen an die gewählte, die Person verschwindet.</summary>
+    private void ShowMergeSpeakers(FrameworkElement target, string id)
+    {
+        if (SubtitleItem?.Caption is not { } data)
+        {
+            return;
+        }
+
+        var popup = new Popup { PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
+        var list = new StackPanel { MinWidth = 210 };
+        var name = data.FindSpeaker(id)?.Name ?? "Person";
+        list.Children.Add(new TextBlock { Text = $"„{name}“ zusammenlegen mit …", FontSize = 12, Foreground = CardMuted, Margin = new Thickness(10, 6, 10, 6), TextTrimming = TextTrimming.CharacterEllipsis });
+        foreach (var s in data.Speakers.Where(s => s.Id != id))
+        {
+            var other = s.Id;
+            var row = new DockPanel();
+            row.Children.Add(Docked(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(CaptionVisuals.ColorOf(s.Color)), Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
+            row.Children.Add(new TextBlock { Text = s.Name, FontSize = 13, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            var button = new Button { Style = CardStyle<Style>("CcGhost"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 0, 10, 0), MinHeight = 32, Content = row };
+            button.Click += (_, _) =>
+            {
+                popup.IsOpen = false;
+                ChangeCaption(d => CaptionEditing.MergeSpeakers(d, id, other), rememberStyle: false);
+                BuildSubtitleCard();
+            };
+            list.Children.Add(button);
+        }
+
+        popup.Child = new Border { Background = CardPopup, BorderBrush = CardLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Child = list };
+        popup.IsOpen = true;
     }
 
     /// <summary>Die Person auf einer Mikro-Spur (nicht per KI getrennt) = du.</summary>

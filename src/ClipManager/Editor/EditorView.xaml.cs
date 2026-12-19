@@ -751,11 +751,20 @@ public partial class EditorView : System.Windows.Controls.UserControl
             }
         }
 
+        // „Anhören“ einer Untertitel-Zeile: am Ende anhalten
+        if (_playing && _playUntil is { } until && pos >= until)
+        {
+            SetPlaying(false);
+        }
+
         TimelineView.Position = pos;
         UpdatePositionText(pos);
         UpdateSeekSlider(pos);
         UpdateOverlayVisibility(pos);
     }
+
+    /// <summary>Abspielen hält hier von selbst an (Untertitel-Zeile anhören), null = nicht.</summary>
+    private TimeSpan? _playUntil;
 
     /// <summary>
     /// Bild sanft an den Ton angleichen: kleine Abweichungen holt das Bild durch etwas schnelleres oder
@@ -836,6 +845,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
     private void SetPlaying(bool playing)
     {
+        _playUntil = null;
         if (!playing && _playing)
         {
             _audio?.Stop();

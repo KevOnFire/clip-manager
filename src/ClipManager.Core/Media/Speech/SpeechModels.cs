@@ -45,14 +45,15 @@ public static class SpeechModels
 
     public static string PathOf(string folder, SpeechModelFile file) => Path.Combine(folder, file.Name);
 
-    /// <summary>Welche Dateien für diese Einstellung noch fehlen.</summary>
+    /// <summary>
+    /// Welche Dateien für diese Einstellung noch fehlen. Die Segmentierung (6 MB) braucht es immer: sie findet, wo geredet wird.
+    /// </summary>
     public static List<SpeechModelFile> Missing(string folder, string quality, string? language, bool diarize)
     {
-        var need = new List<SpeechModelFile> { Whisper(quality, language) };
+        var need = new List<SpeechModelFile> { Whisper(quality, language), Segmentation };
         if (diarize)
         {
             need.Add(Speakers);
-            need.Add(Segmentation);
         }
 
         return need.Where(f => !IsInstalled(folder, f)).ToList();

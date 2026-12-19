@@ -9,6 +9,22 @@ public sealed class CaptionWord
 
     public double End { get; set; }
 
+    /// <summary>
+    /// Wie sicher die Erkennung bei diesem Wort war (0..1), null = unbekannt oder von Hand geschrieben/geprüft.
+    /// Unsichere Wörter werden im Text-Reiter markiert.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float? Confidence { get; set; }
+
+    /// <summary>
+    /// Darunter gilt ein Wort als unsicher (orange markiert). Gemessen am harten Test (Lärm, leise, Nuscheln):
+    /// drei von vier markierten Wörtern sind wirklich falsch, und zwei Drittel aller Fehler werden markiert.
+    /// </summary>
+    public const float UnsureBelow = 0.6f;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsUnsure => Confidence is { } c && c < UnsureBelow;
+
     public CaptionWord Clone() => (CaptionWord)MemberwiseClone();
 }
 
@@ -26,6 +42,19 @@ public sealed class CaptionLine
 
     public string Text => string.Join(' ', Words.Select(w => w.Text));
 
+    /// <summary>Enthält Wörter, bei denen die Erkennung unsicher war.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasUnsure => Words.Any(w => w.IsUnsure);
+
+    /// <summary>Zeile als geprüft markieren („passt so“): kein Wort gilt mehr als unsicher.</summary>
+    public void MarkChecked()
+    {
+        foreach (var w in Words)
+        {
+            w.Confidence = null;
+        }
+    }
+
     public CaptionLine Clone()
     {
         var copy = (CaptionLine)MemberwiseClone();
@@ -42,9 +71,11 @@ public sealed class CaptionLine
         var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == Words.Count)
         {
+            // Selbst geschrieben = geprüft, nichts mehr unsicher
             for (var i = 0; i < parts.Length; i++)
             {
                 Words[i].Text = parts[i];
+                Words[i].Confidence = null;
             }
 
             return;

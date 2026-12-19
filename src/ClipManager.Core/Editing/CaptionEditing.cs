@@ -193,6 +193,32 @@ public static class CaptionEditing
         return $"m{n}";
     }
 
+    /// <summary>
+    /// Legt zwei Personen zusammen (die KI hat eine Stimme doppelt gesehen): alle Zeilen von <paramref name="from"/>
+    /// gehören danach <paramref name="into"/>, <paramref name="from"/> verschwindet aus der Liste. Gibt die Zahl der Zeilen zurück.
+    /// </summary>
+    public static int MergeSpeakers(CaptionData data, string from, string into)
+    {
+        if (from == into || data.FindSpeaker(from) is not { } gone || data.FindSpeaker(into) is null)
+        {
+            return 0;
+        }
+
+        var moved = 0;
+        foreach (var line in data.Lines.Where(l => l.Speaker == from))
+        {
+            line.Speaker = into;
+            moved++;
+        }
+
+        data.Speakers.Remove(gone);
+        return moved;
+    }
+
+    /// <summary>Längste Zeile einer Person (zum Anhören, wer das ist), null wenn sie keine hat.</summary>
+    public static CaptionLine? LongestLine(CaptionData data, string speaker, double from = double.MinValue, double to = double.MaxValue) =>
+        data.Lines.Where(l => l.Speaker == speaker && l.End > from && l.Start < to).MaxBy(l => l.End - l.Start);
+
     private static string[] Parts(string? text) => (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
     private static readonly Regex Edge = new(@"^(\W*)(.*?)(\W*)$", RegexOptions.CultureInvariant);
