@@ -14,9 +14,6 @@ internal sealed class SplashStage : FrameworkElement
     /// <summary>So lange dauert das Verschwinden.</summary>
     private const double ExitSeconds = 0.65;
 
-    /// <summary>Fertig: kurz stehen lassen, damit man das ganze Bild sieht.</summary>
-    private const double HoldSeconds = 0.35;
-
     /// <summary>Höchstens so viel Ladestand pro Sekunde: lädt Clippy schneller, wäre die Animation sonst nicht zu sehen.</summary>
     private const double MaxSpeed = 0.62;
 
@@ -193,7 +190,7 @@ internal sealed class SplashStage : FrameworkElement
             _doneAt = now;
         }
 
-        if (_doneAt >= 0 && now - _doneAt >= (_animate ? HoldSeconds : 0.1))
+        if (_doneAt >= 0 && now - _doneAt >= (_animate ? SplashScenes.HoldSeconds(Design) : 0.1))
         {
             Finished?.Invoke();
             Finished = null;
@@ -235,6 +232,11 @@ internal sealed class SplashStage : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var scale = Math.Min(ActualWidth / SplashScenes.Width, ActualHeight / SplashScenes.Height);
+        if (Still)
+        {
+            scale *= SplashScenes.TileZoom(Design);
+        }
+
         if (scale <= 0 || Colors.Count == 0)
         {
             return;
@@ -249,7 +251,8 @@ internal sealed class SplashStage : FrameworkElement
             _exitAt < 0 || fixedView ? 0 : Math.Clamp((now - _exitAt) / ExitSeconds, 0, 1),
             Colors,
             Still || (Demo && !_animate) ? "Fertig" : _step,
-            Version);
+            Version,
+            fixedView ? (Still || Demo || _shown >= 1 ? 60 : 0) : _doneAt < 0 ? 0 : now - _doneAt);
         if (_exitAt >= 0 && now - _exitAt >= ExitSeconds)
         {
             return;
