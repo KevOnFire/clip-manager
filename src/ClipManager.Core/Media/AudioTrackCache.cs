@@ -14,6 +14,12 @@ public sealed class AudioTrackCache
     public const int SampleRate = 48_000;
     public static readonly TimeSpan KeepFor = TimeSpan.FromDays(3);
 
+    /// <summary>
+    /// Füllt Lücken mit Stille, vor allem am Anfang: Beginnt eine Tonspur später als das Bild (Handy- und fremde Clips),
+    /// rutschte der Ton sonst nach vorne. Gilt für Vorschau (WAV) und Export.
+    /// </summary>
+    public const string FillStart = "aresample=async=1:first_pts=0";
+
     private readonly string _cacheDirectory;
     private readonly IProcessRunner _runner;
 
@@ -30,7 +36,7 @@ public sealed class AudioTrackCache
 
     public string PathFor(ClipFile clip, int track)
     {
-        var key = string.Join('|', "wav", clip.Path.ToUpperInvariant(), clip.SizeBytes, clip.ModifiedUtc.Ticks);
+        var key = string.Join('|', "wav2", clip.Path.ToUpperInvariant(), clip.SizeBytes, clip.ModifiedUtc.Ticks);
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)));
         return System.IO.Path.Combine(_cacheDirectory, $"{hash}_{track}.wav");
     }
@@ -81,7 +87,7 @@ public sealed class AudioTrackCache
         var args = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-i", input };
         for (var i = 0; i < outputs.Count; i++)
         {
-            args.AddRange(new[] { "-map", $"0:a:{i}", "-vn", "-ac", "2", "-ar", SampleRate.ToString(), "-c:a", "pcm_s16le", "-y", outputs[i] });
+            args.AddRange(new[] { "-map", $"0:a:{i}", "-vn", "-af", FillStart, "-ac", "2", "-ar", SampleRate.ToString(), "-c:a", "pcm_s16le", "-y", outputs[i] });
         }
 
         return args;
@@ -147,12 +153,12 @@ public sealed class AudioTrackCache
     private async Task<IReadOnlyList<string>?> CreateAsync(string ffmpegPath, ClipFile clip, List<string> targets, CancellationToken ct)
     {
         await Task.Yield();
+        var partials = targets.Select(t => t[..^4] + ".part.wav").ToList();
         try
         {
             System.IO.Directory.CreateDirectory(_cacheDirectory);
             CleanupOld();
-            var partials = targets.Select(t => t[..^4] + ".part.wav").ToList();
-            var result = await _runner.RunAsync(ffmpegPath, BuildArguments(clip.Path, partials), TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);
+            var result = await _runner.RunAsync(ffmpegPath, BuildArguments(clip.Path, partials), TimeoutFor(clip.SizeBytes), ct).ConfigureAwait(false);
             if (result.ExitCode != 0 || !partials.All(File.Exists))
             {
                 Log.Error($"Tonspuren für \"{clip.Path}\" konnten nicht gelesen werden (Exit {result.ExitCode}): {result.StdErr.Trim()}");
@@ -169,10 +175,20 @@ public sealed class AudioTrackCache
                 File.Move(partials[i], targets[i], overwrite: true);
             }
 
-            // Grenze einhalten (die eben erzeugten Dateien sind die neuesten und bleiben).
-            Cleanup();
+            // Grenze einhalten. Die eben erzeugten Dateien bleiben, auch wenn sie allein schon größer sind (lange Aufnahmen).
+            Cleanup(targets);
 
             return targets;
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Error($"Tonspuren für \"{clip.Path}\" nicht fertig gelesen (abgebrochen oder zu langsam)");
+            foreach (var p in partials)
+            {
+                await Storage.TempFiles.DeleteFileAsync(p).ConfigureAwait(false);
+            }
+
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -182,7 +198,12 @@ public sealed class AudioTrackCache
     }
 
     /// <summary>Alte Spuren (älter als <see cref="KeepFor"/>) löschen und die Größen-Grenze einhalten.</summary>
-    public void Cleanup()
+    public void Cleanup() => Cleanup(Array.Empty<string>());
+
+    /// <summary>5 Minuten, bei sehr großen Aufnahmen mehr (gerechnet mit einer langsamen Platte, 20 MB/s).</summary>
+    public static TimeSpan TimeoutFor(long clipBytes) => TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(Math.Max(0, clipBytes) / 20_000_000.0);
+
+    private void Cleanup(IReadOnlyCollection<string> keep)
     {
         if (!System.IO.Directory.Exists(_cacheDirectory))
         {
@@ -190,7 +211,7 @@ public sealed class AudioTrackCache
         }
 
         CleanupOld();
-        Storage.CacheFolder.TrimToSize(_cacheDirectory, MaxBytes);
+        Storage.CacheFolder.TrimToSize(_cacheDirectory, MaxBytes, keep);
     }
 
     private void CleanupOld()

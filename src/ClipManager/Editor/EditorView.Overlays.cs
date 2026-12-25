@@ -894,7 +894,7 @@ public partial class EditorView
         var duration = _timeline.Duration.TotalSeconds;
         var start = (from ?? Position).TotalSeconds;
         var end = to?.TotalSeconds ?? Math.Min(duration, start + 4);
-        if (end - start < 0.5)
+        if (to == null && end - start < 0.5)
         {
             start = Math.Max(0, end - 4);
         }

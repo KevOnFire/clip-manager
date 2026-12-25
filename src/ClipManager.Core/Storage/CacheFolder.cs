@@ -74,8 +74,9 @@ public static class CacheFolder
     /// <summary>
     /// Löscht die am längsten nicht benutzten Dateien, bis der Ordner höchstens <paramref name="maxBytes"/> groß ist.
     /// "Benutzt" = Änderungszeit (der Cache setzt sie bei jedem Zugriff neu). Gerade geöffnete Dateien bleiben.
+    /// Dateien aus <paramref name="keep"/> bleiben auf jeden Fall.
     /// </summary>
-    public static int TrimToSize(string directory, long maxBytes)
+    public static int TrimToSize(string directory, long maxBytes, IReadOnlyCollection<string>? keep = null)
     {
         if (maxBytes <= 0 || !Directory.Exists(directory))
         {
@@ -94,6 +95,11 @@ public static class CacheFolder
             if (total <= maxBytes)
             {
                 break;
+            }
+
+            if (keep?.Contains(file.FullName, StringComparer.OrdinalIgnoreCase) == true)
+            {
+                continue;
             }
 
             if (TryDelete(file.FullName))

@@ -14,17 +14,59 @@ internal static class ShellFiles
     private const ushort FofAllowUndo = 0x0040;
     private const ushort FofNoErrorUi = 0x0400;
 
-    /// <summary>Verschiebt eine Datei in den Papierkorb (wiederherstellbar).</summary>
+    /// <summary>Windows fragt nach, wenn die Datei nicht in den Papierkorb passt und ganz weg wäre.</summary>
+    private const ushort FofWantNukeWarning = 0x4000;
+    private const int ErrorCancelled = 1223;
+
+    /// <summary>Die Nachfrage von Windows („endgültig löschen?“) wurde abgelehnt, die Datei ist noch da.</summary>
+    public sealed class RecycleCanceledException : IOException
+    {
+        public RecycleCanceledException()
+            : base("Nichts gelöscht, die Datei ist noch da.")
+        {
+        }
+    }
+
+    /// <summary>
+    /// Wie <see cref="MoveToRecycleBin"/>, probiert es aber kurz weiter: Player und FFmpeg brauchen manchmal einen Moment,
+    /// bis die Datei wirklich frei ist.
+    /// </summary>
+    public static async Task MoveToRecycleBinWithRetryAsync(string path, int attempts = 8)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                MoveToRecycleBin(path);
+                return;
+            }
+            catch (IOException ex) when (attempt < attempts && ex is not RecycleCanceledException)
+            {
+                await Task.Delay(400);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verschiebt eine Datei in den Papierkorb (wiederherstellbar). Geht das nicht (Netzlaufwerk, USB-Stick, Datei zu groß,
+    /// Papierkorb aus), fragt Windows vorher, ob sie endgültig weg soll.
+    /// </summary>
     public static void MoveToRecycleBin(string path)
     {
         var op = new ShFileOpStruct
         {
+            hwnd = GetActiveWindow(),
             wFunc = FoDelete,
             pFrom = path + "\0\0",
-            fFlags = (ushort)(FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi),
+            fFlags = (ushort)(FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi | FofWantNukeWarning),
         };
 
         var result = SHFileOperation(ref op);
+        if (result == ErrorCancelled || (result == 0 && op.fAnyOperationsAborted))
+        {
+            throw new RecycleCanceledException();
+        }
+
         if (result != 0 || op.fAnyOperationsAborted)
         {
             throw new IOException($"Die Datei konnte nicht in den Papierkorb verschoben werden (Fehler {result}). Ist sie noch in einem anderen Programm offen?");
@@ -45,6 +87,9 @@ internal static class ShellFiles
             ShowInExplorer(path);
         }
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetActiveWindow();
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHFileOperation(ref ShFileOpStruct lpFileOp);

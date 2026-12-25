@@ -1016,6 +1016,7 @@ public partial class SettingsView : UserControl
                 colors.TryGetValue(i, out var c) && AppSettings.IsHexColor(c) ? c : null)
             {
                 Enabled = enabled.TryGetValue(i, out var on) ? on : rule.Contains(i),
+                EnabledChosen = enabled.ContainsKey(i),
             })
             .ToList();
         ShowTrackNames();
@@ -1040,13 +1041,22 @@ public partial class SettingsView : UserControl
         App.Settings.TrackColors = _trackNames
             .Where(r => r.Color != null)
             .ToDictionary(r => r.Index, r => r.Color!);
-        App.Settings.TrackEnabledByDefault = _trackNames.ToDictionary(r => r.Index, r => r.Enabled);
+        // Nur merken, was wirklich umgestellt wurde. Sonst schaltete schon eine neue Farbe die Spur mit dem Mix
+        // für alle Clips ein, und der Ton war doppelt.
+        App.Settings.TrackEnabledByDefault = _trackNames.Where(r => r.EnabledChosen).ToDictionary(r => r.Index, r => r.Enabled);
         App.SaveSettings();
     }
 
     private void AddTrackName_Click(object sender, RoutedEventArgs e)
     {
-        _trackNames.Add(new TrackNameRow(_trackNames.Count, string.Empty, null) { Enabled = true });
+        _trackNames.Add(new TrackNameRow(_trackNames.Count, string.Empty, null) { Enabled = true, EnabledChosen = true });
+        // Mit mehreren Spuren ist die erste normalerweise der Mix und bleibt aus.
+        var rule = Core.Export.ExportPlanner.DefaultAudioTracks(_trackNames.Count);
+        foreach (var row in _trackNames.Where(r => !r.EnabledChosen))
+        {
+            row.Enabled = rule.Contains(row.Index);
+        }
+
         ShowTrackNames();
     }
 
@@ -1062,7 +1072,15 @@ public partial class SettingsView : UserControl
 
     private void TrackName_LostFocus(object sender, RoutedEventArgs e) => SaveTrackNames();
 
-    private void TrackEnabled_Click(object sender, RoutedEventArgs e) => SaveTrackNames();
+    private void TrackEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TrackNameRow row })
+        {
+            row.EnabledChosen = true;
+        }
+
+        SaveTrackNames();
+    }
 
     /// <summary>Klick aufs Farbfeld: Menü mit Farben zur Auswahl.</summary>
     private void TrackColor_Click(object sender, RoutedEventArgs e)
@@ -1566,6 +1584,9 @@ public partial class SettingsView : UserControl
         /// <summary>Spur ist beim Öffnen eines Clips an.</summary>
         public bool Enabled { get; set; } = true;
 
+        /// <summary>An/aus wurde von Hand (oder vom OBS-Assistenten) festgelegt, sonst gilt die Regel „Mix aus, Rest an“.</summary>
+        public bool EnabledChosen { get; set; }
+
         /// <summary>Eigene Farbe oder null (= Standardfarbe).</summary>
         public string? Color { get; set; }
 
@@ -1883,6 +1904,14 @@ public partial class SettingsView : UserControl
                 obs.ApplyStartOptions(options);
                 _obsFilling = true;
                 ObsAdminSwitch.IsChecked = false;
+                _obsFilling = false;
+            }
+            else if (problem is not null)
+            {
+                // Admin-Aufgabe ist noch da: Schalter zeigt wieder, was wirklich gilt
+                options = options with { RunAsAdmin = true };
+                _obsFilling = true;
+                ObsAdminSwitch.IsChecked = true;
                 _obsFilling = false;
             }
 

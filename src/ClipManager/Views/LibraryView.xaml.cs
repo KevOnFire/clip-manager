@@ -1326,8 +1326,12 @@ public partial class LibraryView : UserControl
 
         try
         {
-            ShellFiles.MoveToRecycleBin(tile.Clip.Path);
+            await ShellFiles.MoveToRecycleBinWithRetryAsync(tile.Clip.Path, attempts: 3);
             App.Db.RemovePath(tile.Clip.Path);
+        }
+        catch (ShellFiles.RecycleCanceledException)
+        {
+            // Bewusst behalten, dazu braucht es keine Meldung.
         }
         catch (IOException ex)
         {
@@ -1422,6 +1426,10 @@ public partial class LibraryView : UserControl
                 ShellFiles.MoveToRecycleBin(path);
                 App.Db.RemovePath(path);
                 _selected.Remove(path);
+            }
+            catch (ShellFiles.RecycleCanceledException)
+            {
+                // Bewusst behalten. Bleibt ausgewählt.
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

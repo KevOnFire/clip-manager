@@ -490,7 +490,32 @@ public sealed class LibraryDb
     }
 
     /// <summary>Nach dem Umbenennen: Favorit und Infos wandern mit.</summary>
-    public void MovePath(string oldPath, string newPath) =>
+    public void MovePath(string oldPath, string newPath)
+    {
+        // Die Pfad-Spalten unterscheiden Groß/klein nicht: Bei gleichem Namen träfe das DELETE unten den eigenen
+        // Eintrag, und Stern, Schnitte und Kategorien wären weg.
+        if (string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.Equals(oldPath, newPath, StringComparison.Ordinal))
+            {
+                Execute(
+                    """
+                    UPDATE favorites SET path = $new WHERE path = $old;
+                    UPDATE media_info SET path = $new WHERE path = $old;
+                    UPDATE edits SET path = $new WHERE path = $old;
+                    UPDATE display_names SET path = $new WHERE path = $old;
+                    UPDATE clip_categories SET path = $new WHERE path = $old;
+                    UPDATE hidden SET path = $new WHERE path = $old;
+                    UPDATE clip_games SET path = $new WHERE path = $old;
+                    UPDATE seen SET path = $new WHERE path = $old;
+                    """,
+                    ("$old", oldPath),
+                    ("$new", newPath));
+            }
+
+            return;
+        }
+
         Execute(
             """
             DELETE FROM favorites WHERE path = $new;
@@ -512,6 +537,7 @@ public sealed class LibraryDb
             """,
             ("$old", oldPath),
             ("$new", newPath));
+    }
 
     /// <summary>Nach dem Löschen: Einträge entfernen.</summary>
     public void RemovePath(string path) =>
@@ -536,6 +562,10 @@ public sealed class LibraryDb
             command.Parameters.AddWithValue(name, value);
         }
 
+        // Mehrere Befehle auf einmal: ganz oder gar nicht.
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
         command.ExecuteNonQuery();
+        transaction.Commit();
     }
 }

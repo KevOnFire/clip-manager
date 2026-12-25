@@ -492,12 +492,15 @@ public partial class EditorView
     /// </summary>
     private void StopSnapshots()
     {
+        _clipReleased = true;
+        _zoomTrackCts?.Cancel();
+        _loadCts.Cancel();
         _stillTimer.Stop();
         _stillCts?.Cancel();
         _gifCts?.Cancel();
         try
         {
-            Task.WaitAll(new[] { _stillTask, _gifTask, _colorSpace ?? Task.CompletedTask }, TimeSpan.FromSeconds(3));
+            Task.WaitAll(new[] { _stillTask, _gifTask, _zoomTrackTask, _colorSpace ?? Task.CompletedTask }, TimeSpan.FromSeconds(3));
         }
         catch (AggregateException)
         {

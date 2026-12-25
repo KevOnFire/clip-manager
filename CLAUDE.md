@@ -154,6 +154,10 @@ Grundregel: Alles, was sich ohne Fenster testen lässt, gehört nach `ClipManage
   Ordner in `CLIPMANAGER_FFMPEG_DIR`), ohne überspringen sie. Auf GitHub laufen sie unter Windows mit genau der Fassung, die Clippy mitbringt.
 - Bildrate im Export/GIF ändern immer über `ExportCommand.EvenFps` statt mit einem nackten `fps=`: Bildzeiten sind nach Schnitten, Zoom oder
   aus MKV gerundet, und `fps=` nimmt dann mal das Bild davor, mal das danach (ruckelt).
+- FFmpeg fürs Exportieren immer über `Exporter.RunFfmpegAsync` bzw. `LongFilter.RunAsync` starten: Filter über ~30.000 Zeichen gehen dort über
+  eine Datei (Windows erlaubt nur 32.767 pro Befehl). FFmpeg-Ausdrücke höchstens ~90 Ebenen verschachteln (`ZoomPath.Chain` halbiert deshalb).
+- Dateien löschen immer über `ShellFiles.MoveToRecycleBin…` (Windows fragt nach, wenn es keinen Papierkorb gibt) und Originale nur ersetzen,
+  nachdem die neue Datei komplett daneben liegt (25.12.2026).
 - Die WPF-App lässt sich im Cloud-Container mit Ubuntus `dotnet-sdk-10.0` (apt, 13.12.2026 geprüft: hat `Microsoft.NET.Sdk.WindowsDesktop`)
   per `dotnet build src/ClipManager/ClipManager.csproj` kompilieren (Fehler im XAML/C# findet man so), richtig laufen tut sie nur unter Windows.
   Der echte Build kommt vom GitHub-Workflow auf `windows-latest`; Änderungen an XAML/WPF also per PR pushen und den Build abwarten.

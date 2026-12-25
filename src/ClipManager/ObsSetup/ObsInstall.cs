@@ -168,9 +168,10 @@ internal sealed class ObsInstall
             }
         }
 
-        if (TaskExists())
+        if (TaskExists() && RunElevated("schtasks", $"/Delete /TN \"{ObsTask.Name}\" /F") != 0)
         {
-            RunElevated("schtasks", $"/Delete /TN \"{ObsTask.Name}\" /F");
+            // Die Aufgabe bleibt und startet OBS weiter. Kein zweiter Autostart daneben, sonst startet OBS doppelt.
+            return "Die Admin-Aufgabe konnte nicht entfernt werden (Nachfrage abgelehnt?). OBS startet weiter mit Admin-Rechten.";
         }
 
         SetAutostart(options.AutostartWithWindows, options);

@@ -231,7 +231,8 @@ public sealed class StillExporter
         {
             CreateFolder(output);
             await TempFiles.DeleteFileAsync(partial).ConfigureAwait(false);
-            var result = await _runner.RunAsync(ffmpeg, args(partial), Timeout, ct).ConfigureAwait(false);
+            var result = await LongFilter.RunAsync(
+                args(partial), a => _runner.RunAsync(ffmpeg, a, Timeout, ct), r => (r.ExitCode, r.StdErr)).ConfigureAwait(false);
             if (result.ExitCode == 0 && File.Exists(partial) && new FileInfo(partial).Length > 0)
             {
                 File.Move(partial, output, overwrite: true);

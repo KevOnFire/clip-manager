@@ -2301,10 +2301,12 @@ public sealed partial class TimelineControl : FrameworkElement
                 (start, end, line) = snap ? OverlaySnap.Move(start, start + length, targets, tolerance, duration) : (start, start + length, null);
                 break;
             case DragMode.OverlayStart:
-                start = Math.Clamp(start + delta, minStart, end - min);
+                // Sehr kurze Sounds: der Anfang kann dann gar nicht weiter nach rechts
+                var maxStart = Math.Max(minStart, end - min);
+                start = Math.Clamp(start + delta, minStart, maxStart);
                 if (snap)
                 {
-                    (start, line) = OverlaySnap.Edge(start, targets, tolerance, minStart, end - min);
+                    (start, line) = OverlaySnap.Edge(start, targets, tolerance, minStart, maxStart);
                 }
 
                 break;
