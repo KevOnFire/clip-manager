@@ -9,7 +9,8 @@ namespace ClipManager.Splash;
 /// <param name="Time">Sekunden seit dem Start.</param>
 /// <param name="Progress">Ladestand 0–1.</param>
 /// <param name="Exit">Verschwinden 0–1.</param>
-internal sealed record SplashFrame(double Time, double Progress, double Exit, IReadOnlyList<string> Colors, string Step, string Version)
+/// <param name="Done">Sekunden, seit alles geladen ist (0 = lädt noch).</param>
+internal sealed record SplashFrame(double Time, double Progress, double Exit, IReadOnlyList<string> Colors, string Step, string Version, double Done)
 {
     public string First => Colors[0];
 
@@ -37,6 +38,12 @@ internal static class SplashScenes
     // Baukasten: Gesicht und Ohren früh, damit man schnell etwas erkennt; Kopfhörer zum Schluss
     private static readonly (Geometry Shape, ClippyLogo.Part Part, bool Film)[] BuildOrder = MakeBuildOrder();
 
+    /// <summary>So lange bleibt das fertige Bild stehen, bevor es verschwindet. „Aufgewacht“ braucht Zeit zum Aufwachen.</summary>
+    public static double HoldSeconds(string design) => design == SplashDesigns.Awake ? 1.1 : 0.35;
+
+    /// <summary>„Aufgewacht“ ist klein, auf der Kachel in den Einstellungen sonst kaum zu erkennen.</summary>
+    public static double TileZoom(string design) => design == SplashDesigns.Awake ? 1.45 : 1;
+
     public static void Draw(SplashPainter p, string design, SplashFrame f)
     {
         switch (design)
@@ -45,6 +52,7 @@ internal static class SplashScenes
             case SplashDesigns.Fill: Tank(p, f); break;
             case SplashDesigns.Sticker: Sticker(p, f); break;
             case SplashDesigns.Line: OneLine(p, f); break;
+            case SplashDesigns.Awake: Awake(p, f); break;
             case SplashDesigns.Card: Card(p, f); break;
             default: Build(p, f); break;
         }
@@ -381,6 +389,98 @@ internal static class SplashScenes
         {
             p.WriteOnDesktop("Clippy", 0, 134, 32, FontWeights.SemiBold, TextAlignment.Center);
             Pill(p, 0, 148, 380, f, bar: false);
+        }
+    }
+
+    // Aufgewacht: Farben des Streifens und das geschlossene Lid (Logo-Koordinaten)
+    private const string FilmWhite = "#F4F0FA", FilmDark = "#1A1622", HoleDark = "#2A2535";
+    private const double FilmTilt = -36.3;
+    private static readonly Rect FilmArea = new(-FilmRun.HalfLength, -FilmRun.HalfWidth, FilmRun.HalfLength * 2, FilmRun.HalfWidth * 2);
+    private static readonly Geometry FilmShape = Frozen(new RectangleGeometry(FilmArea));
+    private static readonly Geometry Lid = Frozen(Geometry.Parse("M262 446Q294 445 313 419").Clone());
+
+    /// <summary>Klein und ruhig: Film läuft hinter dem Wolf, am Ende wacht er auf (Vorschau https://claude.ai/artifact/7gCHViDFFSHF33BD4uBPDY, Nr. 2).</summary>
+    private static void Awake(SplashPainter p, SplashFrame f)
+    {
+        const double y = -28, size = 190;
+        var (t, q) = (f.Time, f.Exit);
+        var open = EaseOut(Seg(f.Done, 0.25, 0.5));
+        var enter = EaseOut(Seg(t, 0, 0.5));
+        var dark = f.Colors.Select(c => Mix(c, "#120C1B", 0.7)).ToList();
+        using (p.Opacity(EaseOut(Seg(t, 0, 0.35)) * (1 - EaseIn(q))))
+        using (p.At(0, 6 * (1 - enter), Lerp(0.97, 1, enter) + (0.05 * EaseIn(q))))
+        {
+            p.Sprite("filmplatte", 0, y, size * 1.4, size * 1.4, new Layer(
+                s =>
+                {
+                    using (s.Logo(0, 0, size))
+                    using (s.At(400, 396, degrees: FilmTilt))
+                    {
+                        s.Rect(FilmArea.X - 15, FilmArea.Y - 15, FilmArea.Width + 30, FilmArea.Height + 30, 10, Solid(FilmWhite));
+                        var edge = FilmRun.Hole + 5;
+                        s.Rect(FilmArea.X, FilmArea.Y + edge, FilmArea.Width, FilmArea.Height - (2 * edge), 0, Solid(FilmDark));
+                    }
+                },
+                Shadow(12, 0.55, 5)));
+            using (p.Logo(0, y, size))
+            using (p.At(400, 396, degrees: FilmTilt))
+            using (p.Clip(FilmShape))
+            {
+                var offset = FilmRun.Offset(t, f.Done) - FilmRun.HalfLength;
+                for (var n = (int)Math.Floor((offset - FilmRun.HalfLength) / FilmRun.Hole); (n * FilmRun.Hole) - offset < FilmRun.HalfLength; n++)
+                {
+                    var x = (n * FilmRun.Hole) - offset;
+                    var color = f.At((x + FilmRun.HalfLength) / (2 * FilmRun.HalfLength));
+                    var brush = Solid(Mix(HoleDark, color, n % 2 == 0 ? 0.95 : 0.55));
+                    p.Rect(x + 6, -FilmRun.HalfWidth, FilmRun.Hole - 12, FilmRun.Hole - 6, 0, brush);
+                    p.Rect(x + 6, FilmRun.HalfWidth - FilmRun.Hole + 6, FilmRun.Hole - 12, FilmRun.Hole - 6, 0, brush);
+                }
+            }
+
+            // Dösen = langsam atmen, Aufwachen = einmal kurz hoch
+            var lift = (Math.Sin(t * 2.2) * 1.4 * (1 - open)) - (Math.Sin(Seg(f.Done, 0.25, 0.65) * Math.PI) * 3.5);
+            p.Sprite("filmwolf" + f.Key, 0, y + lift, size * 1.3, size * 1.3,
+                new Layer(
+                    s =>
+                    {
+                        using (s.Logo(0, 0, size))
+                        {
+                            s.Line(Outline, Solid(FilmWhite), 29);
+                            s.Fill(Outline, Solid(FilmWhite));
+                        }
+                    },
+                    Shadow(6, 0.35, 2)),
+                new Layer(s =>
+                {
+                    using (s.Logo(0, 0, size))
+                    {
+                        s.Fill(AllWolf, WolfBrush(dark));
+                    }
+                }));
+            if (open < 1)
+            {
+                using (p.Logo(0, y + lift, size))
+                {
+                    var fur = WolfBrush(dark);
+                    p.Line(Eye, fur, 6);
+                    p.Fill(Eye, fur);
+                    using (p.Clip(Eye))
+                    {
+                        p.Rect(230, 432 - (32 * open), 120, 64 * open, 0, Solid(FilmWhite));
+                    }
+
+                    using (p.Opacity(1 - Seg(open, 0, 0.3)))
+                    {
+                        p.Line(Lid, Solid(FilmWhite), 9);
+                    }
+                }
+            }
+
+            p.WriteOnDesktop("Clippy", 0, 104, 23, FontWeights.SemiBold, TextAlignment.Center);
+            using (p.At(0, 115, 0.82))
+            {
+                Pill(p, 0, 0, 290, f, bar: false);
+            }
         }
     }
 

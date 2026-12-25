@@ -8,7 +8,7 @@ public sealed record SplashDesign(string Id, string Name, string Hint, IReadOnly
 /// <summary>Eine fertige Farbmischung zum Anklicken.</summary>
 public sealed record SplashPreset(string Name, IReadOnlyList<string> Colors);
 
-/// <summary>Alle Startbildschirme (Auswahl von Kev, 23.12.2026).</summary>
+/// <summary>Alle Startbildschirme (Auswahl von Kev, 23.12.2026; „Aufgewacht“ 25.12.2026).</summary>
 public static class SplashDesigns
 {
     public const string Build = "baukasten";
@@ -16,6 +16,7 @@ public static class SplashDesigns
     public const string Fill = "tank";
     public const string Sticker = "sticker";
     public const string Line = "strich";
+    public const string Awake = "aufgewacht";
     public const string Card = "karte";
 
     /// <summary>Statt einer Kennung: bei jedem Start ein anderer.</summary>
@@ -32,6 +33,7 @@ public static class SplashDesigns
         new(Fill, "Vollgetankt", "Der Wolf ist aus Glas und füllt sich beim Laden mit leuchtender Flüssigkeit.", new[] { "#7CF5D9", "#19B8E0", "#2456E8" }),
         new(Sticker, "Holo-Sticker", "Ein Glitzer-Sticker wird direkt auf den Bildschirm geklebt.", Clippy),
         new(Line, "Ein Strich", "Eine einzige leuchtende Linie zeichnet den Wolf.", Clippy),
+        new(Awake, "Aufgewacht", "Klein und ruhig: Hinter dem dösenden Wolf läuft der Film, am Ende macht er das Auge auf.", Clippy),
         new(Card, "Karte", "Der bisherige Startbildschirm mit Logo und Ladebalken.", new[] { "#6B4FD8", "#9A7BFF", "#D26BB0" }),
     };
 
