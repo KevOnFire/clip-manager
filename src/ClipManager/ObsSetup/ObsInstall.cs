@@ -160,7 +160,18 @@ internal sealed class ObsInstall
             try
             {
                 var code = RunElevated("schtasks", $"/Create /TN \"{ObsTask.Name}\" /XML \"{file}\" /F");
-                return code == 0 ? null : "Die Admin-Aufgabe konnte nicht angelegt werden (Nachfrage abgelehnt?). OBS startet ohne Admin-Rechte.";
+                if (code == 0)
+                {
+                    return null;
+                }
+
+                if (TaskExists())
+                {
+                    return "Die Admin-Aufgabe konnte nicht geändert werden (Nachfrage abgelehnt?). OBS startet weiter wie bisher mit Admin-Rechten.";
+                }
+
+                SetAutostart(options.AutostartWithWindows, options);
+                return "Die Admin-Aufgabe konnte nicht angelegt werden (Nachfrage abgelehnt?). OBS startet ohne Admin-Rechte.";
             }
             finally
             {
@@ -176,6 +187,20 @@ internal sealed class ObsInstall
 
         SetAutostart(options.AutostartWithWindows, options);
         return null;
+    }
+
+    /// <summary>
+    /// Was nach einem Problem in <see cref="ApplyStartOptions"/> wirklich gilt: Admin nur, wenn es die Aufgabe gibt.
+    /// Gibt es sie noch von vorher, startet OBS auch weiter so mit Windows wie vorher.
+    /// </summary>
+    public static ObsSetupOptions Effective(ObsSetupOptions wanted, ObsSetupOptions? before)
+    {
+        var admin = TaskExists();
+        return wanted with
+        {
+            RunAsAdmin = admin,
+            AutostartWithWindows = admin && before is { RunAsAdmin: true } ? before.AutostartWithWindows : wanted.AutostartWithWindows,
+        };
     }
 
     public static bool TaskExists() => RunHidden("schtasks", $"/Query /TN \"{ObsTask.Name}\"") == 0;

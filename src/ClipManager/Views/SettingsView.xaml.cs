@@ -1897,21 +1897,13 @@ public partial class SettingsView : UserControl
         try
         {
             var problem = obs.ApplyStartOptions(options);
-            if (problem is not null && options.RunAsAdmin)
+            if (problem is not null)
             {
-                // Admin-Aufgabe ging nicht: Schalter zurück, ohne Admin weiter
-                options = options with { RunAsAdmin = false };
-                obs.ApplyStartOptions(options);
+                // Schalter zeigen wieder, was wirklich gilt
+                options = ObsInstall.Effective(options, before);
                 _obsFilling = true;
-                ObsAdminSwitch.IsChecked = false;
-                _obsFilling = false;
-            }
-            else if (problem is not null)
-            {
-                // Admin-Aufgabe ist noch da: Schalter zeigt wieder, was wirklich gilt
-                options = options with { RunAsAdmin = true };
-                _obsFilling = true;
-                ObsAdminSwitch.IsChecked = true;
+                ObsAdminSwitch.IsChecked = options.RunAsAdmin;
+                ObsAutostartSwitch.IsChecked = options.AutostartWithWindows;
                 _obsFilling = false;
             }
 

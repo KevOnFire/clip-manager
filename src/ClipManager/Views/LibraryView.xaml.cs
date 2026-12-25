@@ -1429,7 +1429,8 @@ public partial class LibraryView : UserControl
             }
             catch (ShellFiles.RecycleCanceledException)
             {
-                // Bewusst behalten. Bleibt ausgewählt.
+                // „Nein“ gilt auch für den Rest, sonst fragt Windows bei jedem Clip einzeln. Alles Übrige bleibt ausgewählt.
+                break;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

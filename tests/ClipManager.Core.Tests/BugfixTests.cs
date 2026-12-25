@@ -64,6 +64,31 @@ public class BugfixTests
     }
 
     [Fact]
+    public void RandZiehen_LaesstDenClipNieLeer()
+    {
+        var t = new EditTimeline(S(10));
+        Assert.True(t.SetIn(S(5)));
+        Assert.True(t.RemoveRange(S(6), S(10)));
+        Assert.Equal(S(6), t.MoveSplit(S(6), S(3)));
+        Assert.Equal(new[] { new TimeRange(S(5), S(6)) }, t.KeptRanges);
+        Assert.Equal(S(7), t.MoveSplit(S(6), S(7)));
+        Assert.Equal(new[] { new TimeRange(S(5), S(7)) }, t.KeptRanges);
+    }
+
+    [Fact]
+    public void Einstellungen_VergessenVersehentlichEingeschaltetenMix()
+    {
+        var settings = new ClipManager.Core.Settings.AppSettings { Version = 1, TrackEnabledByDefault = { [0] = true } };
+        ClipManager.Core.Settings.SettingsStore.Migrate(settings, "\"Version\"");
+        Assert.Equal(new[] { 1, 2 }, settings.EnabledTracksFor(3).OrderBy(i => i));
+
+        // Vom Assistenten oder von Hand festgelegt: bleibt
+        var chosen = new ClipManager.Core.Settings.AppSettings { Version = 1, TrackEnabledByDefault = { [0] = true, [1] = false } };
+        ClipManager.Core.Settings.SettingsStore.Migrate(chosen, "\"Version\"");
+        Assert.Equal(2, chosen.TrackEnabledByDefault.Count);
+    }
+
+    [Fact]
     public void Rausschneiden_NimmtWinzigenRestAmRandMit()
     {
         var end = new EditTimeline(S(30));

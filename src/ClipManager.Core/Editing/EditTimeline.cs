@@ -865,16 +865,25 @@ public sealed class EditTimeline
             return from;
         }
 
-        Apply(
-            () =>
+        void Place(TimeSpan old, TimeSpan now)
+        {
+            _splits[i] = now;
+            if (_removed.Remove(old))
             {
-                _splits[i] = to;
-                if (_removed.Remove(from))
-                {
-                    _removed.Add(to);
-                }
-            },
-            recordUndo);
+                _removed.Add(now);
+            }
+        }
+
+        // Rand einer entfernten Stelle bis über Anfang oder Ende gezogen: vom Clip muss etwas übrig bleiben.
+        Place(from, to);
+        var keeps = KeepsSomething(In, Out);
+        Place(to, from);
+        if (!keeps)
+        {
+            return from;
+        }
+
+        Apply(() => Place(from, to), recordUndo);
         return to;
     }
 

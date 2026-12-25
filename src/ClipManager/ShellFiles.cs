@@ -17,6 +17,7 @@ internal static class ShellFiles
     /// <summary>Windows fragt nach, wenn die Datei nicht in den Papierkorb passt und ganz weg wäre.</summary>
     private const ushort FofWantNukeWarning = 0x4000;
     private const int ErrorCancelled = 1223;
+    private const int DeOpCancelled = 0x75;
 
     /// <summary>Die Nachfrage von Windows („endgültig löschen?“) wurde abgelehnt, die Datei ist noch da.</summary>
     public sealed class RecycleCanceledException : IOException
@@ -62,7 +63,10 @@ internal static class ShellFiles
         };
 
         var result = SHFileOperation(ref op);
-        if (result == ErrorCancelled || (result == 0 && op.fAnyOperationsAborted))
+        // Abgebrochen meldet Windows auch, wenn es selbst aufgibt, weil die Datei noch offen ist. Das ist kein „Nein“:
+        // dann unten der normale Fehler, damit es nochmal probiert und gemeldet wird.
+        var aborted = result is ErrorCancelled or DeOpCancelled || (result == 0 && op.fAnyOperationsAborted);
+        if (aborted && IsFree(path))
         {
             throw new RecycleCanceledException();
         }
@@ -70,6 +74,20 @@ internal static class ShellFiles
         if (result != 0 || op.fAnyOperationsAborted)
         {
             throw new IOException($"Die Datei konnte nicht in den Papierkorb verschoben werden (Fehler {result}). Ist sie noch in einem anderen Programm offen?");
+        }
+    }
+
+    /// <summary>True, wenn die Datei da ist und kein anderes Programm sie offen hat.</summary>
+    private static bool IsFree(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

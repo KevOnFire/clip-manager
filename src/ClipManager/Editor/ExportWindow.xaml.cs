@@ -469,7 +469,8 @@ public partial class ExportWindow : FluentWindow
             ShowDone();
         }
 
-        if (_quickReplace && result.Success)
+        // Im letzten Moment noch geschlossen = abgebrochen, dann bleibt das Original
+        if (_quickReplace && result.Success && !_closing)
         {
             await ReplaceOriginalAsync(confirm: false);
         }

@@ -632,7 +632,7 @@ public partial class ObsSetupWindow : FluentWindow
 
             ObsSetupPlan.ApplyToClippy(App.Settings, result.Tracks, _clipFolder);
             // Ging die Admin-Aufgabe nicht weg oder nicht an, merken, was wirklich gilt.
-            App.Settings.ObsSetup = startProblem is null ? options : options with { RunAsAdmin = !options.RunAsAdmin };
+            App.Settings.ObsSetup = startProblem is null ? options : ObsInstall.Effective(options, App.Settings.ObsSetup);
             App.SaveSettings();
             Applied = true;
 
