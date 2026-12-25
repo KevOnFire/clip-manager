@@ -139,6 +139,13 @@ public partial class ExportWindow : FluentWindow
         Closed += (_, _) => _progressClipCts.Cancel();
         Closing += (_, e) =>
         {
+            if (_replacing)
+            {
+                // Das Original wird gerade ausgetauscht: erst fertig werden, sonst bleibt eine halbe Datei zurück.
+                e.Cancel = true;
+                return;
+            }
+
             _closing = true;
             StopPreview();
             if (_cts != null)
@@ -148,7 +155,13 @@ public partial class ExportWindow : FluentWindow
         };
     }
 
-    /// <summary>True, wenn das Original ersetzt wurde. Der Editor schließt sich dann.</summary>
+    /// <summary>Das Original wird gerade ausgetauscht, das Fenster bleibt so lange offen.</summary>
+    private bool _replacing;
+
+    /// <summary>
+    /// True, wenn das Original ersetzt wurde (oder es versucht wurde: der Editor hat den Clip dann losgelassen und ist
+    /// nicht mehr nutzbar). Der Editor schließt sich dann.
+    /// </summary>
     public bool OriginalReplaced { get; private set; }
 
     private double? LimitMb => _discord ? SetupSend.Selected?.ExportLimitMb ?? DiscordChannel.NormalLimitMb
@@ -456,7 +469,8 @@ public partial class ExportWindow : FluentWindow
             ShowDone();
         }
 
-        if (_quickReplace && result.Success)
+        // Im letzten Moment noch geschlossen = abgebrochen, dann bleibt das Original
+        if (_quickReplace && result.Success && !_closing)
         {
             await ReplaceOriginalAsync(confirm: false);
         }
@@ -630,7 +644,7 @@ public partial class ExportWindow : FluentWindow
 
     private async Task ReplaceOriginalAsync(bool confirm)
     {
-        if (_outputPath == null)
+        if (_outputPath == null || _replacing)
         {
             return;
         }
@@ -644,7 +658,7 @@ public partial class ExportWindow : FluentWindow
         }
 
         var warning = LimitMb != null
-            ? "\n\nAchtung: Das ist die verkleinerte Discord-Version. Für volle Qualität im Editor auf \"Speichern\" gehen."
+            ? "\n\nAchtung: Das ist die verkleinerte Discord-Version. Für volle Qualität im Editor auf \"Speichern unter …\" gehen."
             : string.Empty;
         var ok = !confirm || await Dialogs.ConfirmAsync(
             "Original ersetzen?",
@@ -655,20 +669,41 @@ public partial class ExportWindow : FluentWindow
             return;
         }
 
-        // Der Editor muss die Datei loslassen, sonst kann Windows sie nicht verschieben.
-        _editor?.ReleaseClip();
+        // Erst den neuen Clip komplett daneben legen (Endung, die die Bibliothek nicht anzeigt), dann das Original in den
+        // Papierkorb und umbenennen. So gibt es nie einen halben Clip unter dem richtigen Namen.
+        var part = target + ".neu";
+        _replacing = true;
+        ReplaceButton.IsEnabled = false;
+        DoneText.Text = "Original wird ersetzt …";
         try
         {
-            await MoveToRecycleBinWithRetryAsync(original);
-            await Task.Run(() => File.Copy(_outputPath, target, overwrite: false));
+            await Task.Run(() => File.Copy(_outputPath, part, overwrite: true));
+
+            // Der Editor muss die Datei loslassen, sonst kann Windows sie nicht verschieben.
+            _editor?.ReleaseClip();
+            OriginalReplaced = true;
+            await ShellFiles.MoveToRecycleBinWithRetryAsync(original);
+            await Task.Run(() => File.Move(part, target, overwrite: false));
             MarkSeen(target);
         }
         catch (Exception ex)
         {
             Log.Error($"Ersetzen von \"{original}\" fehlgeschlagen", ex);
-            await Dialogs.ErrorAsync($"Ersetzen hat nicht geklappt: {ex.Message}\n\nFalls das Original schon im Papierkorb ist, kannst du es dort wiederherstellen. Der neue Clip liegt noch hier: {_outputPath}");
-            OriginalReplaced = true;
-            Close();
+            DeleteFile(part);
+            _replacing = false;
+            await Dialogs.ErrorAsync(File.Exists(original)
+                ? $"Ersetzen hat nicht geklappt: {ex.Message}\n\nDein Original ist unverändert. Der neue Clip liegt noch hier: {_outputPath}"
+                : $"Ersetzen hat nicht geklappt: {ex.Message}\n\nDas Original liegt im Papierkorb, dort kannst du es wiederherstellen. Der neue Clip liegt noch hier: {_outputPath}");
+            if (OriginalReplaced)
+            {
+                Close();
+            }
+            else
+            {
+                ReplaceButton.IsEnabled = true;
+                DoneText.Text = "Das Original ist unverändert.";
+            }
+
             return;
         }
 
@@ -688,7 +723,7 @@ public partial class ExportWindow : FluentWindow
             Log.Error("Datenbank nach dem Ersetzen nicht aktualisiert", ex);
         }
 
-        OriginalReplaced = true;
+        _replacing = false;
         Close();
     }
 
@@ -702,23 +737,6 @@ public partial class ExportWindow : FluentWindow
         catch (Exception ex)
         {
             Log.Error($"\"{path}\" konnte nicht als angeschaut gemerkt werden", ex);
-        }
-    }
-
-    private static async Task MoveToRecycleBinWithRetryAsync(string path)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                ShellFiles.MoveToRecycleBin(path);
-                return;
-            }
-            catch (IOException) when (attempt < 8)
-            {
-                // Der Player braucht manchmal einen Moment, bis die Datei wirklich frei ist.
-                await Task.Delay(400);
-            }
         }
     }
 

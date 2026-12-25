@@ -134,7 +134,15 @@ public sealed class Exporter
     /// Startet FFmpeg und meldet den Anteil 0..1 (aus "-progress pipe:1", gemessen an <paramref name="duration"/>).
     /// Abbrechen beendet FFmpeg samt Unterprozessen.
     /// </summary>
-    internal static async Task<(int ExitCode, string StdErr)> RunFfmpegAsync(
+    internal static Task<(int ExitCode, string StdErr)> RunFfmpegAsync(
+        string ffmpeg,
+        IReadOnlyList<string> args,
+        TimeSpan duration,
+        Action<double>? fraction,
+        CancellationToken ct) =>
+        LongFilter.RunAsync(args, a => StartFfmpegAsync(ffmpeg, a, duration, fraction, ct), r => r);
+
+    private static async Task<(int ExitCode, string StdErr)> StartFfmpegAsync(
         string ffmpeg,
         IReadOnlyList<string> args,
         TimeSpan duration,

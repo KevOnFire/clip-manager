@@ -101,7 +101,7 @@ public class ExportTests
         Assert.Contains("[0:v]trim=start=4:end=5.5,setpts=PTS-STARTPTS[v1]", filter);
         Assert.Contains("[v0][v1]concat=n=2:v=1:a=0[vc]", filter);
         Assert.Contains("[vc]scale=-2:720:flags=lanczos,settb=AVTB,setpts=PTS+0.001/TB,fps=30[v]", filter);
-        Assert.Contains("[0:a:2]asplit=2[s2_0][s2_1];", filter);
+        Assert.Contains("[0:a:2]aresample=async=1:first_pts=0,asplit=2[s2_0][s2_1];", filter);
         Assert.Contains("[s2_1]atrim=start=4:end=5.5", filter);
         Assert.Contains("[t1][t2]amix=inputs=2:duration=longest:normalize=0[a]", filter);
     }

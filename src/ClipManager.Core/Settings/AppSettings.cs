@@ -18,7 +18,7 @@ public sealed class AppSettings
     /// <summary>Stand der Einstellungsdatei, für Umstellungen alter Werte (siehe SettingsStore.Migrate).</summary>
     public int Version { get; set; } = CurrentVersion;
 
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     /// <summary>Eigene Namen für Tonspuren (Index ab 0), z.B. 2 → "Mikro". Gilt für alle Clips.</summary>
     public Dictionary<int, string> TrackNames { get; set; } = new();

@@ -302,6 +302,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
         Player.Pause();
     }
     private bool _closed;
+
+    /// <summary>Bricht das Auslesen von Ton und Filmstreifen ab, wenn der Clip gelöscht oder ersetzt wird (FFmpeg hält ihn sonst fest).</summary>
+    private readonly CancellationTokenSource _loadCts = new();
     private bool _seekDragging;
     private bool _resumeAfterSeek;
 
@@ -440,6 +443,12 @@ public partial class EditorView : System.Windows.Controls.UserControl
             catch (Exception ex)
             {
                 Log.Error($"Clip-Infos für \"{_clip.Path}\" konnten nicht gelesen werden", ex);
+            }
+
+            // Inzwischen schon beim nächsten Clip: hier nichts mehr starten (Timer, Ton, Plugins)
+            if (_closed)
+            {
+                return;
             }
 
             // Über die Pfeile oder das blaue Symbol geöffnet: Bildrate erst jetzt bekannt (Bildnummer, Einzelbild, GIF)
@@ -607,8 +616,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
         try
         {
             var timeline = _timeline;
-            var wavs = await App.AudioTracks.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, timeline.Tracks.Count);
-            if (wavs == null || !IsLoaded)
+            var wavs = await App.AudioTracks.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, timeline.Tracks.Count, _loadCts.Token);
+            if (wavs == null || !IsLoaded || _clipReleased)
             {
                 return;
             }
@@ -616,7 +625,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
             // Genug Spitzen-Werte, damit die Wellenform auch reingezoomt (Strg + Mausrad) noch fein ist.
             var buckets = (int)Math.Clamp(timeline.Duration.TotalSeconds * 400, 4000, 400_000);
             var peaks = await Task.Run(() => wavs.Select(w => (float[]?)Waveform.ReadPeaks(w, buckets)).ToList());
-            if (!IsLoaded)
+            if (!IsLoaded || _clipReleased)
             {
                 return;
             }
@@ -655,7 +664,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
         try
         {
-            var path = await App.Filmstrips.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, duration);
+            var path = await App.Filmstrips.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, duration, _loadCts.Token);
             if (path == null || !IsLoaded)
             {
                 return;
@@ -668,6 +677,10 @@ public partial class EditorView : System.Windows.Controls.UserControl
             image.EndInit();
             image.Freeze();
             TimelineView.Filmstrip = image;
+        }
+        catch (OperationCanceledException) when (_loadCts.IsCancellationRequested)
+        {
+            // Clip wird gerade gelöscht oder ersetzt
         }
         catch (Exception ex)
         {
@@ -1564,16 +1577,29 @@ public partial class EditorView : System.Windows.Controls.UserControl
         Player.Close();
         Player.Source = null;
 
+        IsEnabled = false;
         try
         {
-            ShellFiles.MoveToRecycleBin(_clip.Path);
+            await ShellFiles.MoveToRecycleBinWithRetryAsync(_clip.Path);
             App.Db.RemovePath(_clip.Path);
+        }
+        catch (ShellFiles.RecycleCanceledException)
+        {
+            // Windows hätte endgültig gelöscht und das wurde abgelehnt: zurück zur Bibliothek, der Clip ist noch da.
+            Close();
+            return;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error($"\"{_clip.Path}\" konnte nicht gelöscht werden", ex);
             await Dialogs.ErrorAsync(ex.Message);
             Close();
+            return;
+        }
+
+        // Währenddessen schon zurück zur Bibliothek gegangen
+        if (_closed)
+        {
             return;
         }
 
@@ -1675,6 +1701,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
         FlushEdits();
         DisposeEffects();
         _closed = true;
+        _clipReleased = true;
+        _zoomTrackCts?.Cancel();
         _stillTimer.Stop();
         _stillCts?.Cancel();
         _gifCts?.Cancel();

@@ -865,16 +865,25 @@ public sealed class EditTimeline
             return from;
         }
 
-        Apply(
-            () =>
+        void Place(TimeSpan old, TimeSpan now)
+        {
+            _splits[i] = now;
+            if (_removed.Remove(old))
             {
-                _splits[i] = to;
-                if (_removed.Remove(from))
-                {
-                    _removed.Add(to);
-                }
-            },
-            recordUndo);
+                _removed.Add(now);
+            }
+        }
+
+        // Rand einer entfernten Stelle bis über Anfang oder Ende gezogen: vom Clip muss etwas übrig bleiben.
+        Place(from, to);
+        var keeps = KeepsSomething(In, Out);
+        Place(to, from);
+        if (!keeps)
+        {
+            return from;
+        }
+
+        Apply(() => Place(from, to), recordUndo);
         return to;
     }
 
@@ -1093,7 +1102,7 @@ public sealed class EditTimeline
     public bool SetIn(TimeSpan t)
     {
         t = Clamp(t);
-        if (Out - t < MinSegment || t == In)
+        if (Out - t < MinSegment || t == In || !KeepsSomething(t, Out))
         {
             return false;
         }
@@ -1105,13 +1114,31 @@ public sealed class EditTimeline
     public bool SetOut(TimeSpan t)
     {
         t = Clamp(t);
-        if (t - In < MinSegment || t == Out)
+        if (t - In < MinSegment || t == Out || !KeepsSomething(In, t))
         {
             return false;
         }
 
         Mutate(() => Out = t);
         return true;
+    }
+
+    /// <summary>Bleibt zwischen start und end etwas übrig, oder ist dort (fast) alles schon rausgeschnitten?</summary>
+    private bool KeepsSomething(TimeSpan start, TimeSpan end)
+    {
+        var points = new List<TimeSpan> { start };
+        points.AddRange(_splits.Where(s => s > start && s < end));
+        points.Add(end);
+        var kept = TimeSpan.Zero;
+        for (var i = 0; i + 1 < points.Count; i++)
+        {
+            if (!_removed.Contains(RegionStart(points[i])))
+            {
+                kept += points[i + 1] - points[i];
+            }
+        }
+
+        return kept >= MinSegment;
     }
 
     /// <summary>Setzt einen Schnittpunkt. Der neue rechte Teil erbt "entfernt" vom bisherigen Teil.</summary>
@@ -1163,6 +1190,11 @@ public sealed class EditTimeline
             return false;
         }
 
+        // Bis kurz vor den Rand (oder den nächsten Schnitt) gezogen: den winzigen Rest mitnehmen.
+        // Dort ist kein eigener Schnitt möglich, es passierte sonst gar nichts.
+        start = SnapToCut(start);
+        end = SnapToCut(end);
+
         var before = Snapshot();
         if (CanSplit(start))
         {
@@ -1190,7 +1222,17 @@ public sealed class EditTimeline
         return true;
     }
 
-    /// <summary>Nur den Bereich a–b behalten: Anfang und Ende in einem Schritt setzen.</summary>
+    /// <summary>Liegt t näher als <see cref="MinSegment"/> an Anfang, Ende oder einem Schnitt, gibt es diese Stelle zurück.</summary>
+    private TimeSpan SnapToCut(TimeSpan t)
+    {
+        var nearest = VisibleSplits.Append(In).Append(Out).MinBy(p => (p - t).Duration());
+        return (nearest - t).Duration() < MinSegment ? nearest : t;
+    }
+
+    /// <summary>
+    /// Nur den Bereich a–b behalten: Anfang und Ende in einem Schritt setzen. War dort alles rausgeschnitten,
+    /// kommt es wieder rein (sonst bliebe vom Clip nichts übrig).
+    /// </summary>
     public bool KeepOnly(TimeSpan a, TimeSpan b)
     {
         var range = Ordered(a, b);
@@ -1201,6 +1243,15 @@ public sealed class EditTimeline
 
         Mutate(() =>
         {
+            if (!KeepsSomething(range.Start, range.End))
+            {
+                _removed.Remove(RegionStart(range.Start));
+                foreach (var split in _splits.Where(s => s > range.Start && s < range.End))
+                {
+                    _removed.Remove(split);
+                }
+            }
+
             In = range.Start;
             Out = range.End;
         });
@@ -1340,6 +1391,12 @@ public sealed class EditTimeline
     {
         In = Clamp(TimeSpan.FromSeconds(state.In));
         Out = state.Out <= 0 ? Duration : Clamp(TimeSpan.FromSeconds(state.Out));
+        // Sekunden als Kommazahl runden minimal: Ohne das galt der Clip nach „Rückgängig“ manchmal weiter als geschnitten.
+        if ((Duration - Out).Duration() < TimeSpan.FromMilliseconds(1))
+        {
+            Out = Duration;
+        }
+
         if (Out - In < MinSegment)
         {
             In = TimeSpan.Zero;

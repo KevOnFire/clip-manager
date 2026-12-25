@@ -125,6 +125,18 @@ public sealed class SettingsStore
 
             settings.Version = 1;
         }
+
+        if (settings.Version < 2)
+        {
+            // Die Einstellungen merkten sich „Spur 1 an“ schon beim Ändern einer Farbe. Bei Clips mit Einzelspuren
+            // lief der Mix dann zusätzlich, der Ton war doppelt. Ohne den Eintrag gilt wieder die normale Regel.
+            if (settings.TrackEnabledByDefault is { Count: 1 } enabled && enabled.TryGetValue(0, out var mix) && mix)
+            {
+                enabled.Clear();
+            }
+
+            settings.Version = 2;
+        }
     }
 
     public AppSettings Load()

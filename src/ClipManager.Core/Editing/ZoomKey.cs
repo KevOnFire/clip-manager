@@ -479,18 +479,38 @@ public static class ZoomPath
     private static string Lerp(double a, double b, string e) =>
         Math.Abs(a - b) < 1e-9 ? F(b) : $"{F(a)}+{F(b - a)}*{e}";
 
-    /// <summary>if(lt(it,s1),Stück0,if(lt(it,s2),Stück1,…)) – it = Zeit des Eingangsbildes.</summary>
+    /// <summary>
+    /// Sucht das passende Stück durch Halbieren: if(lt(it,Mitte),linke Hälfte,rechte Hälfte) – it = Zeit des Eingangsbildes.
+    /// Als einfache Kette hintereinander brach FFmpeg ab gut 90 Stücken ab (höchstens 100 Ebenen ineinander).
+    /// </summary>
     private static string Chain(List<Piece> pieces, Func<Piece, string> part)
     {
-        var sb = new StringBuilder();
-        for (var i = 0; i + 1 < pieces.Count; i++)
+        // Nie rückwärts, sonst fände das Halbieren ein anderes Stück als das Durchgehen der Reihe nach.
+        var starts = new double[pieces.Count];
+        for (var i = 0; i < starts.Length; i++)
         {
-            sb.Append($"if(lt(it,{F(pieces[i + 1].Start)}),{part(pieces[i])},");
+            starts[i] = i == 0 ? pieces[i].Start : Math.Max(starts[i - 1], pieces[i].Start);
         }
 
-        sb.Append(part(pieces[^1]));
-        sb.Append(')', pieces.Count - 1);
+        var sb = new StringBuilder();
+        Append(0, pieces.Count - 1);
         return sb.ToString();
+
+        void Append(int first, int last)
+        {
+            if (first == last)
+            {
+                sb.Append(part(pieces[first]));
+                return;
+            }
+
+            var middle = (first + last + 1) / 2;
+            sb.Append($"if(lt(it,{F(starts[middle])}),");
+            Append(first, middle - 1);
+            sb.Append(',');
+            Append(middle, last);
+            sb.Append(')');
+        }
     }
 
     private static string EaseExpr(ZoomMotion motion, double start, double duration)

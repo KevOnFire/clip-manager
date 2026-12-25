@@ -272,7 +272,7 @@ public static class ExportCommand
             // Lautstärke und stumme Stellen zuerst, auf der ganzen Spur (Zeiten ab dem Sprungpunkt),
             // danach in Stücke schneiden.
             // audioInput: fertig gemischter Ton (mit Plugins), Lautstärke steckt schon drin.
-            var raw = audioInput ?? $"[0:a:{edit.Index}]{TrackGainFilter(edit, offset)}";
+            var raw = audioInput ?? $"[0:a:{edit.Index}]{AudioTrackCache.FillStart},{TrackGainFilter(edit, offset)}";
             sources.Add((edit.Index.ToString(CultureInfo.InvariantCulture), raw));
         }
 

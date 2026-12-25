@@ -45,6 +45,12 @@ public partial class EditorView
     private Point? _zoomBoxStart;
     private CancellationTokenSource? _zoomTrackCts;
 
+    /// <summary>Läuft das Verfolgen, hält FFmpeg den Clip offen (vor Löschen und Ersetzen darauf warten).</summary>
+    private Task _zoomTrackTask = Task.CompletedTask;
+
+    /// <summary>Der Clip wurde losgelassen (Editor zu, gelöscht, ersetzt): Ergebnisse vom Verfolgen kommen zu spät.</summary>
+    private bool _clipReleased;
+
     // Live-Anzeige beim Verfolgen (Kev 13.12., Vorschau https://claude.ai/artifact/3XarFrKrFRxLmmdmAcvgWB, Variante A)
     private List<ClipManager.Core.Media.TrackSample>? _zoomLive;
     private (double W, double H) _zoomLiveSize;
@@ -870,15 +876,17 @@ public partial class EditorView
     {
         if (_selectedZoom != null)
         {
-            _timeline?.UpdateZoom(_selectedZoom, k =>
-            {
-                k.Zoom = 1;
-                k.X = 0.5;
-                k.Y = 0.5;
-                k.Points = k.Points.Select(p => p with { Zoom = 1 }).ToList();
-            });
+            SetZoomFull(_selectedZoom);
         }
     }
+
+    private void SetZoomFull(string id) => _timeline?.UpdateZoom(id, k =>
+    {
+        k.Zoom = 1;
+        k.X = 0.5;
+        k.Y = 0.5;
+        k.Points = k.Points.Select(p => p with { Zoom = 1 }).ToList();
+    });
 
     private void ZoomDelete_Click(object sender, RoutedEventArgs e)
     {
@@ -909,12 +917,7 @@ public partial class EditorView
                 _timeline?.RemoveZoom(id);
                 SelectZoom(null);
             }),
-            ("Auf ganzes Bild (1×)", Wpf.Ui.Controls.SymbolRegular.ZoomOut24, () => _timeline?.UpdateZoom(id, k =>
-            {
-                k.Zoom = 1;
-                k.X = 0.5;
-                k.Y = 0.5;
-            })),
+            ("Auf ganzes Bild (1×)", Wpf.Ui.Controls.SymbolRegular.ZoomOut24, () => SetZoomFull(id)),
             ("Dorthin springen", Wpf.Ui.Controls.SymbolRegular.Previous24, () => Seek(TimeSpan.FromSeconds(key.Time))),
         });
     }
@@ -1790,7 +1793,7 @@ public partial class EditorView
         {
             var progress = new Progress<double>(s =>
             {
-                if (_zoomTrackCts != cts || _zoomLiveClock == null)
+                if (_clipReleased || _zoomTrackCts != cts || _zoomLiveClock == null)
                 {
                     return;
                 }
@@ -1814,7 +1817,7 @@ public partial class EditorView
             });
             var live = new Progress<ClipManager.Core.Media.TrackSample>(sample =>
             {
-                if (_zoomTrackCts != cts || _zoomLive == null)
+                if (_clipReleased || _zoomTrackCts != cts || _zoomLive == null)
                 {
                     return;
                 }
@@ -1825,9 +1828,17 @@ public partial class EditorView
                 UpdateZoomVisuals(at);
             });
             var kind = App.Settings.Sam2Tracking ? TrackerKind.Sam2 : TrackerKind.Vit;
-            var run = await AiTracking.TrackAsync(
-                ffmpeg.Ffmpeg, _clip.Path, start, max, _info?.Width ?? 0, _info?.Height ?? 0, frac, kind,
-                App.VitModelPath, App.Sam2Folder, progress, cts.Token, m => Log.Info(m), live);
+            var (sourceWidth, sourceHeight, token) = (_info?.Width ?? 0, _info?.Height ?? 0, cts.Token);
+            var tracking = Task.Run(() => AiTracking.TrackAsync(
+                ffmpeg.Ffmpeg, _clip.Path, start, max, sourceWidth, sourceHeight, frac, kind,
+                App.VitModelPath, App.Sam2Folder, progress, token, m => Log.Info(m), live));
+            _zoomTrackTask = tracking;
+            var run = await tracking;
+            if (_clipReleased)
+            {
+                return;
+            }
+
             var samples = run.Samples;
             if (run.Kind == TrackerKind.Sam2)
             {
@@ -1865,6 +1876,10 @@ public partial class EditorView
                 + (unsure > 0 ? $", {unsure} unsicher (rot, bitte prüfen)" : string.Empty) + "."
                 + (lost ? $" Bei {ZoomTimeLabel(end)} verloren: dort einen Punkt per Hand setzen und von da neu verfolgen." : string.Empty);
         }
+        catch (OperationCanceledException) when (_clipReleased)
+        {
+            // Editor wurde geschlossen
+        }
         catch (Exception ex)
         {
             Log.Error($"Verfolgen in \"{_clip.Path}\" fehlgeschlagen", ex);
@@ -1880,8 +1895,11 @@ public partial class EditorView
                 TimelineView.TrackDone = null;
             }
 
-            UpdateZoomPanel();
-            UpdateZoomVisuals();
+            if (!_clipReleased)
+            {
+                UpdateZoomPanel();
+                UpdateZoomVisuals();
+            }
         }
     }
 
