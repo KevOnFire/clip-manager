@@ -479,7 +479,7 @@ internal static class SplashScenes
             p.WriteOnDesktop("Clippy", 0, 104, 23, FontWeights.SemiBold, TextAlignment.Center);
             using (p.At(0, 115, 0.82))
             {
-                Pill(p, 0, 0, 262, f, bar: false);
+                Pill(p, 0, 0, 290, f, bar: false);
             }
         }
     }
