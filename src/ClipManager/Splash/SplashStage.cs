@@ -182,6 +182,7 @@ internal sealed class SplashStage : FrameworkElement
             DemoSteps(now);
         }
 
+        var before = _shown;
         _shown = _animate
             ? Math.Min(_target, _shown + Math.Min(MaxSpeed * dt, Math.Max(0.12 * dt, (_target - _shown) * (1 - Math.Exp(-dt * 7)))))
             : _target;
@@ -202,7 +203,7 @@ internal sealed class SplashStage : FrameworkElement
             Gone = null;
         }
 
-        if (_animate || _exitAt >= 0)
+        if (_animate || _exitAt >= 0 || _shown != before)
         {
             InvalidateVisual();
         }
