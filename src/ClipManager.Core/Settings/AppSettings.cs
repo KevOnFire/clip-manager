@@ -42,6 +42,9 @@ public sealed class AppSettings
     /// <summary>Auch Unterordner der Clip-Ordner nach Clips durchsuchen.</summary>
     public bool ScanSubfolders { get; set; } = true;
 
+    /// <summary>Kleine Spiel-Icons auf Kacheln, in der Spiel-Auswahl und an Kategorien (fehlende werden bei Steam gesucht).</summary>
+    public bool GameIcons { get; set; } = true;
+
     /// <summary>
     /// Welche Spuren beim Öffnen eines Clips an sind (Index ab 0). Fehlt eine Spur hier, gilt die
     /// Standardregel: Spur 1 (Mix) aus, wenn es Einzelspuren gibt, sonst alles an.

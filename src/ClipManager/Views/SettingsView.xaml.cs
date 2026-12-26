@@ -96,6 +96,7 @@ public partial class SettingsView : UserControl
             FolderList.ItemsSource = null;
             FolderList.ItemsSource = s.ClipFolders.ToList();
             SubfoldersSwitch.IsChecked = s.ScanSubfolders;
+            GameIconsSwitch.IsChecked = s.GameIcons;
             MarkAllSeenStatus.Visibility = Visibility.Collapsed;
             BetaSwitch.IsChecked = s.BetaUpdates;
             VideoColorsSwitch.IsChecked = s.CorrectVideoColors;
@@ -287,6 +288,17 @@ public partial class SettingsView : UserControl
         }
 
         App.Settings.ScanSubfolders = SubfoldersSwitch.IsChecked == true;
+        App.SaveSettings();
+    }
+
+    private void GameIconsSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        App.Settings.GameIcons = GameIconsSwitch.IsChecked == true;
         App.SaveSettings();
     }
 

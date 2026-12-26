@@ -309,6 +309,7 @@ public partial class LibraryView : UserControl
                     KeptRanges = kept,
                     ThumbnailAt = thumbnail == null ? null : at,
                     Thumbnail = thumbnail,
+                    GameIcon = IconOf(c),
                 };
             })
             .ToList();
@@ -387,6 +388,7 @@ public partial class LibraryView : UserControl
         {
             var path = tile.Clip.Path;
             tile.IsFavorite = _favorites.Contains(path);
+            tile.GameIcon = IconOf(tile.Clip);
             tile.IsEdited = _edited.Contains(path);
             tile.DisplayName = _names.GetValueOrDefault(path);
             tile.IsNew = NewClips.IsNew(tile.Clip, App.Settings.NewClipsSince, _seen);
@@ -536,8 +538,8 @@ public partial class LibraryView : UserControl
 
         _gameChoices = items;
         _gameChoice = items.FirstOrDefault(i => i.SameAs(_gameChoice)) ?? items[0];
-        GameButtonText.Text = _gameChoice.Label;
-        GameButtonCount.Text = _gameChoice.CountText;
+        ShowGameChoice();
+        UpdateChipIcons();
         if (GamePopup.IsOpen)
         {
             FillGameList();
@@ -552,7 +554,15 @@ public partial class LibraryView : UserControl
     {
         var search = GameSearch.Text?.Trim();
         var searching = !string.IsNullOrEmpty(search);
-        GameChoice Mark(GameChoice c) => c with { IsCurrent = c.SameAs(_gameChoice) };
+        GameChoice Mark(GameChoice c) => c with
+        {
+            IsCurrent = c.SameAs(_gameChoice),
+            Icon = IsGame(c) ? GameIcons.Get(c.Label) : null,
+            Symbol = !App.Settings.GameIcons || IsGame(c) ? Wpf.Ui.Controls.SymbolRegular.Empty
+                : c.Folder != null ? Wpf.Ui.Controls.SymbolRegular.Folder24
+                : c.Game == ClipGames.UnknownKey ? Wpf.Ui.Controls.SymbolRegular.QuestionCircle24
+                : Wpf.Ui.Controls.SymbolRegular.Games24,
+        };
 
         var top = _gameChoices.Where(c => c.Game is null or ClipGames.UnknownKey && c.Folder == null)
             .Where(c => !searching || ClipGames.Matches(c.Label, search)).Select(Mark).ToList();
@@ -674,8 +684,7 @@ public partial class LibraryView : UserControl
     {
         GamePopup.IsOpen = false;
         _gameChoice = _gameChoices.FirstOrDefault(c => c.SameAs(choice)) ?? choice;
-        GameButtonText.Text = _gameChoice.Label;
-        GameButtonCount.Text = _gameChoice.CountText;
+        ShowGameChoice();
         ApplyFilter(resetPage: true);
     }
 
@@ -1528,11 +1537,17 @@ public partial class LibraryView : UserControl
         }
 
         CategoryChips.Children.Clear();
+        _chipIcons.Clear();
         foreach (var category in _categories)
         {
             var active = Equals(select, category.Id);
             var count = _members.GetValueOrDefault(category.Id)?.Count ?? 0;
-            var chip = new Button { Content = $"{category.Name} · {count}", Tag = category.Id, ToolTip = "Rechtsklick: umbenennen oder löschen" };
+            var icon = NewGameIcon(16, new Thickness(-3, 0, 7, 0));
+            var chipContent = new StackPanel { Orientation = Orientation.Horizontal };
+            chipContent.Children.Add(icon);
+            chipContent.Children.Add(new TextBlock { Text = $"{category.Name} · {count}", VerticalAlignment = VerticalAlignment.Center });
+            _chipIcons.Add((icon, category.Name));
+            var chip = new Button { Content = chipContent, Tag = category.Id, ToolTip = "Rechtsklick: umbenennen oder löschen" };
             chip.SetResourceReference(StyleProperty, active ? "ChipButtonActive" : "ChipButton");
             var categoryId = category.Id;
             chip.Click += async (_, _) => await SelectShowAsync(Equals(ShowTag, categoryId) ? "all" : categoryId);
@@ -1572,6 +1587,7 @@ public partial class LibraryView : UserControl
             CategoryChips.Children.Add(more);
         }
 
+        UpdateChipIcons();
         UpdateTabCounts();
         UpdateCategoryButtons();
     }
@@ -2060,7 +2076,7 @@ public partial class LibraryView : UserControl
     }
 
     /// <summary>
-    /// Einträge: alle bekannten Spiele (aktuelles mit Haken), „Neues Spiel …“, „Kein Spiel“ (= Nicht erkannt)
+    /// Einträge: oben das Icon des Spiels ändern, dann alle bekannten Spiele (aktuelles mit Haken), „Neues Spiel …“, „Kein Spiel“ (= Nicht erkannt)
     /// und „Automatisch“ (Zuordnung von Hand wieder weg, Spiel kommt aus dem Dateinamen).
     /// </summary>
     private void FillGameMenu(ItemsControl menu, IReadOnlyList<string> paths)
@@ -2070,6 +2086,7 @@ public partial class LibraryView : UserControl
         var currentKeys = clips.Select(c => ClipGames.KeyOf(c, _games)).Distinct().ToList();
         var current = currentKeys.Count == 1 ? currentKeys[0] : null;
 
+        AddIconEntries(menu, clips.Select(c => ClipGames.Of(c, _games)).FirstOrDefault(g => g != null && ClipGames.Key(g) == current));
         var (games, _) = ClipGames.Group(_allClips.Where(c => !_hidden.Contains(c.Path)), _games);
         foreach (var game in games.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase))
         {
