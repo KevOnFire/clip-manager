@@ -23,13 +23,22 @@ public sealed record OverlayLayer(string ImagePath, PixelRect Area, double Start
 /// <summary>
 /// Ein eigener Sound zum Dazumischen: WAV-Datei, liegt im Clip von Start bis End (Sekunden im Original),
 /// beginnt in der Datei bei Offset. Fades = tatsächliche Ein-/Ausblendzeiten.
+/// KeepSpeed: läuft normal schnell weiter, auch wenn darunter eine Zeitlupe oder ein Zeitraffer liegt.
 /// </summary>
-public sealed record SoundLayer(string Path, double Start, double End, double Offset, double Volume, double FadeIn, double FadeOut, bool Loop)
+public sealed record SoundLayer(string Path, double Start, double End, double Offset, double Volume, double FadeIn, double FadeOut, bool Loop, bool KeepSpeed = false)
 {
     public static SoundLayer From(OverlayItem item)
     {
-        var (fadeIn, fadeOut) = item.SoundFades;
-        return new SoundLayer(item.SoundPath ?? "", item.Start, item.End, item.SoundOffset, item.Volume, fadeIn, fadeOut, item.Loop);
+        // Mit KeepSpeed hängt die echte Länge vom Tempo ab, dann kürzt erst FreeSoundFilter die Übergänge.
+        var (fadeIn, fadeOut) = item.KeepSpeed ? (item.FadeIn, item.FadeOut) : item.SoundFades;
+        return new SoundLayer(item.SoundPath ?? "", item.Start, item.End, item.SoundOffset, item.Volume, fadeIn, fadeOut, item.Loop, item.KeepSpeed);
+    }
+
+    /// <summary>Zeitrechnung neben den Tempo-Stellen her, null wenn der Sound ganz normal mitläuft.</summary>
+    public SoundTiming? FreeTiming(IReadOnlyList<SpeedRange>? speeds)
+    {
+        var item = new OverlayItem { Kind = OverlayKind.Sound, Start = Start, End = End, KeepSpeed = KeepSpeed };
+        return speeds != null && SoundTiming.IsFree(item, speeds) ? new SoundTiming(item, speeds) : null;
     }
 }
 
@@ -74,15 +83,15 @@ public static class ExportCommand
         // Jedes Objekt-Bild als eigene Quelle, wiederholt über die ganze Länge (GIF: Bildfolge in Schleife).
         args.AddRange(OverlayInputArgs(layers, offset, (end - offset).TotalSeconds, sourceFps));
 
-        // Ton mit VST-Plugins: Clippy hat ihn schon fertig gemischt (ab dem Sprungpunkt, eigene Sounds inklusive),
-        // dann ist das die einzige Tonquelle.
+        // Ton mit VST-Plugins: Clippy hat ihn schon fertig gemischt (ab dem Sprungpunkt, eigene Sounds inklusive).
+        // Dazu kommen nur noch Sounds, die ihr Tempo behalten: der fertige Mix wird ja noch langsamer/schneller gemacht.
         string? audioInput = null;
         if (premixedAudio != null && audioTracks.Count > 0)
         {
             audioInput = $"[{1 + layers.Count}:a:0]";
             audioTracks = new[] { new TrackEdit(0, true, 1, Array.Empty<TimeRange>()) };
             args.AddRange(new[] { "-i", premixedAudio });
-            sounds = null;
+            sounds = sounds?.Where(s => s.FreeTiming(speeds) != null).ToList();
         }
 
         // Eigene Sounds als weitere Quellen (nach den Objekt-Bildern). Wiederholen = Datei endlos.
@@ -267,6 +276,7 @@ public static class ExportCommand
         // Ton: pro Spur (und pro eigenem Sound) die Bereiche aneinanderhängen, dann alles mischen
         var soundList = sounds ?? Array.Empty<SoundLayer>();
         var sources = new List<(string Key, string Raw)>();
+        var finished = new List<string>(); // schon geschnitten und an ihrem Platz (Sounds, die ihr Tempo behalten)
         foreach (var edit in audioTracks)
         {
             // Lautstärke und stumme Stellen zuerst, auf der ganzen Spur (Zeiten ab dem Sprungpunkt),
@@ -282,17 +292,26 @@ public static class ExportCommand
             var firstInput = 1 + layers.Count + (audioInput != null ? 1 : 0);
             for (var k = 0; k < soundList.Count; k++)
             {
-                sb.Append($"[{firstInput + k}:a:0]{SoundFilter(soundList[k], offset)}[sp{k}]");
+                var input = $"[{firstInput + k}:a:0]";
+                if (soundList[k].FreeTiming(speeds) is { } timing)
+                {
+                    sb.Append(FreeSoundFilter(soundList[k], timing, ranges, pieces, input, $"x{k}"));
+                    finished.Add($"x{k}");
+                }
+                else
+                {
+                    sb.Append($"{input}{SoundFilter(soundList[k], offset)}[sp{k}]");
+                    sources.Add(($"x{k}", $"[sp{k}]"));
+                }
+
                 if (k < soundList.Count - 1)
                 {
                     sb.Append(';');
                 }
-
-                sources.Add(($"x{k}", $"[sp{k}]"));
             }
         }
 
-        if (sources.Count > 0)
+        if (sources.Count + finished.Count > 0)
         {
             sb.Append(';');
             foreach (var (key, raw) in sources)
@@ -330,19 +349,20 @@ public static class ExportCommand
                 }
             }
 
-            if (sources.Count == 1)
+            var keys = sources.Select(s => s.Key).Concat(finished).ToList();
+            if (keys.Count == 1)
             {
-                sb.Append($"[t{sources[0].Key}]anull[a]");
+                sb.Append($"[t{keys[0]}]anull[a]");
             }
             else
             {
-                foreach (var (key, _) in sources)
+                foreach (var key in keys)
                 {
                     sb.Append($"[t{key}]");
                 }
 
                 // normalize=0: Spuren nicht leiser machen, nur zusammenlegen (wie OBS-Spur 1)
-                sb.Append($"amix=inputs={sources.Count}:duration=longest:normalize=0[a]");
+                sb.Append($"amix=inputs={keys.Count}:duration=longest:normalize=0[a]");
             }
         }
 
@@ -565,27 +585,7 @@ public static class ExportCommand
     /// </summary>
     public static string SoundFilter(SoundLayer sound, TimeSpan offset)
     {
-        var length = sound.End - sound.Start;
-        var parts = new List<string>
-        {
-            $"atrim=start={F4(sound.Offset)}:duration={F4(length)}",
-            "asetpts=PTS-STARTPTS",
-            $"aformat=sample_rates={Media.AudioTrackCache.SampleRate}:channel_layouts=stereo",
-        };
-        if (sound.FadeIn > 0)
-        {
-            parts.Add($"afade=t=in:st=0:d={F4(sound.FadeIn)}");
-        }
-
-        if (sound.FadeOut > 0)
-        {
-            parts.Add($"afade=t=out:st={F4(Math.Max(0, length - sound.FadeOut))}:d={F4(sound.FadeOut)}");
-        }
-
-        if (Math.Abs(sound.Volume - 1) > 0.001)
-        {
-            parts.Add($"volume={F(sound.Volume)}");
-        }
+        var parts = new List<string> { SoundBody(sound, sound.End - sound.Start, sound.FadeIn, sound.FadeOut) };
 
         // Fängt der Sound vor dem ersten behaltenen Bereich an: den Teil davor weglassen.
         var cut = offset.TotalSeconds - sound.Start;
@@ -603,6 +603,106 @@ public static class ExportCommand
 
         parts.Add("apad");
         return string.Join(',', parts);
+    }
+
+    /// <summary>Das richtige Stück aus der Datei mit Ein-/Ausblenden und Lautstärke, Zeiten ab 0.</summary>
+    private static string SoundBody(SoundLayer sound, double length, double fadeIn, double fadeOut)
+    {
+        var parts = new List<string>
+        {
+            $"atrim=start={F4(sound.Offset)}:duration={F4(length)}",
+            "asetpts=PTS-STARTPTS",
+            $"aformat=sample_rates={Media.AudioTrackCache.SampleRate}:channel_layouts=stereo",
+        };
+        if (fadeIn > 0)
+        {
+            parts.Add($"afade=t=in:st=0:d={F4(fadeIn)}");
+        }
+
+        if (fadeOut > 0)
+        {
+            parts.Add($"afade=t=out:st={F4(Math.Max(0, length - fadeOut))}:d={F4(fadeOut)}");
+        }
+
+        if (Math.Abs(sound.Volume - 1) > 0.001)
+        {
+            parts.Add($"volume={F(sound.Volume)}");
+        }
+
+        return string.Join(',', parts);
+    }
+
+    /// <summary>
+    /// Ein Sound, der sein Tempo behält: erst komplett in seiner echten Länge fertig machen (Ein-/Ausblenden, Lautstärke),
+    /// dann pro behaltenem Bereich das passende Stück an die Stelle im fertigen Clip schieben. Rausgeschnittenes fällt weg
+    /// wie bei allen anderen Sounds. Ergebnis [t<paramref name="key"/>], so lang wie der fertige Clip.
+    /// </summary>
+    internal static string FreeSoundFilter(
+        SoundLayer sound,
+        SoundTiming timing,
+        IReadOnlyList<TimeRange> ranges,
+        IReadOnlyList<SpeedPiece> pieces,
+        string input,
+        string key)
+    {
+        var length = timing.Total;
+        var (fadeIn, fadeOut) = OverlayItem.FadesWithin(sound.FadeIn, sound.FadeOut, length);
+        var parts = new List<(double From, double Length, double At)>();
+        foreach (var range in ranges)
+        {
+            var start = Math.Max(range.Start.TotalSeconds, sound.Start);
+            var end = Math.Min(range.End.TotalSeconds, sound.End);
+            var from = timing.ElapsedAt(start);
+            var duration = timing.ElapsedAt(end) - from;
+            if (end > start && duration > 0.0005)
+            {
+                parts.Add((from, duration, SpeedMap.ToOutput(pieces, TimeSpan.FromSeconds(start)).TotalSeconds));
+            }
+        }
+
+        var fill = $"apad,atrim=end={F4(SpeedMap.OutputDuration(pieces).TotalSeconds)}[t{key}]";
+        var sb = new StringBuilder($"{input}{SoundBody(sound, length, fadeIn, fadeOut)}");
+        if (parts.Count == 0)
+        {
+            return sb.Append($",volume=0,{fill}").ToString(); // liegt komplett in etwas Rausgeschnittenem
+        }
+
+        if (parts.Count > 1)
+        {
+            sb.Append($",asplit={parts.Count}");
+            for (var i = 0; i < parts.Count; i++)
+            {
+                sb.Append($"[f{key}_{i}]");
+            }
+
+            sb.Append(';');
+        }
+        else
+        {
+            sb.Append(',');
+        }
+
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var (from, duration, at) = parts[i];
+            var delay = (int)Math.Round(at * 1000);
+            sb.Append(parts.Count > 1 ? $"[f{key}_{i}]" : "");
+            sb.Append($"atrim=start={F4(from)}:duration={F4(duration)},asetpts=PTS-STARTPTS");
+            sb.Append(delay > 0 ? $",adelay=delays={delay}:all=1" : "");
+            sb.Append(parts.Count > 1 ? $"[g{key}_{i}];" : ",");
+        }
+
+        if (parts.Count > 1)
+        {
+            for (var i = 0; i < parts.Count; i++)
+            {
+                sb.Append($"[g{key}_{i}]");
+            }
+
+            sb.Append($"amix=inputs={parts.Count}:duration=longest:normalize=0,");
+        }
+
+        return sb.Append(fill).ToString();
     }
 
     /// <summary>

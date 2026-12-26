@@ -109,62 +109,57 @@ public sealed class OverlayItem
     /// <summary>Sound: Clip-Ton leiser machen, solange der Sound läuft (für Musik).</summary>
     public bool DuckClip { get; set; }
 
+    /// <summary>
+    /// Sound: immer normal schnell abspielen, auch wenn darunter eine Zeitlupe oder ein Zeitraffer liegt
+    /// (Zeitrechnung: <see cref="SoundTiming"/>).
+    /// </summary>
+    public bool KeepSpeed { get; set; }
+
     public bool IsSound => Kind == OverlayKind.Sound;
 
-    /// <summary>Tatsächliche Übergänge: passen beide nicht in die Länge, werden sie anteilig gekürzt.</summary>
-    public (double In, double Out) SoundFades
-    {
-        get
-        {
-            var length = End - Start;
-            var total = FadeIn + FadeOut;
-            if (total <= length || total <= 0)
-            {
-                return (FadeIn, FadeOut);
-            }
+    /// <summary>Tatsächliche Übergänge, siehe <see cref="FadesWithin"/>.</summary>
+    public (double In, double Out) SoundFades => FadesWithin(FadeIn, FadeOut, End - Start);
 
-            var scale = Math.Max(0, length) / total;
-            return (FadeIn * scale, FadeOut * scale);
+    /// <summary>Übergänge für einen Sound dieser Länge: passen beide nicht hinein, werden sie anteilig gekürzt.</summary>
+    public static (double In, double Out) FadesWithin(double fadeIn, double fadeOut, double length)
+    {
+        var total = fadeIn + fadeOut;
+        if (total <= length || total <= 0)
+        {
+            return (fadeIn, fadeOut);
         }
+
+        var scale = Math.Max(0, length) / total;
+        return (fadeIn * scale, fadeOut * scale);
     }
 
     /// <summary>Stelle in der Sound-Datei (Sekunden) zur Zeit t im Clip, null außerhalb des Balkens.</summary>
-    public double? SoundTimeAt(double t)
+    public double? SoundTimeAt(double t) => t < Start || t >= End ? null : SoundTimeAfter(t - Start);
+
+    /// <summary>Stelle in der Sound-Datei, wenn der Sound schon so viele Sekunden läuft.</summary>
+    public double SoundTimeAfter(double elapsed)
     {
-        if (t < Start || t >= End)
-        {
-            return null;
-        }
-
-        var at = SoundOffset + (t - Start);
-        if (Loop && SoundLength > 0.01)
-        {
-            at %= SoundLength;
-        }
-
-        return at;
+        var at = SoundOffset + elapsed;
+        return Loop && SoundLength > 0.01 ? at % SoundLength : at;
     }
 
     /// <summary>Lautstärke-Faktor des Sounds zur Zeit t (Lautstärke mal Ein-/Ausblenden, linear wie afade im Export).</summary>
-    public double SoundGainAt(double t)
+    public double SoundGainAt(double t) => t < Start || t >= End ? 0 : SoundGainAfter(t - Start, End - Start);
+
+    /// <summary>Lautstärke-Faktor, wenn der Sound schon <paramref name="elapsed"/> von <paramref name="length"/> Sekunden läuft.</summary>
+    public double SoundGainAfter(double elapsed, double length)
     {
-        if (t < Start || t >= End)
-        {
-            return 0;
-        }
-
-        var (fadeIn, fadeOut) = SoundFades;
-        var u = t - Start;
+        var (fadeIn, fadeOut) = FadesWithin(FadeIn, FadeOut, length);
         var gain = Volume;
-        if (fadeIn > 0 && u < fadeIn)
+        if (fadeIn > 0 && elapsed < fadeIn)
         {
-            gain *= u / fadeIn;
+            gain *= elapsed / fadeIn;
         }
 
-        var left = End - t;
+        var left = length - elapsed;
         if (fadeOut > 0 && left < fadeOut)
         {
-            gain *= left / fadeOut;
+            gain *= Math.Max(0, left) / fadeOut;
         }
 
         return gain;
@@ -237,9 +232,9 @@ public sealed class OverlayItem
         FadeOut = Math.Clamp(Finite(FadeOut, 0), 0, MaxSoundFade);
         SoundLength = Math.Max(0, Finite(SoundLength, 0));
         SoundOffset = Math.Clamp(Finite(SoundOffset, 0), 0, SoundLength > 0 ? Math.Max(0, SoundLength - EditTimeline.MinSegment.TotalSeconds) : double.MaxValue);
-        if (Kind == OverlayKind.Sound && !Loop && SoundLength > 0)
+        if (Kind == OverlayKind.Sound && !Loop && !KeepSpeed && SoundLength > 0)
         {
-            // Ohne Wiederholen höchstens bis zum Ende der Datei.
+            // Ohne Wiederholen höchstens bis zum Ende der Datei. Mit KeepSpeed hängt das Ende vom Tempo ab (SoundTiming.Fit).
             var max = Start + SoundLength - SoundOffset;
             if (End > max)
             {

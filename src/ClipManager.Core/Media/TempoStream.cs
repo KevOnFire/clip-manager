@@ -96,6 +96,12 @@ public sealed class TempoStream
         }
     }
 
+    /// <summary>
+    /// Stelle im Original, die das nächste gelesene Sample zeigt. Für Ton, der erst hinter dem Strecker dazukommt
+    /// (Sounds, die ihr Tempo behalten).
+    /// </summary>
+    public double NextSource => _outSource;
+
     private double SourceSeconds => _start + _sourceFrames / _rate;
 
     /// <summary>Liest <paramref name="count"/> Samples (verschachtelt). Am Ende der Quelle weniger.</summary>
