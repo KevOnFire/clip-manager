@@ -1,0 +1,200 @@
+<UserControl
+    x:Class="ClipManager.Views.FeedbackCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    FocusVisualStyle="{x:Null}">
+    <UserControl.Resources>
+        <Style x:Key="Small" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <!-- Kachel Wunsch / Fehler / Lob: gewählt = Akzent-Rand -->
+        <Style x:Key="KindTile" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="GroupName" Value="FeedbackKind" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border
+                                x:Name="Bg"
+                                Background="#47000000"
+                                BorderBrush="#21FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="12" />
+                            <Border
+                                x:Name="Hover"
+                                Background="{StaticResource GlassHoverBrush}"
+                                CornerRadius="12"
+                                Visibility="Collapsed" />
+                            <ContentPresenter Margin="16,13" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border Style="{StaticResource GlassCard}">
+        <Grid>
+            <!-- Hält die Karte immer gleich breit (sonst wächst sie beim Tippen mit) -->
+            <Border Width="760" Height="0" />
+
+            <!-- Formular -->
+            <StackPanel x:Name="FormPanel">
+                <UniformGrid Margin="-5,0" Rows="1">
+                    <RadioButton
+                        x:Name="WishTile"
+                        Margin="5,0"
+                        AutomationProperties.Name="Wunsch"
+                        Checked="Kind_Checked"
+                        Style="{StaticResource KindTile}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="26" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Lightbulb24" />
+                            <StackPanel Margin="13,0,0,0">
+                                <TextBlock FontSize="15" FontWeight="SemiBold" Text="Wunsch" />
+                                <TextBlock Style="{StaticResource Small}" Text="Das fehlt mir noch" />
+                            </StackPanel>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="BugTile"
+                        Margin="5,0"
+                        AutomationProperties.Name="Fehler"
+                        Checked="Kind_Checked"
+                        Style="{StaticResource KindTile}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="26" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Bug24" />
+                            <StackPanel Margin="13,0,0,0">
+                                <TextBlock FontSize="15" FontWeight="SemiBold" Text="Fehler" />
+                                <TextBlock Style="{StaticResource Small}" Text="Da geht was nicht" />
+                            </StackPanel>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="PraiseTile"
+                        Margin="5,0"
+                        AutomationProperties.Name="Lob"
+                        Checked="Kind_Checked"
+                        Style="{StaticResource KindTile}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="26" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Heart24" />
+                            <StackPanel Margin="13,0,0,0">
+                                <TextBlock FontSize="15" FontWeight="SemiBold" Text="Lob" />
+                                <TextBlock Style="{StaticResource Small}" Text="Das ist richtig gut" />
+                            </StackPanel>
+                        </StackPanel>
+                    </RadioButton>
+                </UniformGrid>
+
+                <Grid Margin="0,16,0,0">
+                    <TextBox
+                        x:Name="MessageInput"
+                        Height="140"
+                        Padding="12,10"
+                        VerticalContentAlignment="Top"
+                        AcceptsReturn="True"
+                        AutomationProperties.Name="Deine Nachricht"
+                        FontSize="14"
+                        TextChanged="Message_TextChanged"
+                        TextWrapping="Wrap"
+                        VerticalScrollBarVisibility="Auto" />
+                    <TextBlock
+                        x:Name="MessageHint"
+                        Margin="15,12,15,0"
+                        VerticalAlignment="Top"
+                        FontSize="14"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        IsHitTestVisible="False"
+                        TextWrapping="Wrap" />
+                </Grid>
+                <DockPanel Margin="0,5,0,0">
+                    <TextBlock x:Name="CountText" DockPanel.Dock="Right" Style="{StaticResource Small}" />
+                    <TextBlock Style="{StaticResource Small}" Text="Bilder kannst du gleich auf der GitHub-Seite mit Strg+V einfügen." />
+                </DockPanel>
+
+                <Border Height="1" Margin="0,16" Background="{StaticResource GlassEdgeBrush}" />
+
+                <CheckBox x:Name="InfoCheck" IsChecked="True">
+                    <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Infos zum PC mitschicken" />
+                </CheckBox>
+                <TextBlock x:Name="InfoText" Margin="30,0,0,0" Style="{StaticResource Small}" />
+
+                <StackPanel Margin="0,18,0,0" Orientation="Horizontal">
+                    <ui:Button
+                        x:Name="SendButton"
+                        Margin="0,0,8,0"
+                        Appearance="Primary"
+                        Click="Send_Click"
+                        Content="Weiter zu GitHub"
+                        Icon="{ui:SymbolIcon Send24}"
+                        IsEnabled="False" />
+                    <ui:Button
+                        Click="ShowAll_Click"
+                        Content="Was andere geschrieben haben"
+                        Icon="{ui:SymbolIcon Open24}" />
+                </StackPanel>
+                <TextBlock
+                    Margin="0,12,0,0"
+                    Style="{StaticResource Small}"
+                    Text="Im Browser geht dann eine fertig ausgefüllte Seite auf, dort schickst du es ab. Du brauchst ein kostenloses GitHub-Konto, und jeder kann dein Feedback lesen. Deine Clips bleiben bei dir." />
+            </StackPanel>
+
+            <!-- Seite ist offen, abschicken passiert im Browser -->
+            <StackPanel
+                x:Name="OpenedPanel"
+                Margin="20,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Visibility="Collapsed">
+                <Border
+                    Width="66"
+                    Height="66"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="33">
+                    <ui:SymbolIcon FontSize="30" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Send24" />
+                </Border>
+                <TextBlock
+                    Margin="0,16,0,0"
+                    HorizontalAlignment="Center"
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                    Text="Fast fertig!" />
+                <TextBlock
+                    x:Name="OpenedText"
+                    MaxWidth="430"
+                    Margin="0,8,0,18"
+                    FontSize="14"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                    <ui:Button
+                        Margin="0,0,8,0"
+                        Click="Back_Click"
+                        Content="Zurück zum Text"
+                        Icon="{ui:SymbolIcon ArrowLeft24}" />
+                    <ui:Button
+                        Click="New_Click"
+                        Content="Noch was schreiben"
+                        Icon="{ui:SymbolIcon Add24}" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

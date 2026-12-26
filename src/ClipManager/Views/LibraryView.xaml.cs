@@ -85,6 +85,11 @@ public partial class LibraryView : UserControl
 
     private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
+    /// <summary>Feedback-Seite öffnen (Sprechblase oben rechts in der Glas-Leiste).</summary>
+    public event EventHandler? FeedbackRequested;
+
+    private void Feedback_Click(object sender, RoutedEventArgs e) => FeedbackRequested?.Invoke(this, EventArgs.Empty);
+
     private void SelectMode_Click(object sender, RoutedEventArgs e)
     {
         SetSelecting(!_selecting);

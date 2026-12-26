@@ -44,6 +44,14 @@ internal static class ClipboardFiles
         return SetAsync(data);
     }
 
+    /// <summary>Text kopieren. False, wenn die Zwischenablage gerade belegt ist.</summary>
+    public static Task<bool> SetTextAsync(string text)
+    {
+        var data = new DataObject();
+        data.SetText(text);
+        return SetAsync(data);
+    }
+
     private static async Task<bool> SetAsync(DataObject data)
     {
         for (var attempt = 1; ; attempt++)

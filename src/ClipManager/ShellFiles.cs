@@ -106,6 +106,21 @@ internal static class ShellFiles
         }
     }
 
+    /// <summary>Internetseite im Browser öffnen. False, wenn das nicht ging.</summary>
+    public static bool OpenWebPage(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            return true;
+        }
+        catch (Win32Exception ex)
+        {
+            Core.Log.Error("Browser öffnen", ex);
+            return false;
+        }
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetActiveWindow();
 
