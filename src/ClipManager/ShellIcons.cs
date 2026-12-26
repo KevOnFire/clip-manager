@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ClipManager.Core;
@@ -29,7 +30,26 @@ internal static class ShellIcons
     });
 
     /// <summary>Icon einer Datei, z.B. einer selbst gewählten .exe.</summary>
-    public static BitmapSource? FromFile(string file) => OnSta(() => IconOf(file));
+    public static BitmapSource? FromFile(string file)
+    {
+        // Direkt aus der Datei; nur ohne eigenes Icon das, was Windows im Explorer zeigt.
+        var handles = new IntPtr[1];
+        if (PrivateExtractIcons(file, 0, IconSize, IconSize, handles, IntPtr.Zero, 1, 0) != 1 || handles[0] == IntPtr.Zero)
+        {
+            return OnSta(() => IconOf(file));
+        }
+
+        try
+        {
+            var image = Imaging.CreateBitmapSourceFromHIcon(handles[0], Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            image.Freeze();
+            return image;
+        }
+        finally
+        {
+            DestroyIcon(handles[0]);
+        }
+    }
 
     /// <summary>Die Windows-Shell verlangt einen STA-Thread.</summary>
     private static T OnSta<T>(Func<T> work)
@@ -246,6 +266,12 @@ internal static class ShellIcons
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+
+    [DllImport("user32.dll", EntryPoint = "PrivateExtractIconsW", CharSet = CharSet.Unicode)]
+    private static extern uint PrivateExtractIcons(string file, int index, int width, int height, [Out] IntPtr[] icons, IntPtr ids, uint count, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
 
     [DllImport("gdi32.dll", EntryPoint = "GetObjectW")]
     private static extern int GetObject(IntPtr handle, int size, out NativeBitmap bitmap);
