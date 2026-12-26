@@ -100,8 +100,9 @@ public static class EffectRender
                 mixer.AddMixerInput(track);
             }
 
-            // Eigene Sounds (Objekte) mit in den Mix, wie in der Vorschau vor den Plugins für „Alle Spuren“.
-            sounds = new TrackPlayer.SoundObjectsProvider(timeline, format) { Position = from };
+            // Eigene Sounds (Objekte) mit in den Mix, wie in der Vorschau vor den Plugins für „Alle Spuren“. Sounds, die in
+            // einer Zeitlupe normal weiterlaufen, mischt erst FFmpeg dazu (nach dem Tempo).
+            sounds = new TrackPlayer.SoundObjectsProvider(timeline, format, () => timeline.Speeds) { Position = from };
             mixer.AddMixerInput(sounds);
 
             ISampleProvider mixed = new LatencySkip(new EffectChain(mixer) { Slots = master }, master.Sum(s => (long)s.Plugin.LatencySamples));

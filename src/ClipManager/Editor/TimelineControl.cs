@@ -146,6 +146,8 @@ public sealed partial class TimelineControl : FrameworkElement
     private double _dragOverlayStart;
     private double _dragOverlayEnd;
     private double _dragOverlayOffset;
+    private bool _dragOverlayFull;
+    private double _dragOverlayLength;
     private TimeSpan _dragDownTime;
     private double? _snapLine;
 
@@ -993,6 +995,8 @@ public sealed partial class TimelineControl : FrameworkElement
                     _dragOverlayStart = item.Start;
                     _dragOverlayEnd = item.End;
                     _dragOverlayOffset = item.SoundOffset;
+                    _dragOverlayLength = item.WishLength ?? item.End - item.Start;
+                    _dragOverlayFull = SoundTiming.IsFull(item, _timeline.Speeds, _timeline.Duration.TotalSeconds);
                     _dragDownTime = TimeAt(x);
                     _timeline.BeginChange();
                     CaptureMouse();
@@ -2284,13 +2288,16 @@ public sealed partial class TimelineControl : FrameworkElement
         var sound = tl.FindOverlay(id) is { IsSound: true } snd ? snd : null;
         var minStart = 0.0;
         var maxEnd = duration;
+        OverlayItem? dragged = null;
         if (sound != null)
         {
-            minStart = Math.Max(0, _dragOverlayStart - _dragOverlayOffset);
-            if (!sound.Loop && sound.SoundLength > 0)
-            {
-                maxEnd = Math.Min(duration, _dragOverlayStart + sound.SoundLength - _dragOverlayOffset);
-            }
+            // Stand beim Anfassen: "Zeitlupe ignorieren" rechnet mit dem Tempo unter dem Balken.
+            dragged = sound.Clone();
+            dragged.Start = _dragOverlayStart;
+            dragged.End = _dragOverlayEnd;
+            dragged.SoundOffset = _dragOverlayOffset;
+            minStart = SoundTiming.MinStart(dragged, tl.Speeds);
+            maxEnd = SoundTiming.MaxEnd(dragged, tl.Speeds, duration);
         }
 
         switch (_drag)
@@ -2322,13 +2329,29 @@ public sealed partial class TimelineControl : FrameworkElement
 
         _snapLine = line;
 
-        var offset = sound != null && _drag == DragMode.OverlayStart
-            ? Math.Max(0, _dragOverlayOffset + (start - _dragOverlayStart))
+        var offset = dragged != null && _drag == DragMode.OverlayStart
+            ? SoundTiming.OffsetFor(dragged, tl.Speeds, start)
             : (double?)null;
+
+        double? wish = null;
+        if (dragged is { KeepSpeed: true } && _drag == DragMode.OverlayMove && !_dragOverlayFull)
+        {
+            wish = _dragOverlayLength; // unterwegs evtl. kürzer (Zeitlupe), danach wieder so lang wie vorher
+        }
+
+        // Verschoben: ein Sound, der bis zum Ende seiner Datei ging, geht auch an der neuen Stelle genau bis dahin
+        // (in einer Zeitlupe ist sein Balken kürzer als daneben).
+        if (dragged is { KeepSpeed: true } && _drag == DragMode.OverlayMove && _dragOverlayFull)
+        {
+            dragged.Start = start;
+            end = SoundTiming.MaxEnd(dragged, tl.Speeds, duration);
+        }
+
         tl.UpdateOverlay(id, o =>
         {
             o.Start = start;
             o.End = end;
+            o.WishLength = wish;
             if (offset is { } off)
             {
                 o.SoundOffset = off;
@@ -2398,12 +2421,13 @@ public sealed partial class TimelineControl : FrameworkElement
         var half = rect.Height / 2 - 3;
         var left = Math.Max(rect.Left + 1, 0);
         var right = Math.Min(rect.Right - 1, ActualWidth);
+        var timing = new SoundTiming(item, _timeline?.Speeds ?? Array.Empty<SpeedRange>());
         using (var g = geometry.Open())
         {
             for (var x = left; x < right; x += 2)
             {
                 var t = TimeAt(x).TotalSeconds;
-                if (item.SoundTimeAt(t) is not { } at)
+                if (timing.FileTimeAt(t) is not { } at)
                 {
                     continue;
                 }
@@ -2414,7 +2438,7 @@ public sealed partial class TimelineControl : FrameworkElement
                     continue;
                 }
 
-                var h = Waveform.DisplayHeight(peaks[index]) * Math.Min(1, item.SoundGainAt(t)) * half;
+                var h = Waveform.DisplayHeight(peaks[index]) * Math.Min(1, timing.GainAt(t)) * half;
                 if (h < 0.5)
                 {
                     continue;

@@ -329,6 +329,17 @@ public partial class EditorView
         };
         SoundCardPanel.Children.Add(loop);
 
+        var keepSpeed = new CheckBox
+        {
+            Content = "Zeitlupe / Zeitraffer ignorieren",
+            IsChecked = item.KeepSpeed,
+            Focusable = false,
+            Margin = new Thickness(0, 2, 0, 0),
+            ToolTip = "Der Sound läuft immer normal schnell, auch wenn der Clip an der Stelle langsamer oder schneller ist",
+        };
+        keepSpeed.Click += (_, _) => _timeline?.UpdateOverlay(id, o => o.KeepSpeed = keepSpeed.IsChecked == true);
+        SoundCardPanel.Children.Add(keepSpeed);
+
         var listen = new Wpf.Ui.Controls.Button
         {
             Content = "Anhören",

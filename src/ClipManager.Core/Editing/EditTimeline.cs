@@ -102,6 +102,7 @@ public sealed class EditTimeline
     {
         var copy = item.Clone();
         copy.Normalize(Duration.TotalSeconds);
+        SoundTiming.Fit(copy, _speeds, Duration.TotalSeconds);
         if (_overlays.Any(o => o.Id == copy.Id))
         {
             copy.Id = Guid.NewGuid().ToString("N");
@@ -144,10 +145,15 @@ public sealed class EditTimeline
 
         void Do()
         {
-            var copy = _overlays[index].Clone();
+            var before = _overlays[index];
+            var copy = before.Clone();
             change(copy);
             copy.Id = id;
             copy.Normalize(Duration.TotalSeconds);
+
+            // „Zeitlupe ignorieren“ umgeschaltet: ging der Balken bis zum Ende der Datei, soll er das weiterhin.
+            var full = copy.KeepSpeed != before.KeepSpeed && SoundTiming.IsFull(before, _speeds, Duration.TotalSeconds);
+            SoundTiming.Fit(copy, _speeds, Duration.TotalSeconds, full);
             _overlays[index] = copy;
         }
 
@@ -988,9 +994,29 @@ public sealed class EditTimeline
                 list.Add(item);
             }
 
-            _speeds = list.OrderBy(s => s.Range.Start).ToList();
+            ReplaceSpeeds(list.OrderBy(s => s.Range.Start).ToList());
         });
         return true;
+    }
+
+    /// <summary>
+    /// Neue Tempo-Stellen übernehmen. Sounds, die ihr Tempo behalten, sind dadurch früher oder später zu Ende:
+    /// Balken, die bis zum Ende der Datei gingen, gehen danach wieder genau bis dahin.
+    /// </summary>
+    private void ReplaceSpeeds(List<SpeedRange> speeds)
+    {
+        var before = _speeds;
+        var duration = Duration.TotalSeconds;
+        _speeds = speeds;
+        for (var i = 0; i < _overlays.Count; i++)
+        {
+            if (_overlays[i] is { IsSound: true, KeepSpeed: true } sound)
+            {
+                var copy = sound.Clone();
+                SoundTiming.Fit(copy, speeds, duration, SoundTiming.IsFull(sound, before, duration));
+                _overlays[i] = copy;
+            }
+        }
     }
 
     /// <summary>Ändert die Tempo-Stelle bei t (gleicher Bereich, neue Werte).</summary>
@@ -1009,7 +1035,7 @@ public sealed class EditTimeline
             return false;
         }
 
-        Mutate(() => _speeds = _speeds.Where((_, i) => i != index).ToList());
+        Mutate(() => ReplaceSpeeds(_speeds.Where((_, i) => i != index).ToList()));
         return true;
     }
 
@@ -1032,7 +1058,7 @@ public sealed class EditTimeline
         {
             var list = _speeds.ToList();
             list[rangeIndex] = item with { Range = range };
-            _speeds = list;
+            ReplaceSpeeds(list);
         }, recordUndo);
         return to;
     }
@@ -1057,7 +1083,7 @@ public sealed class EditTimeline
         {
             var list = _speeds.ToList();
             list[rangeIndex] = item with { Range = new TimeRange(start, start + length) };
-            _speeds = list;
+            ReplaceSpeeds(list);
         }, recordUndo);
         return start;
     }
@@ -1461,6 +1487,10 @@ public sealed class EditTimeline
         }
 
         _speeds = speeds.OrderBy(s => s.Range.Start).ToList();
+        foreach (var overlay in _overlays)
+        {
+            SoundTiming.Fit(overlay, _speeds, Duration.TotalSeconds);
+        }
 
         var end = Duration.TotalSeconds;
         _effectRanges = (state.EffectRanges ?? new List<EffectRange>())

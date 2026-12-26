@@ -411,7 +411,7 @@ public partial class ExportWindow : FluentWindow
             _timeline.Zooms.Select(z => z.Clone()).ToList(),
             _info?.Width ?? 0,
             _speeds,
-            premix == null ? SoundLayers() : null, // mit Plugins stecken die Sounds schon im fertigen Mix
+            SoundLayers(), // mit Plugins (premix) nimmt ExportCommand nur die, die noch nicht im fertigen Mix stecken
             premix);
 
         ExportResult result;

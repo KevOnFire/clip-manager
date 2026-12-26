@@ -26,6 +26,7 @@ public sealed class TrackPlayer : IDisposable
     private readonly GateProvider _gate;
     private readonly Core.Media.TempoStream _tempo;
     private readonly SoundObjectsProvider _sounds;
+    private readonly FreeSounds _freeSounds;
     private TimeSpan _startTime;
     private long _seekMarkBytes;
     private bool _playing;
@@ -50,7 +51,8 @@ public sealed class TrackPlayer : IDisposable
         }
 
         // Eigene Sounds (Objekte) wie eine weitere Spur, laufen mit durch die Plugins für „Alle Spuren“.
-        _sounds = new SoundObjectsProvider(timeline, format);
+        _sounds = new SoundObjectsProvider(timeline, format, () => ApplyTempo ? timeline.Speeds : Array.Empty<SpeedRange>());
+        _freeSounds = new FreeSounds(timeline, format);
         mixer.AddMixerInput(_sounds);
 
         // Plugins für „Alle Spuren“ auf dem fertigen Mix
@@ -152,6 +154,7 @@ public sealed class TrackPlayer : IDisposable
             }
 
             _sounds.Position = t;
+            _freeSounds.Reset();
 
             _tempo.Reset(t.TotalSeconds);
             _startTime = t;
@@ -202,6 +205,7 @@ public sealed class TrackPlayer : IDisposable
             }
 
             _sounds.Dispose();
+            _freeSounds.Dispose();
         }
     }
 
@@ -238,7 +242,13 @@ public sealed class TrackPlayer : IDisposable
                         _scratch = new float[count];
                     }
 
+                    var from = _source.NextSource;
                     var read = _source.Read(_scratch, 0, count);
+                    if (_owner.ApplyTempo)
+                    {
+                        _owner._freeSounds.Mix(_scratch.AsSpan(0, read), from, _source.NextSource, _owner._master.Volume);
+                    }
+
                     _scratch.AsSpan(0, read).CopyTo(buffer);
                     if (read < count)
                     {
@@ -400,14 +410,18 @@ public sealed class TrackPlayer : IDisposable
     internal sealed class SoundObjectsProvider : ISampleProvider, IDisposable
     {
         private readonly EditTimeline _timeline;
-        private readonly Dictionary<string, WaveFileReader?> _readers = new(StringComparer.OrdinalIgnoreCase);
+        private readonly SoundFiles _files;
+        private readonly Func<IReadOnlyList<SpeedRange>> _speeds;
         private float[] _temp = Array.Empty<float>();
         private long _frames;
         private TimeSpan _start;
 
-        public SoundObjectsProvider(EditTimeline timeline, WaveFormat format)
+        /// <param name="speeds">Tempo-Stellen, die danach angewendet werden. Sounds, die dort ihr Tempo behalten, fehlen hier.</param>
+        public SoundObjectsProvider(EditTimeline timeline, WaveFormat format, Func<IReadOnlyList<SpeedRange>> speeds)
         {
             _timeline = timeline;
+            _speeds = speeds;
+            _files = new SoundFiles(format);
             WaveFormat = format;
         }
 
@@ -440,10 +454,11 @@ public sealed class TrackPlayer : IDisposable
             try
             {
                 var overlays = _timeline.Overlays;
+                var speeds = _speeds();
                 for (var i = 0; i < overlays.Count; i++)
                 {
                     var item = overlays[i];
-                    if (item.IsSound && item.End > t0 && item.Start < t1 && item.Volume > 0)
+                    if (item.IsSound && item.End > t0 && item.Start < t1 && item.Volume > 0 && !SoundTiming.IsFree(item, speeds))
                     {
                         Mix(item, buffer, frames, t0, rate, channels);
                     }
@@ -459,7 +474,7 @@ public sealed class TrackPlayer : IDisposable
 
         private void Mix(OverlayItem item, Span<float> buffer, int frames, double t0, double rate, int channels)
         {
-            if (Reader(item.SoundPath) is not { } reader)
+            if (_files.Get(item.SoundPath) is not { } reader)
             {
                 return;
             }
@@ -522,7 +537,165 @@ public sealed class TrackPlayer : IDisposable
             }
         }
 
-        private WaveFileReader? Reader(string? path)
+        public void Dispose() => _files.Dispose();
+    }
+
+    /// <summary>
+    /// Sounds, die ihr Tempo behalten (<see cref="OverlayItem.KeepSpeed"/>), solange eine Tempo-Stelle unter ihrem Balken
+    /// liegt: kommen erst hinter dem <see cref="Core.Media.TempoStream"/> dazu. Jeder läuft ab seinem Anfang einfach normal
+    /// schnell weiter; nur wenn die Stelle im Original plötzlich springt (Balken oder Tempo-Stelle verschoben), wird neu angesetzt.
+    /// </summary>
+    private sealed class FreeSounds : IDisposable
+    {
+        /// <summary>
+        /// Ab so einem Sprung (Sekunden) von einem Puffer zum nächsten wird neu angesetzt. Langsam wachsende Abweichungen
+        /// (Übergänge rechnet der Export in Stufen, die Vorschau stufenlos) bleiben klein und sollen nicht knacken.
+        /// </summary>
+        private const double MaxJump = 0.1;
+
+        /// <summary>So lange darf ein Sound nach dem Ende seines Balkens noch fertig spielen (Sekunden im Original).</summary>
+        private const double MaxTail = 0.5;
+
+        private readonly EditTimeline _timeline;
+        private readonly WaveFormat _format;
+        private readonly SoundFiles _files;
+        private readonly Dictionary<string, (long Frames, double Drift)> _played = new(); // Objekt → schon gespielte Samples (pro Kanal), Abweichung
+        private float[] _temp = Array.Empty<float>();
+
+        public FreeSounds(EditTimeline timeline, WaveFormat format)
+        {
+            _timeline = timeline;
+            _format = format;
+            _files = new SoundFiles(format);
+        }
+
+        /// <summary>Nach einem Sprung: alle Sounds an der neuen Stelle neu ansetzen.</summary>
+        public void Reset() => _played.Clear();
+
+        /// <summary>Mischt dazu, was zwischen from und to (Sekunden im Original) in diesen Puffer gehört.</summary>
+        public void Mix(Span<float> buffer, double from, double to, float volume)
+        {
+            if (!Features.Overlays)
+            {
+                return;
+            }
+
+            try
+            {
+                var speeds = _timeline.Speeds;
+                var overlays = _timeline.Overlays;
+                for (var i = 0; speeds.Count > 0 && i < overlays.Count; i++)
+                {
+                    var item = overlays[i];
+                    if (!item.KeepSpeed || (item.Start >= to || item.End <= from) && !_played.ContainsKey(item.Id))
+                    {
+                        continue;
+                    }
+
+                    if (SoundTiming.IsFree(item, speeds))
+                    {
+                        MixOne(item, new SoundTiming(item, speeds), buffer, from, to, volume);
+                    }
+                    else
+                    {
+                        _played.Remove(item.Id);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentOutOfRangeException or InvalidOperationException or IOException)
+            {
+                // Liste wurde gerade geändert oder Datei weg: diesen Puffer ohne Sound
+            }
+        }
+
+        private void MixOne(OverlayItem item, SoundTiming timing, Span<float> buffer, double from, double to, float volume)
+        {
+            var channels = _format.Channels;
+            var rate = (double)_format.SampleRate;
+            var frames = buffer.Length / channels;
+            var first = 0;
+            var running = _played.TryGetValue(item.Id, out var state) && from >= item.Start - MaxJump && from <= item.End + MaxTail;
+            var played = state.Frames;
+            var drift = timing.ElapsedAt(from) - played / rate;
+            if (running && from < item.End && Math.Abs(drift - state.Drift) > MaxJump)
+            {
+                running = false;
+            }
+
+            if (!running)
+            {
+                _played.Remove(item.Id);
+                if (item.Start >= to || item.End <= from)
+                {
+                    return;
+                }
+
+                first = item.Start > from ? (int)Math.Round((item.Start - from) / (to - from) * frames) : 0;
+                played = (long)Math.Round(timing.ElapsedAt(from) * rate);
+                drift = 0;
+            }
+
+            var last = (int)Math.Min(frames, first + Math.Max(0, (long)Math.Round(timing.Total * rate) - played));
+            _played[item.Id] = (played + (last - first), drift);
+            if (item.Volume <= 0 || _files.Get(item.SoundPath) is not { } reader)
+            {
+                return;
+            }
+
+            var block = reader.WaveFormat.BlockAlign;
+            var fileFrames = reader.Length / block;
+            for (var i = first; i < last;)
+            {
+                var pos = (long)Math.Round(item.SoundTimeAfter((played + i - first) / rate) * rate);
+                if (pos >= fileFrames)
+                {
+                    if (!item.Loop)
+                    {
+                        return;
+                    }
+
+                    pos = 0;
+                }
+
+                var run = (int)Math.Min(last - i, fileFrames - pos);
+                if (_temp.Length < run * channels)
+                {
+                    _temp = new float[run * channels];
+                }
+
+                reader.Position = pos * block;
+                var got = reader.ToSampleProvider().Read(_temp.AsSpan(0, run * channels)) / channels;
+                if (got <= 0)
+                {
+                    return;
+                }
+
+                for (var f = 0; f < got; f++)
+                {
+                    var gain = (float)timing.GainAfter((played + i - first + f) / rate) * volume;
+                    for (var c = 0; c < channels; c++)
+                    {
+                        buffer[(i + f) * channels + c] += _temp[f * channels + c] * gain;
+                    }
+                }
+
+                i += got;
+            }
+        }
+
+        public void Dispose() => _files.Dispose();
+    }
+
+    /// <summary>Offene WAV-Kopien der Sounds, nach Pfad.</summary>
+    private sealed class SoundFiles : IDisposable
+    {
+        private readonly WaveFormat _format;
+        private readonly Dictionary<string, WaveFileReader?> _readers = new(StringComparer.OrdinalIgnoreCase);
+
+        public SoundFiles(WaveFormat format) => _format = format;
+
+        /// <summary>Null, wenn die Datei fehlt oder nicht passt.</summary>
+        public WaveFileReader? Get(string? path)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -534,7 +707,7 @@ public sealed class TrackPlayer : IDisposable
                 try
                 {
                     reader = File.Exists(path) ? new WaveFileReader(path) : null;
-                    if (reader != null && (reader.WaveFormat.SampleRate != WaveFormat.SampleRate || reader.WaveFormat.Channels != WaveFormat.Channels))
+                    if (reader != null && (reader.WaveFormat.SampleRate != _format.SampleRate || reader.WaveFormat.Channels != _format.Channels))
                     {
                         reader.Dispose();
                         reader = null;

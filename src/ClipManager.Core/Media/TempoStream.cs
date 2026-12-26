@@ -96,6 +96,12 @@ public sealed class TempoStream
         }
     }
 
+    /// <summary>
+    /// Stelle im Original, die das nächste gelesene Sample zeigt. Für Ton, der erst hinter dem Strecker dazukommt
+    /// (Sounds, die ihr Tempo behalten).
+    /// </summary>
+    public double NextSource => _outSource;
+
     private double SourceSeconds => _start + _sourceFrames / _rate;
 
     /// <summary>Liest <paramref name="count"/> Samples (verschachtelt). Am Ende der Quelle weniger.</summary>
@@ -109,7 +115,7 @@ public sealed class TempoStream
             if (!_stretching && Math.Abs(speed - 1) < 0.0001)
             {
                 // Normales Tempo: direkt durchreichen, aber nur bis kurz vor einer möglichen Änderung.
-                var n = Math.Min(frames - written, BlockFrames);
+                var n = FramesAtSpeed(Math.Min(frames - written, BlockFrames), 1, 1.0001);
                 var read = _readSource(buffer, offset + written * _channels, n * _channels) / _channels;
                 if (read <= 0)
                 {
@@ -129,7 +135,8 @@ public sealed class TempoStream
             if (_processor.AvailableSamples > 0)
             {
                 var span = new Span<float>(buffer, offset + written * _channels, (frames - written) * _channels);
-                var got = _processor.ReceiveSamples(span, frames - written);
+                // Kleine Stücke, damit die Stelle am Ende eines Zeitraffers nicht mit dessen Tempo darüber hinausläuft.
+                var got = _processor.ReceiveSamples(span, Math.Min(frames - written, 128));
                 if (got > 0)
                 {
                     // Pro ausgegebenem Sample rückt die Stelle im Original um das Tempo an dieser Stelle weiter,
@@ -150,7 +157,8 @@ public sealed class TempoStream
             }
 
             // Nächstes Stück mit seinem Tempo in den Strecker.
-            var readBlock = _readSource(_block, 0, _block.Length) / _channels;
+            var blockFrames = FramesAtSpeed(BlockFrames, speed, 1.5);
+            var readBlock = _readSource(_block, 0, blockFrames * _channels) / _channels;
             if (readBlock <= 0)
             {
                 // Quelle zu Ende: einmal den Rest aus dem Strecker holen, danach ist Schluss.
@@ -174,6 +182,26 @@ public sealed class TempoStream
         }
 
         return written * _channels;
+    }
+
+    /// <summary>
+    /// Wie viele Samples ab hier mit diesem Tempo gehen: kürzer, wenn sich das Tempo vorher um mehr als
+    /// <paramref name="ratio"/> ändert. Sonst liefe z.B. der Anfang einer 0,1×-Zeitlupe noch normal schnell durch.
+    /// </summary>
+    private int FramesAtSpeed(int frames, double speed, double ratio)
+    {
+        while (frames > 16)
+        {
+            var next = _speedAt(SourceSeconds + (frames - 1) / _rate);
+            if (Math.Max(next, speed) / Math.Min(next, speed) < ratio)
+            {
+                break;
+            }
+
+            frames /= 2;
+        }
+
+        return frames;
     }
 
     private void Mark(long outFrame, double source, double speed)
