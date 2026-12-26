@@ -543,17 +543,23 @@ public sealed class TrackPlayer : IDisposable
     /// <summary>
     /// Sounds, die ihr Tempo behalten (<see cref="OverlayItem.KeepSpeed"/>), solange eine Tempo-Stelle unter ihrem Balken
     /// liegt: kommen erst hinter dem <see cref="Core.Media.TempoStream"/> dazu. Jeder läuft ab seinem Anfang einfach normal
-    /// schnell weiter; nur wenn er merklich neben der Stelle im Original liegt (Balken verschoben), wird neu angesetzt.
+    /// schnell weiter; nur wenn die Stelle im Original plötzlich springt (Balken oder Tempo-Stelle verschoben), wird neu angesetzt.
     /// </summary>
     private sealed class FreeSounds : IDisposable
     {
-        /// <summary>So weit darf ein laufender Sound abweichen (Sekunden), kleine Rundungen sollen nicht knacken.</summary>
-        private const double MaxDrift = 0.1;
+        /// <summary>
+        /// Ab so einem Sprung (Sekunden) von einem Puffer zum nächsten wird neu angesetzt. Langsam wachsende Abweichungen
+        /// (Übergänge rechnet der Export in Stufen, die Vorschau stufenlos) bleiben klein und sollen nicht knacken.
+        /// </summary>
+        private const double MaxJump = 0.1;
+
+        /// <summary>So lange darf ein Sound nach dem Ende seines Balkens noch fertig spielen (Sekunden im Original).</summary>
+        private const double MaxTail = 0.5;
 
         private readonly EditTimeline _timeline;
         private readonly WaveFormat _format;
         private readonly SoundFiles _files;
-        private readonly Dictionary<string, long> _played = new(); // Objekt → schon gespielte Samples (pro Kanal)
+        private readonly Dictionary<string, (long Frames, double Drift)> _played = new(); // Objekt → schon gespielte Samples (pro Kanal), Abweichung
         private float[] _temp = Array.Empty<float>();
 
         public FreeSounds(EditTimeline timeline, WaveFormat format)
@@ -608,9 +614,14 @@ public sealed class TrackPlayer : IDisposable
             var rate = (double)_format.SampleRate;
             var frames = buffer.Length / channels;
             var first = 0;
-            var running = _played.TryGetValue(item.Id, out var played)
-                && from >= item.Start - MaxDrift && from <= item.End + MaxDrift
-                && Math.Abs(timing.ElapsedAt(from) - played / rate) <= MaxDrift;
+            var running = _played.TryGetValue(item.Id, out var state) && from >= item.Start - MaxJump && from <= item.End + MaxTail;
+            var played = state.Frames;
+            var drift = timing.ElapsedAt(from) - played / rate;
+            if (running && from < item.End && Math.Abs(drift - state.Drift) > MaxJump)
+            {
+                running = false;
+            }
+
             if (!running)
             {
                 _played.Remove(item.Id);
@@ -621,10 +632,11 @@ public sealed class TrackPlayer : IDisposable
 
                 first = item.Start > from ? (int)Math.Round((item.Start - from) / (to - from) * frames) : 0;
                 played = (long)Math.Round(timing.ElapsedAt(from) * rate);
+                drift = 0;
             }
 
             var last = (int)Math.Min(frames, first + Math.Max(0, (long)Math.Round(timing.Total * rate) - played));
-            _played[item.Id] = played + (last - first);
+            _played[item.Id] = (played + (last - first), drift);
             if (item.Volume <= 0 || _files.Get(item.SoundPath) is not { } reader)
             {
                 return;

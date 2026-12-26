@@ -108,6 +108,35 @@ public class SoundTimingTests
     }
 
     [Fact]
+    public void Timeline_ShortenedBarGetsItsLengthBack()
+    {
+        var tl = new EditTimeline(S(20));
+        var item = Sound(2, 6, length: 8);
+        item.KeepSpeed = false;
+        var id = tl.AddOverlay(item).Id;
+        tl.SetSpeedRange(S(2), S(10), 0.1, 0, 0);
+        tl.UpdateOverlay(id, o => o.KeepSpeed = true);
+        Assert.Equal(2.8, tl.FindOverlay(id)!.End, 3);
+        tl.UpdateOverlay(id, o => o.Volume = 0.5);
+        tl.UpdateOverlay(id, o => o.KeepSpeed = false);
+        Assert.Equal(6, tl.FindOverlay(id)!.End, 3);
+
+        // Zeitlupe über den Balken hinweg und wieder weg geschoben
+        tl.UpdateOverlay(id, o => o.KeepSpeed = true);
+        tl.MoveSpeedRange(0, S(4), recordUndo: false);
+        tl.MoveSpeedRange(0, S(12), recordUndo: false);
+        Assert.Equal(6, tl.FindOverlay(id)!.End, 3);
+        Assert.Null(tl.FindOverlay(id)!.WishLength);
+    }
+
+    [Fact]
+    public void BarAtClipEnd_IsNotFull()
+    {
+        Assert.False(SoundTiming.IsFull(Sound(17, 20, length: 60), Array.Empty<SpeedRange>(), 20));
+        Assert.True(SoundTiming.IsFull(Sound(17, 20, length: 3), Array.Empty<SpeedRange>(), 20));
+    }
+
+    [Fact]
     public void State_KeepsOption()
     {
         var tl = new EditTimeline(S(20));
@@ -138,25 +167,36 @@ public class SoundTimingTests
     /// Strecker meldet, zur Rechnung passen, auch mit weichen Übergängen.
     /// </summary>
     [Theory]
-    [InlineData(0.1)]
-    [InlineData(0.75)]
-    [InlineData(3)]
-    public void Preview_StaysInStepWithTempoStream(double speed)
+    [InlineData(0.1, 0)]
+    [InlineData(0.1, 0.3)]
+    [InlineData(0.25, 0)]
+    [InlineData(0.75, 0.3)]
+    [InlineData(3, 0.3)]
+    [InlineData(4, 0)]
+    public void Preview_StaysInStepWithTempoStream(double speed, double ramp)
     {
-        var speeds = new[] { Speed(1, 2.5, speed, 0.3) };
+        // Mehrere Stellen unter einem Sound: Abweichungen dürfen sich nicht aufsummieren.
+        var speeds = new[] { Speed(0.505, 1.11, speed, ramp), Speed(1.513, 2.12, speed, ramp), Speed(2.517, 3.13, speed, ramp) };
         var timing = new SoundTiming(Sound(0, 4, length: 60), speeds);
         var stream = new TempoStream((b, o, n) => { Array.Clear(b, o, n); return n; }, t => SpeedMap.SpeedAt(speeds, t), 48000, 2);
         stream.Reset(0);
         var buffer = new float[3264];
         long frames = 0;
-        var worst = 0.0;
+        double worst = 0, jump = 0, last = 0;
         while (stream.NextSource < 3.9)
         {
-            worst = Math.Max(worst, Math.Abs(timing.ElapsedAt(stream.NextSource) - frames / 48000.0));
+            var drift = timing.ElapsedAt(stream.NextSource) - frames / 48000.0;
+            worst = Math.Max(worst, Math.Abs(drift));
+            jump = Math.Max(jump, Math.Abs(drift - last));
+            last = drift;
             frames += stream.Read(buffer, 0, buffer.Length) / 2;
         }
 
-        Assert.InRange(worst, 0, 0.08); // ab 0,1 s würde die Vorschau neu ansetzen (Knacken)
+        Assert.InRange(jump, 0, 0.05); // ab 0,1 s auf einmal würde die Vorschau neu ansetzen (Knacken)
+
+        // Pro Stelle höchstens 80 ms: Übergänge rechnet der Export in 0,1-s-Stufen, die Vorschau stufenlos
+        // (bei 0,1× macht allein das rund 60 ms pro Stelle aus).
+        Assert.InRange(worst, 0, 0.08 * speeds.Length);
     }
 
     [Fact]

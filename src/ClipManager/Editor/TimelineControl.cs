@@ -147,6 +147,7 @@ public sealed partial class TimelineControl : FrameworkElement
     private double _dragOverlayEnd;
     private double _dragOverlayOffset;
     private bool _dragOverlayFull;
+    private double _dragOverlayLength;
     private TimeSpan _dragDownTime;
     private double? _snapLine;
 
@@ -994,6 +995,7 @@ public sealed partial class TimelineControl : FrameworkElement
                     _dragOverlayStart = item.Start;
                     _dragOverlayEnd = item.End;
                     _dragOverlayOffset = item.SoundOffset;
+                    _dragOverlayLength = item.WishLength ?? item.End - item.Start;
                     _dragOverlayFull = SoundTiming.IsFull(item, _timeline.Speeds, _timeline.Duration.TotalSeconds);
                     _dragDownTime = TimeAt(x);
                     _timeline.BeginChange();
@@ -2331,6 +2333,12 @@ public sealed partial class TimelineControl : FrameworkElement
             ? SoundTiming.OffsetFor(dragged, tl.Speeds, start)
             : (double?)null;
 
+        double? wish = null;
+        if (dragged is { KeepSpeed: true } && _drag == DragMode.OverlayMove && !_dragOverlayFull)
+        {
+            wish = _dragOverlayLength; // unterwegs evtl. kürzer (Zeitlupe), danach wieder so lang wie vorher
+        }
+
         // Verschoben: ein Sound, der bis zum Ende seiner Datei ging, geht auch an der neuen Stelle genau bis dahin
         // (in einer Zeitlupe ist sein Balken kürzer als daneben).
         if (dragged is { KeepSpeed: true } && _drag == DragMode.OverlayMove && _dragOverlayFull)
@@ -2343,6 +2351,7 @@ public sealed partial class TimelineControl : FrameworkElement
         {
             o.Start = start;
             o.End = end;
+            o.WishLength = wish;
             if (offset is { } off)
             {
                 o.SoundOffset = off;

@@ -56,10 +56,16 @@ public sealed class SoundTiming
             return duration;
         }
 
+        return Math.Min(duration, FileEnd(item, speeds, duration));
+    }
+
+    /// <summary>Wo im Original die Sound-Datei zu Ende ist, auch wenn das hinter dem Ende des Clips liegt.</summary>
+    private static double FileEnd(OverlayItem item, IReadOnlyList<SpeedRange> speeds, double duration)
+    {
         var left = Math.Max(0, item.SoundLength - item.SoundOffset);
         if (!item.KeepSpeed || speeds.Count == 0)
         {
-            return Math.Min(duration, item.Start + left);
+            return item.Start + left;
         }
 
         var rest = new TimeRange(TimeSpan.FromSeconds(item.Start), TimeSpan.FromSeconds(duration));
@@ -68,13 +74,13 @@ public sealed class SoundTiming
             var length = piece.OutputDuration.TotalSeconds;
             if (left <= length)
             {
-                return Math.Min(duration, piece.Range.Start.TotalSeconds + left * piece.Speed);
+                return piece.Range.Start.TotalSeconds + left * piece.Speed;
             }
 
             left -= length;
         }
 
-        return duration;
+        return duration + left;
     }
 
     /// <summary>Linker Rand: so weit nach vorne geht es höchstens (dort fängt die Datei an).</summary>
@@ -118,22 +124,35 @@ public sealed class SoundTiming
         return Math.Max(0, item.SoundOffset + (start < item.Start ? -moved : moved));
     }
 
-    /// <summary>Reicht der Balken bis zum Ende der Datei? Dann soll er das nach einer Tempo-Änderung auch wieder.</summary>
+    /// <summary>
+    /// Soll der Balken bis zum Ende der Datei gehen? Dann soll er das nach einer Tempo-Änderung auch wieder. Nicht gemeint:
+    /// Balken, die nur am Ende des Clips aufhören oder gerade kürzer sein müssen als gewünscht.
+    /// </summary>
     public static bool IsFull(OverlayItem item, IReadOnlyList<SpeedRange> speeds, double duration) =>
-        item.IsSound && !item.Loop && item.SoundLength > 0 && item.End >= MaxEnd(item, speeds, duration) - 0.002;
+        item.IsSound && !item.Loop && item.SoundLength > 0 && item.WishLength == null
+        && item.End >= FileEnd(item, speeds, duration) - 0.002;
 
     /// <summary>
     /// Balken an die Tempo-Stellen anpassen: nicht über das Ende der Datei hinaus, mit <paramref name="full"/> genau bis dahin.
+    /// Muss er dafür kürzer werden, merkt er sich seine Länge (<see cref="OverlayItem.WishLength"/>).
     /// </summary>
     public static void Fit(OverlayItem item, IReadOnlyList<SpeedRange> speeds, double duration, bool full = false)
     {
-        if (!item.IsSound || item.Loop || item.SoundLength <= 0 || !item.KeepSpeed && !full)
+        if (!item.IsSound || item.Loop || item.SoundLength <= 0)
         {
+            item.WishLength = null;
             return;
+        }
+
+        if (!item.KeepSpeed && !full && item.WishLength == null)
+        {
+            return; // normaler Sound, das Ende begrenzt schon Normalize
         }
 
         var max = MaxEnd(item, speeds, duration);
         var min = Math.Min(duration, item.Start + EditTimeline.MinSegment.TotalSeconds);
-        item.End = Math.Max(min, full ? max : Math.Min(item.End, max));
+        var length = item.WishLength is { } wish && double.IsFinite(wish) && wish > 0 ? wish : item.End - item.Start;
+        item.End = Math.Max(min, full ? max : Math.Min(item.Start + length, max));
+        item.WishLength = item.KeepSpeed && !full && item.Start + length > item.End + 0.002 ? length : null;
     }
 }

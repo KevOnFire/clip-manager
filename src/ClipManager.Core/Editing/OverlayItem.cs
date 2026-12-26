@@ -115,6 +115,12 @@ public sealed class OverlayItem
     /// </summary>
     public bool KeepSpeed { get; set; }
 
+    /// <summary>
+    /// Sound mit <see cref="KeepSpeed"/>: eigentlich gewünschte Länge des Balkens, solange er kürzer sein muss, weil die Datei
+    /// in einer Zeitlupe früher zu Ende ist. Ist wieder Platz, bekommt er sie zurück. Null = Länge ist, wie sie sein soll.
+    /// </summary>
+    public double? WishLength { get; set; }
+
     public bool IsSound => Kind == OverlayKind.Sound;
 
     /// <summary>Tatsächliche Übergänge, siehe <see cref="FadesWithin"/>.</summary>
