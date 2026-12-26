@@ -133,6 +133,12 @@
                         <TextBlock VerticalAlignment="Center" FontSize="14" Text="Programm" />
                     </StackPanel>
                 </ListBoxItem>
+                <ListBoxItem x:Name="FeedbackNavItem" Tag="SecFeedback">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,10,0" FontSize="18" Symbol="Chat24" />
+                        <TextBlock VerticalAlignment="Center" FontSize="14" Text="Feedback" />
+                    </StackPanel>
+                </ListBoxItem>
             </ListBox>
             </DockPanel>
         </Border>
@@ -1008,6 +1014,13 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+
+                <!-- Feedback -->
+                <StackPanel x:Name="SecFeedback" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="Feedback" />
+                    <TextBlock Style="{StaticResource SectionHint}" Text="Dir fehlt was oder etwas geht nicht? Schreib es hier rein, es landet direkt bei Kev." />
+                    <views:FeedbackCard />
                 </StackPanel>
 
             </StackPanel>

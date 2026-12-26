@@ -35,6 +35,9 @@ public partial class SettingsView : UserControl
         AppUpdater.BetaStatusChanged += (_, _) => Dispatcher.BeginInvoke(new Action(ShowBetaState));
     }
 
+    /// <summary>Bereich „Feedback“ auswählen (Sprechblase in der Bibliothek).</summary>
+    public void SelectFeedback() => SectionList.SelectedItem = FeedbackNavItem;
+
     /// <summary>Links einen Bereich gewählt: nur diesen rechts anzeigen.</summary>
     private void SectionList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -44,7 +47,7 @@ public partial class SettingsView : UserControl
         }
 
         _lastSection = SectionList.SelectedIndex;
-        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecObs, SecToast, SecApp })
+        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecObs, SecToast, SecApp, SecFeedback })
         {
             var show = section.Name == name;
             var wasVisible = section.Visibility == Visibility.Visible;
@@ -61,7 +64,7 @@ public partial class SettingsView : UserControl
     /// <summary>Überschrift und Karten des gewählten Bereichs erscheinen kurz nacheinander (beim Öffnen der Einstellungen).</summary>
     public void AnimateIn()
     {
-        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecObs, SecToast, SecApp })
+        foreach (var section in new[] { SecGeneral, SecExport, SecTracks, SecDesign, SecObs, SecToast, SecApp, SecFeedback })
         {
             if (section.Visibility == Visibility.Visible)
             {
@@ -1840,7 +1843,7 @@ public partial class SettingsView : UserControl
 
             App.Settings.ObsSetup = imported;
             App.SaveSettings();
-            Log.Info($"OBS eingelesen: Profil {profile.Id}, Szenen {scenes.Id}");
+            Log.Info("OBS eingelesen");
             Refresh();
         }
         catch (Exception ex)

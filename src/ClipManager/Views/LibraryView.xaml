@@ -566,7 +566,7 @@
                         Orientation="Horizontal">
                         <ui:TextBox
                             x:Name="SearchBox"
-                            Width="230"
+                            Width="188"
                             VerticalAlignment="Center"
                             Icon="{ui:SymbolIcon Search24}"
                             PlaceholderText="Suchen …"
@@ -589,6 +589,12 @@
                             Style="{StaticResource GlassIconButton}"
                             ToolTip="Ordner hinzufügen">
                             <ui:SymbolIcon FontSize="18" Symbol="FolderAdd24" />
+                        </Button>
+                        <Button
+                            Click="Feedback_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="Feedback geben">
+                            <ui:SymbolIcon FontSize="18" Symbol="Chat24" />
                         </Button>
                         <Button
                             Click="Settings_Click"
