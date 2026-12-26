@@ -118,11 +118,12 @@ public partial class LibraryView : UserControl
 
         var exportFolder = App.ExportFolder;
         var subfolders = App.Settings.ScanSubfolders;
-        var (clips, favorites, durations, edits, names, seen, hidden, games) = await Task.Run(() =>
-            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEdits(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden(), App.Db.GetGames()));
+        var (clips, favorites, durations, edits, names, seen, hidden, games, clipIcons) = await Task.Run(() =>
+            (ClipScanner.Scan(folders, exportFolder, subfolders), App.Db.GetFavorites(), App.Db.GetDurations(), App.Db.GetEdits(), App.Db.GetDisplayNames(), App.Db.GetSeen(), App.Db.GetHidden(), App.Db.GetGames(), App.Db.GetClipIcons()));
         var edited = new HashSet<string>(edits.Keys, StringComparer.OrdinalIgnoreCase);
         _hidden = hidden;
         _games = games;
+        _clipIcons = clipIcons;
         LoadCategories();
 
         if (version != _refreshVersion)
@@ -2076,7 +2077,7 @@ public partial class LibraryView : UserControl
     }
 
     /// <summary>
-    /// Einträge: oben das Icon des Spiels ändern, dann alle bekannten Spiele (aktuelles mit Haken), „Neues Spiel …“, „Kein Spiel“ (= Nicht erkannt)
+    /// Einträge: alle bekannten Spiele (aktuelles mit Haken), „Neues Spiel …“, „Kein Spiel“ (= Nicht erkannt)
     /// und „Automatisch“ (Zuordnung von Hand wieder weg, Spiel kommt aus dem Dateinamen).
     /// </summary>
     private void FillGameMenu(ItemsControl menu, IReadOnlyList<string> paths)
@@ -2086,7 +2087,6 @@ public partial class LibraryView : UserControl
         var currentKeys = clips.Select(c => ClipGames.KeyOf(c, _games)).Distinct().ToList();
         var current = currentKeys.Count == 1 ? currentKeys[0] : null;
 
-        AddIconEntries(menu, clips.Select(c => ClipGames.Of(c, _games)).FirstOrDefault(g => g != null && ClipGames.Key(g) == current));
         var (games, _) = ClipGames.Group(_allClips.Where(c => !_hidden.Contains(c.Path)), _games);
         foreach (var game in games.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase))
         {

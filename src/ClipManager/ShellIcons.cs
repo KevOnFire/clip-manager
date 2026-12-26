@@ -28,6 +28,9 @@ internal static class ShellIcons
             : null;
     });
 
+    /// <summary>Icon einer Datei, z.B. einer selbst gewählten .exe.</summary>
+    public static BitmapSource? FromFile(string file) => OnSta(() => IconOf(file));
+
     /// <summary>Die Windows-Shell verlangt einen STA-Thread.</summary>
     private static T OnSta<T>(Func<T> work)
     {

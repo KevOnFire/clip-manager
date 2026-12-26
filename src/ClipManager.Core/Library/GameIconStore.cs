@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
+
 namespace ClipManager.Core.Library;
 
 /// <summary>
 /// Gemerkte Spiel-Icons als Dateien (<c>%LocalAppData%\ClipManager\Spiel-Icons</c>), eine pro Spiel-Schlüssel
 /// (<see cref="ClipGames.Key"/>): selbst gewähltes Bild (<c>.eigen</c>) geht vor dem gefundenen (<c>.bild</c>).
+/// <c>.buchstabe</c> = bewusst nur der Anfangsbuchstabe, es wird nicht gesucht.
 /// <c>.nichts</c> = schon gesucht, nichts gefunden (nach <see cref="RetryAfter"/> wird nochmal gesucht).
 /// </summary>
 public sealed class GameIconStore(string folder)
@@ -13,8 +16,9 @@ public sealed class GameIconStore(string folder)
     private string PathOf(string key, string kind) => Path.Combine(folder, $"g-{key}.{kind}");
 
     /// <summary>Bilddatei des Spiels, oder null.</summary>
-    public string? Find(string key) =>
-        new[] { PathOf(key, "eigen"), PathOf(key, "bild") }.FirstOrDefault(File.Exists);
+    public string? Find(string key) => IsLetterOnly(key)
+        ? null
+        : new[] { PathOf(key, "eigen"), PathOf(key, "bild") }.FirstOrDefault(File.Exists);
 
     /// <summary>Vor Kurzem gesucht und nichts gefunden.</summary>
     public bool IsMissing(string key, DateTime nowUtc)
@@ -29,7 +33,24 @@ public sealed class GameIconStore(string folder)
         File.Delete(PathOf(key, "nichts"));
     }
 
-    public void SaveCustom(string key, byte[] image) => Write(PathOf(key, "eigen"), image);
+    public void SaveCustom(string key, byte[] image)
+    {
+        Write(PathOf(key, "eigen"), image);
+        File.Delete(PathOf(key, "buchstabe"));
+    }
+
+    /// <summary>Bild nur für einzelne Clips ablegen. Liefert den Schlüssel („clip-…“, kann kein Spiel sein, die haben keinen Strich).</summary>
+    public string SaveForClip(byte[] image)
+    {
+        var key = "clip-" + Convert.ToHexStringLower(SHA256.HashData(image))[..32];
+        SaveCustom(key, image);
+        return key;
+    }
+
+    /// <summary>Für dieses Spiel kein Bild zeigen, nur den Anfangsbuchstaben.</summary>
+    public void SetLetterOnly(string key) => Write(PathOf(key, "buchstabe"), []);
+
+    public bool IsLetterOnly(string key) => File.Exists(PathOf(key, "buchstabe"));
 
     public void MarkMissing(string key) => Write(PathOf(key, "nichts"), []);
 
@@ -41,7 +62,7 @@ public sealed class GameIconStore(string folder)
             return;
         }
 
-        foreach (var kind in new[] { "eigen", "bild", "nichts" })
+        foreach (var kind in new[] { "eigen", "bild", "nichts", "buchstabe" })
         {
             File.Delete(PathOf(key, kind));
         }

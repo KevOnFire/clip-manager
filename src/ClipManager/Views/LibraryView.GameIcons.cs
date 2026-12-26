@@ -10,7 +10,16 @@ public partial class LibraryView
 {
     private readonly List<(ContentControl Icon, string Category)> _chipIcons = new();
 
-    private GameIcon? IconOf(ClipFile clip) => ClipGames.Of(clip, _games) is { } game ? GameIcons.Get(game) : null;
+    private Dictionary<string, string> _clipIcons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Icon nur für diesen Clip, sonst das des Spiels.</summary>
+    private GameIcon? IconOf(ClipFile clip)
+    {
+        var game = ClipGames.Of(clip, _games);
+        return _clipIcons.TryGetValue(clip.Path, out var own) ? GameIcons.GetForClip(own, game)
+            : game != null ? GameIcons.Get(game)
+            : null;
+    }
 
     private static bool IsGame(GameChoice choice) => choice is { IsHeader: false, Folder: null, Game: { } game } && game != ClipGames.UnknownKey;
 
@@ -55,50 +64,128 @@ public partial class LibraryView
         }
     }
 
-    /// <summary>Im Menü „Spiel zuordnen“ ganz oben (die Spiele-Liste darunter ist lang): eigenes Bild fürs aktuelle Spiel oder nochmal suchen.</summary>
-    private void AddIconEntries(ItemsControl menu, string? game)
+    // ---------- Icon ändern (Rechtsklick) ----------
+
+    /// <summary>Rechtsklick → „Icon ändern“: Untermenü beim Aufklappen füllen.</summary>
+    private void MenuIcon_SubmenuOpened(object sender, RoutedEventArgs e)
     {
-        if (game == null || !App.Settings.GameIcons)
+        if (!ReferenceEquals(e.OriginalSource, sender) || sender is not MenuItem parent || TileOf(sender) is not { } tile)
         {
             return;
         }
 
-        var own = new MenuItem
+        parent.Items.Clear();
+        if (!App.Settings.GameIcons)
         {
-            Header = $"Eigenes Icon für „{game}“ …",
-            Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Image24 },
-        };
-        own.Click += async (_, _) =>
+            parent.Items.Add(new MenuItem { Header = "Spiel-Icons sind in den Einstellungen aus", IsEnabled = false });
+            return;
+        }
+
+        var path = tile.Clip.Path;
+        var game = ClipGames.Of(tile.Clip, _games);
+        void Add(string header, Wpf.Ui.Controls.SymbolRegular symbol, Func<Task> action)
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog
+            var item = new MenuItem { Header = header, Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = symbol } };
+            item.Click += async (_, _) =>
             {
-                Title = $"Icon für „{game}“ wählen",
-                Filter = "Bilder (*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif",
+                try
+                {
+                    await action();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Icon konnte nicht geändert werden", ex);
+                    await Dialogs.ErrorAsync("Das Icon konnte nicht geändert werden. Nimm am besten ein PNG, ein JPG oder die .exe des Programms.");
+                }
             };
-            if (dialog.ShowDialog(Window.GetWindow(this)) != true)
-            {
-                return;
-            }
+            parent.Items.Add(item);
+        }
 
-            try
-            {
-                GameIcons.SetCustom(game, dialog.FileName);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Eigenes Spiel-Icon konnte nicht übernommen werden", ex);
-                await Dialogs.ErrorAsync("Das Bild konnte nicht gelesen werden. Nimm am besten ein PNG oder JPG.");
-            }
-        };
-        menu.Items.Add(own);
-
-        var again = new MenuItem
+        Add("Bild oder Programm wählen …", Wpf.Ui.Controls.SymbolRegular.Image24, () => ChooseIconAsync(path, game));
+        if (game != null)
         {
-            Header = "Icon neu suchen",
-            Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowClockwise24 },
+            Add($"Bei „{game}“ nur den Buchstaben zeigen", Wpf.Ui.Controls.SymbolRegular.TextFont24, () =>
+            {
+                GameIcons.SetLetterOnly(game);
+                SetClipIcon(path, null);
+                return Task.CompletedTask;
+            });
+        }
+
+        if (_clipIcons.ContainsKey(path))
+        {
+            Add(game != null ? $"Wieder das Icon von „{game}“ nehmen" : "Eigenes Icon entfernen", Wpf.Ui.Controls.SymbolRegular.ArrowReset24, () =>
+            {
+                SetClipIcon(path, null);
+                return Task.CompletedTask;
+            });
+        }
+        else if (game != null)
+        {
+            Add($"Icon für „{game}“ neu suchen", Wpf.Ui.Controls.SymbolRegular.ArrowClockwise24, () =>
+            {
+                GameIcons.SearchAgain(game);
+                return Task.CompletedTask;
+            });
+        }
+    }
+
+    /// <summary>Datei wählen, dann fragen: ab jetzt immer für dieses Spiel oder nur für diesen Clip?</summary>
+    private async Task ChooseIconAsync(string path, string? game)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = game != null ? $"Icon für „{game}“ wählen" : "Icon wählen",
+            Filter = "Bilder und Programme|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.exe",
         };
-        again.Click += (_, _) => GameIcons.SearchAgain(game);
-        menu.Items.Add(again);
-        menu.Items.Add(new Separator());
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+        {
+            return;
+        }
+
+        var png = GameIcons.ReadChosen(dialog.FileName);
+        var always = game == null
+            ? false
+            : await Dialogs.AskAsync(
+                "Icon ändern",
+                $"Soll „{game}“ ab jetzt immer dieses Icon haben? Das gilt für alle Clips davon, auch für neue.",
+                "Ja, immer",
+                "Nur dieser Clip");
+        if (always == null)
+        {
+            return;
+        }
+
+        if (always == true)
+        {
+            GameIcons.SetCustom(game!, png);
+            SetClipIcon(path, null);
+        }
+        else
+        {
+            SetClipIcon(path, GameIcons.SaveForClip(png));
+        }
+    }
+
+    /// <summary>Icon nur für diesen Clip setzen (null = Icon des Spiels) und die Kacheln auffrischen.</summary>
+    private void SetClipIcon(string path, string? icon)
+    {
+        if (icon != null || _clipIcons.ContainsKey(path))
+        {
+            App.Db.SetClipIcon(path, icon);
+            if (icon != null)
+            {
+                _clipIcons[path] = icon;
+            }
+            else
+            {
+                _clipIcons.Remove(path);
+            }
+        }
+
+        foreach (var tile in PageTiles)
+        {
+            tile.GameIcon = IconOf(tile.Clip);
+        }
     }
 }

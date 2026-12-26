@@ -132,7 +132,50 @@ public class GameIconTests
         store.SaveCustom("con", [2]);
         Assert.Equal([2], File.ReadAllBytes(store.Find("con")!));
 
-        store.Forget("con");
+        store.SetLetterOnly("con");
+        Assert.True(store.IsLetterOnly("con"));
         Assert.Null(store.Find("con"));
+        store.SaveCustom("con", [3]);
+        Assert.False(store.IsLetterOnly("con"));
+        Assert.Equal([3], File.ReadAllBytes(store.Find("con")!));
+
+        store.SetLetterOnly("con");
+        store.Forget("con");
+        Assert.False(store.IsLetterOnly("con"));
+        Assert.Null(store.Find("con"));
+    }
+
+    [Fact]
+    public void Store_IconForOneClip_DoesNotTouchTheGame()
+    {
+        using var dir = new TempDir();
+        var store = new GameIconStore(dir.Path);
+        store.SaveFound("eden", [1]);
+
+        var key = store.SaveForClip([2]);
+
+        Assert.Equal(key, store.SaveForClip([2]));
+        Assert.NotEqual(key, ClipGames.Key(key));
+        Assert.Equal([2], File.ReadAllBytes(store.Find(key)!));
+        Assert.Equal([1], File.ReadAllBytes(store.Find("eden")!));
+    }
+
+    [Fact]
+    public void Db_ClipIcon_MovesWithTheFileAndGoesWithIt()
+    {
+        using var dir = new TempDir();
+        var db = new LibraryDb(Path.Combine(dir.Path, "library.db"));
+        db.SetClipIcon("/R/a.mp4", "clip-1");
+        db.SetClipIcon("/R/a.mp4", "clip-2");
+        db.SetClipIcon("/R/b.mp4", "clip-3");
+        db.SetClipIcon("/R/c.mp4", "clip-4");
+
+        db.MovePath("/R/a.mp4", "/R/x.mp4");
+        db.SetClipIcon("/R/b.mp4", null);
+        db.RemovePath("/R/c.mp4");
+
+        var icons = db.GetClipIcons();
+        Assert.Single(icons);
+        Assert.Equal("clip-2", icons["/R/X.mp4"]);
     }
 }

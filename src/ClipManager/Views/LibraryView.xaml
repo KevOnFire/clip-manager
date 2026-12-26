@@ -55,6 +55,12 @@
                     <ui:SymbolIcon Symbol="FolderOpen24" />
                 </MenuItem.Icon>
             </MenuItem>
+            <MenuItem Header="Icon ändern" SubmenuOpened="MenuIcon_SubmenuOpened">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="Image24" />
+                </MenuItem.Icon>
+                <MenuItem Header="…" IsEnabled="False" />
+            </MenuItem>
             <MenuItem Header="Spiel zuordnen" SubmenuOpened="MenuGame_SubmenuOpened">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Games24" />

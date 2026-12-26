@@ -127,16 +127,63 @@ internal static class GameIcons
         return icon;
     }
 
-    /// <summary>Eigenes Bild fürs Spiel übernehmen (Kopie, die Datei selbst wird nicht mehr gebraucht).</summary>
-    public static void SetCustom(string game, string file)
+    /// <summary>Icon, das nur für einzelne Clips gewählt wurde (Schlüssel aus <see cref="SaveForClip"/>). null = Icons sind aus.</summary>
+    public static GameIcon? GetForClip(string key, string? game)
     {
-        var image = Decode(File.ReadAllBytes(file));
+        if (!App.Settings.GameIcons)
+        {
+            return null;
+        }
+
+        if (!Icons.TryGetValue(key, out var icon))
+        {
+            Icons[key] = icon = new GameIcon(key, game ?? "Eigenes Icon");
+            try
+            {
+                if (Store.Find(key) is { } file)
+                {
+                    icon.Image = Decode(File.ReadAllBytes(file));
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Eigenes Icon {key} ist nicht lesbar", ex);
+            }
+        }
+
+        return icon;
+    }
+
+    /// <summary>Selbst gewählte Datei (Bild oder Programm) als kleines PNG.</summary>
+    public static byte[] ReadChosen(string file)
+    {
+        var image = string.Equals(Path.GetExtension(file), ".exe", StringComparison.OrdinalIgnoreCase)
+            ? ShellIcons.FromFile(file) ?? throw new InvalidDataException("Kein Icon in der Datei")
+            : Decode(File.ReadAllBytes(file));
         var scale = Math.Min(1.0, (double)MaxSize / Math.Min(image.PixelWidth, image.PixelHeight));
-        BitmapSource small = scale < 1 ? new TransformedBitmap(image, new ScaleTransform(scale, scale)) : image;
-        Store.SaveCustom(ClipGames.Key(game), Png(small));
+        return Png(scale < 1 ? new TransformedBitmap(image, new ScaleTransform(scale, scale)) : image);
+    }
+
+    /// <summary>Bild ab jetzt immer für dieses Spiel nehmen.</summary>
+    public static void SetCustom(string game, byte[] png)
+    {
+        Store.SaveCustom(ClipGames.Key(game), png);
         if (Get(game) is { } icon)
         {
-            Load(icon);
+            icon.Image = Decode(png);
+        }
+    }
+
+    /// <summary>Bild nur für einzelne Clips ablegen, liefert den Schlüssel für die Datenbank.</summary>
+    public static string SaveForClip(byte[] png) => Store.SaveForClip(png);
+
+    /// <summary>Für dieses Spiel nur den Anfangsbuchstaben zeigen und nicht mehr suchen.</summary>
+    public static void SetLetterOnly(string game)
+    {
+        Store.SetLetterOnly(ClipGames.Key(game));
+        if (Get(game) is { } icon)
+        {
+            icon.Image = null;
         }
     }
 
@@ -173,7 +220,7 @@ internal static class GameIcons
                 return;
             }
 
-            if (Store.IsMissing(icon.Key, DateTime.UtcNow))
+            if (Store.IsLetterOnly(icon.Key) || Store.IsMissing(icon.Key, DateTime.UtcNow))
             {
                 return;
             }
@@ -241,8 +288,8 @@ internal static class GameIcons
             await Task.Delay(250);
         }
 
-        // Inzwischen selbst ein Bild gewählt? Dann bleibt das.
-        if (icon.Image != null)
+        // Inzwischen selbst ein Bild (oder den Buchstaben) gewählt? Dann bleibt das.
+        if (icon.Image != null || Store.IsLetterOnly(icon.Key))
         {
             return;
         }
@@ -302,7 +349,8 @@ internal static class GameIcons
     private static byte[] Png(BitmapSource image)
     {
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(image));
+        // Ohne Metadaten des Bildes (Kamera, Ort …), fürs Icon braucht sie niemand.
+        encoder.Frames.Add(BitmapFrame.Create(image, null, null, null));
         using var stream = new MemoryStream();
         encoder.Save(stream);
         return stream.ToArray();
