@@ -21,6 +21,11 @@ runs:
       shell: pwsh
       run: dotnet test tests/ClipManager.Core.Tests -c Release
 
+    - name: Tests der Feedback-Zwischenstelle
+      shell: pwsh
+      working-directory: feedback-worker
+      run: node --test
+
     - name: Shader übersetzen
       shell: pwsh
       run: |
