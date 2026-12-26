@@ -27,7 +27,7 @@ public static class FeedbackLink
     /// <summary>Längere Adressen öffnet Windows nicht zuverlässig (Grenze bei rund 2.080 Zeichen).</summary>
     public const int MaxUrlLength = 2000;
 
-    public const string PasteHint = "(Bitte hier klicken und Strg+V drücken: Dein Text ist schon kopiert.)";
+    public const string PasteHint = "(Bitte hier klicken, dann Strg+A und Strg+V drücken: Dein Text ist schon kopiert.)";
 
     private const int MaxTitleLength = 60;
 

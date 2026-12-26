@@ -65,7 +65,7 @@ public partial class FeedbackCard : UserControl
 
         OpenedText.Text = page.TextToCopy == null
             ? "Die Seite ist im Browser offen und schon ausgefüllt. Klick dort nur noch unten auf „Create“, dann ist dein Feedback da."
-            : "Die Seite ist im Browser offen. Dein Text war zu lang zum Ausfüllen, ist aber schon kopiert: Füg ihn dort mit Strg+V ein und klick dann unten auf „Create“.";
+            : "Die Seite ist im Browser offen. Dein Text war zu lang zum Ausfüllen, ist aber schon kopiert: Klick dort ins Textfeld, drück Strg+A und Strg+V, dann unten auf „Create“.";
         // Nur versteckt: Die Karte behält so ihre Größe
         FormPanel.Visibility = Visibility.Hidden;
         OpenedPanel.Visibility = Visibility.Visible;
