@@ -1,5 +1,6 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="clr-namespace:ClipManager.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!--
         Glas-Design für Bibliothek, Einstellungen und Leiste oben (Variante C2.1).
@@ -322,4 +323,25 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Spiel-Icon (GameIcon): Bild, sonst farbiges Feld mit Anfangsbuchstabe. Größe gibt das ContentControl vor. -->
+    <DataTemplate x:Key="GameIconTemplate" DataType="{x:Type local:GameIcon}">
+        <Grid
+            local:RoundClip.Radius="4"
+            Background="#24FFFFFF"
+            UseLayoutRounding="True">
+            <Border Background="{Binding LetterBackground}" Visibility="{Binding LetterVisibility}">
+                <Viewbox Margin="3">
+                    <TextBlock
+                        FontWeight="Bold"
+                        Foreground="White"
+                        Text="{Binding Letter}" />
+                </Viewbox>
+            </Border>
+            <Image
+                RenderOptions.BitmapScalingMode="HighQuality"
+                Source="{Binding Image}"
+                Stretch="UniformToFill" />
+        </Grid>
+    </DataTemplate>
 </ResourceDictionary>

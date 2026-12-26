@@ -186,6 +186,25 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    private GameIcon? _gameIcon;
+
+    /// <summary>Icon des Spiels links neben Name und Infos (null = kein Spiel erkannt oder Icons aus).</summary>
+    public GameIcon? GameIcon
+    {
+        get => _gameIcon;
+        set
+        {
+            if (!ReferenceEquals(_gameIcon, value))
+            {
+                _gameIcon = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasGameIcon));
+            }
+        }
+    }
+
+    public bool HasGameIcon => _gameIcon != null;
+
     private bool _isSelected;
     private bool _selectionMode;
 

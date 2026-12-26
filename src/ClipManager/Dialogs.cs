@@ -22,6 +22,25 @@ internal static class Dialogs
         return await box.ShowDialogAsync() == UiMessageBoxResult.Primary;
     }
 
+    /// <summary>Zwei Antworten zur Wahl: true = erste, false = zweite, null = abgebrochen.</summary>
+    public static async Task<bool?> AskAsync(string title, string text, string first, string second)
+    {
+        var box = new UiMessageBox
+        {
+            Title = title,
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
+            PrimaryButtonText = first,
+            SecondaryButtonText = second,
+            CloseButtonText = "Abbrechen",
+        };
+        return await box.ShowDialogAsync() switch
+        {
+            UiMessageBoxResult.Primary => true,
+            UiMessageBoxResult.Secondary => false,
+            _ => null,
+        };
+    }
+
     public static async Task InfoAsync(string title, string text)
     {
         var box = new UiMessageBox
