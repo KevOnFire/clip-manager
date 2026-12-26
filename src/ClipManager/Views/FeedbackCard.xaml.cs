@@ -20,6 +20,7 @@ public partial class FeedbackCard : UserControl
     private readonly string _pcInfo = PcInfo.Text;
     private readonly ObservableCollection<AttachedImage> _images = [];
     private bool _busy;
+    private int _loadingImages;
 
     public FeedbackCard()
     {
@@ -56,7 +57,7 @@ public partial class FeedbackCard : UserControl
         CountText.Text = $"{MessageInput.Text.Length} / {FeedbackSender.MaxTextLength}";
         MessageHint.Visibility = MessageInput.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         FormPanel.IsEnabled = !_busy;
-        SendButton.IsEnabled = IsReady && !_busy && !string.IsNullOrWhiteSpace(MessageInput.Text);
+        SendButton.IsEnabled = IsReady && !_busy && _loadingImages == 0 && !string.IsNullOrWhiteSpace(MessageInput.Text);
         SendButton.Content = _busy ? "Wird gesendet …" : "Absenden";
         SendHint.Text = IsReady ? "Deine Clips bleiben bei dir." : "Das Absenden wird gerade noch eingerichtet.";
     }
@@ -138,16 +139,27 @@ public partial class FeedbackCard : UserControl
     private async Task AddFilesAsync(IReadOnlyCollection<string> files)
     {
         var failed = 0;
-        foreach (var file in files.Take(FeedbackSender.MaxImages - _images.Count))
+        // Solange nicht absenden, sonst ginge die Nachricht ohne das Bild raus
+        _loadingImages++;
+        ShowState();
+        try
         {
-            if (await Task.Run(() => FeedbackImage.FromFile(file)) is { } jpeg)
+            foreach (var file in files.Take(FeedbackSender.MaxImages - _images.Count).ToList())
             {
-                Add(jpeg);
+                if (await Task.Run(() => FeedbackImage.FromFile(file)) is { } jpeg)
+                {
+                    Add(jpeg);
+                }
+                else
+                {
+                    failed++;
+                }
             }
-            else
-            {
-                failed++;
-            }
+        }
+        finally
+        {
+            _loadingImages--;
+            ShowState();
         }
 
         if (failed > 0)

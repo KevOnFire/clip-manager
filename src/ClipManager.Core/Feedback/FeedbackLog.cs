@@ -89,6 +89,7 @@ public static partial class FeedbackLog
     [GeneratedRegex(@"(?<![A-Za-z])(?!D:\\a\\clip-manager\\)(?:[A-Za-z]:[\\/]|\\\\)(?:[^""<>|*?:\n]|:(?=[\\/]))*")]
     private static partial Regex BarePath();
 
-    [GeneratedRegex(@"\.[A-Za-z][A-Za-z0-9]{1,4}(?=[^\\/.]*\.?$)")]
+    // Nur bekannte Endungen, sonst bliebe von „Max.Mustermann“ ein Stück Name stehen
+    [GeneratedRegex(@"\.(?:mp4|mkv|mov|avi|webm|flv|ts|gif|png|jpe?g|webp|bmp|mp3|wav|ogg|flac|m4a|exe|dll|vst3|json|xml|txt|ini|lua|db|onnx|zip|cmd)(?![\p{L}\p{N}])(?=[^\\/.]*\.?$)", RegexOptions.IgnoreCase)]
     private static partial Regex Extension();
 }

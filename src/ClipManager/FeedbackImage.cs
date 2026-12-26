@@ -22,12 +22,34 @@ internal static class FeedbackImage
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return Encode(BitmapFrame.Create(file, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad));
+            var frame = BitmapFrame.Create(file, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+            return Encode(Rotation(frame) is var angle and not 0 ? new TransformedBitmap(frame, new RotateTransform(angle)) : frame);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException
             or ArgumentException or OverflowException or System.Runtime.InteropServices.COMException)
         {
             return null;
+        }
+    }
+
+    /// <summary>Handyfotos liegen oft quer in der Datei und merken sich nur, wie sie gedreht gehören.</summary>
+    private static int Rotation(BitmapFrame frame)
+    {
+        try
+        {
+            return (frame.Metadata as BitmapMetadata)?.GetQuery("/app1/ifd/{ushort=274}") switch
+            {
+                (ushort)3 => 180,
+                (ushort)6 => 90,
+                (ushort)8 => 270,
+                _ => 0,
+            };
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException or IOException
+            or System.Runtime.InteropServices.COMException)
+        {
+            // Format ohne solche Angaben
+            return 0;
         }
     }
 

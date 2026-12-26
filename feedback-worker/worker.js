@@ -70,8 +70,7 @@ function createWorker({ send = (...args) => fetch(...args), now = Date.now, wait
     if (length > MAX_BODY) return answer(413, "zu-gross");
 
     forgetOld();
-    const person = request.headers.get("cf-connecting-ip") ?? "unbekannt";
-    if (!allowed("person:" + person, PER_PERSON) || !allowed("alle", ALL)) return answer(429, "zu-viele");
+    if (!allowed("person:" + connection(request), PER_PERSON)) return answer(429, "zu-viele");
 
     let form;
     try {
@@ -82,6 +81,9 @@ function createWorker({ send = (...args) => fetch(...args), now = Date.now, wait
 
     const message = await readMessage(form);
     if (typeof message === "string") return answer(message === "zu-gross" ? 413 : 400, message);
+
+    // Erst hier zählen: Sonst könnte einer mit kaputten Anfragen alle anderen aussperren
+    if (!allowed("alle", ALL)) return answer(429, "zu-viele");
     return deliver(webhook, message);
   }
 
@@ -164,9 +166,9 @@ function toDiscord({ kind, text, name, info, images, log }) {
   return body;
 }
 
-/** Eckige Klammern entschärfen: Sonst könnte jemand einen Link hinter harmlosem Text verstecken. */
+/** Eckige Klammern (und den Backslash davor) entschärfen: Sonst könnte jemand einen Link hinter harmlosem Text verstecken. */
 function plain(text) {
-  return text.replace(/[[\]]/g, "\\$&");
+  return text.replace(/[\\[\]]/g, "\\$&");
 }
 
 function field(form, name) {
@@ -176,6 +178,20 @@ function field(form, name) {
 
 function oneLine(text, max) {
   return Array.from(text.replace(/[\s\p{Cc}]+/gu, " ").trim()).slice(0, max).join("");
+}
+
+/** Internet-Anschluss. Bei IPv6 zählt nur das Netz (die ersten vier Blöcke), denn jeder Anschluss hat davon Unmengen Adressen. */
+function connection(request) {
+  const ip = request.headers.get("cf-connecting-ip") ?? "unbekannt";
+  if (!ip.includes(":")) return ip;
+  const [start, end] = ip.split("::");
+  const blocks = start ? start.split(":") : [];
+  if (end !== undefined) {
+    const rest = end ? end.split(":").length : 0;
+    while (blocks.length + rest < 8) blocks.push("0");
+  }
+
+  return blocks.slice(0, 4).join(":");
 }
 
 async function retryAfter(response) {

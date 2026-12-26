@@ -49,6 +49,7 @@ public class FeedbackSenderTests
     [InlineData(503, "nicht erreichbar")]
     [InlineData(502, "nicht erreichbar")]
     [InlineData(302, "nicht erreichbar")]
+    [InlineData(200, "nicht erreichbar")]
     public async Task Send_ExplainsRefusalWithoutRetry(int status, string expected)
     {
         var server = new FakeServer((HttpStatusCode)status, """{"ok":false}""");
@@ -87,6 +88,20 @@ public class FeedbackSenderTests
             () => server.Sender.SendAsync(new FeedbackMessage(FeedbackKind.Wish, "x"), new CancellationToken(true)));
     }
 
+    /// <summary>Alles auf einmal ausgereizt muss noch durch die Grenze der Zwischenstelle passen (MAX_BODY in worker.js).</summary>
+    [Fact]
+    public async Task Send_LargestMessageFitsWorker_AndLengthIsKnown()
+    {
+        var server = new FakeServer(HttpStatusCode.OK, """{"ok":true}""");
+        var images = Enumerable.Repeat(new byte[FeedbackSender.MaxImageBytes], FeedbackSender.MaxImages).ToList();
+        await server.Sender.SendAsync(new FeedbackMessage(
+            FeedbackKind.Bug, new string('€', FeedbackSender.MaxTextLength), new string('€', FeedbackSender.MaxNameLength), new string('€', 200),
+            images, new string('€', FeedbackLog.MaxLength)));
+
+        // Ohne Content-Length lehnt der Worker mit 411 ab
+        Assert.InRange(Assert.Single(server.Requests).Length ?? -1, 1, 6 * 1024 * 1024);
+    }
+
     [Fact]
     public async Task Send_WithoutAddress_SendsNothing()
     {
@@ -105,7 +120,7 @@ public class FeedbackSenderTests
         Assert.True(FeedbackSender.Endpoint.Length == 0 || FeedbackSender.Endpoint.StartsWith("https://", StringComparison.Ordinal));
     }
 
-    private sealed record Request(string Url, string? ClippyHeader, string ContentType, string Body);
+    private sealed record Request(string Url, string? ClippyHeader, string ContentType, string Body, long? Length);
 
     private sealed class FakeServer : HttpMessageHandler
     {
@@ -132,11 +147,13 @@ public class FeedbackSenderTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            var length = request.Content!.Headers.ContentLength; // vor dem Lesen, wie beim echten Senden
             Requests.Add(new Request(
                 request.RequestUri!.ToString(),
                 request.Headers.TryGetValues("X-Clippy", out var values) ? values.Single() : null,
-                request.Content!.Headers.NonValidated["Content-Type"].ToString(),
-                Encoding.UTF8.GetString(await request.Content.ReadAsByteArrayAsync(ct))));
+                request.Content.Headers.NonValidated["Content-Type"].ToString(),
+                Encoding.UTF8.GetString(await request.Content.ReadAsByteArrayAsync(ct)),
+                length));
             return _error != null ? throw _error : new HttpResponseMessage(_status) { Content = new StringContent(_body) };
         }
     }

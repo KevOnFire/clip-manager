@@ -25,6 +25,60 @@ public class FeedbackLogTests
         Assert.Equal(line.Trim(), Clean(line));
     }
 
+    /// <summary>Zeilen genau so, wie Clippy sie schreibt (Log.Error/Log.Info samt Meldung von Windows oder FFmpeg).</summary>
+    [Theory]
+    [InlineData(
+        "Zwischenspeicher von \"C:\\Users\\Kevin\\Cache\" nach \"D:\\Mein Cache\" umgezogen (12 Dateien, 0 übersprungen)",
+        "Zwischenspeicher von \"<Pfad>\" nach \"<Pfad>\" umgezogen (12 Dateien, 0 übersprungen)")]
+    [InlineData(
+        "VST-Plugin \"OTT\" (C:\\Program Files\\Common Files\\VST3\\OTT.vst3) konnte nicht geladen werden: IOException: Zugriff verweigert",
+        "VST-Plugin \"OTT\" (<Pfad .vst3>: IOException: Zugriff verweigert")]
+    [InlineData(
+        "OBS eingerichtet: C:\\Users\\Kevin\\AppData\\Roaming\\obs-studio\\basic\\profiles\\Clippy, Spuren Alles, Spiel, Sicherung C:\\Users\\Kevin\\AppData\\Roaming\\ClipManager\\OBS-Sicherung",
+        "OBS eingerichtet: <Pfad>")]
+    [InlineData(
+        "schtasks.exe /Create /TN \"Clippy\\OBS Studio\" /XML \"C:\\Users\\Kevin\\Temp\\obs.xml\" /F: Win32Exception: Abgebrochen",
+        "schtasks.exe /Create /TN \"Clippy\\OBS Studio\" /XML \"<Pfad .xml>\" /F: Win32Exception: Abgebrochen")]
+    [InlineData(
+        "ffprobe für \"F:\\OBS Clips\\Größe ü.mp4\" fehlgeschlagen (Exit 1): [mov @ 000001d2] moov atom not found\nF:\\OBS Clips\\Größe ü.mp4: Invalid data found",
+        "ffprobe für \"<Pfad .mp4>\" fehlgeschlagen (Exit 1): [mov @ 000001d2] moov atom not found\n<Pfad .mp4>: Invalid data found")]
+    [InlineData(
+        "VST-Ordner \"D:\\Plugins\\Max.Mustermann\" konnte nicht durchsucht werden",
+        "VST-Ordner \"<Pfad>\" konnte nicht durchsucht werden")]
+    public void Clean_RealLogLines(string line, string expected)
+    {
+        const string stamp = "2026-12-26 20:15:03.123 [FEHLER] ";
+        Assert.Equal(stamp + expected, Clean(stamp + line));
+    }
+
+    [Fact]
+    public void Clean_ExceptionWithPath_KeepsStackTraceBelow()
+    {
+        // Aufbau wie in Log.Error: Meldung, dann Stapel in eigenen Zeilen
+        const string stack = "   at System.IO.File.Move(String a, String b)\n   at ClipManager.App.Start() in D:\\a\\clip-manager\\clip-manager\\src\\ClipManager\\App.xaml.cs:line 299";
+        var text = Clean("Ersetzen von \"F:\\OBS Clips\\Mein Clip.mp4\" fehlgeschlagen: IOException: Could not find file 'F:\\OBS Clips\\Mein Clip.mp4'.\r\n" + stack);
+        Assert.StartsWith("Ersetzen von \"<Pfad .mp4>\" fehlgeschlagen: IOException: Could not find file '<Pfad .mp4>", text);
+        Assert.EndsWith("\n" + stack, text);
+        Assert.DoesNotContain("Mein Clip", text);
+    }
+
+    [Fact]
+    public void Read_CleansFileWhileLogIsStillOpen()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            using var open = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            open.Write("Sound \"C:\\Töne\\ü.mp3\" von Kevin\r\n"u8);
+            open.Flush();
+            Assert.Equal("Sound \"<Pfad .mp3>\" von <Name>", FeedbackLog.Read(file, ["Kevin"], []));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     [Fact]
     public void Clean_RemovesNames()
     {

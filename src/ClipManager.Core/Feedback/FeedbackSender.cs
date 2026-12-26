@@ -35,7 +35,7 @@ public sealed class FeedbackSender(HttpClient http, string endpoint = FeedbackSe
     public const int MaxTextLength = 1500;
     public const int MaxNameLength = 40;
     public const int MaxImages = 3;
-    public const int MaxImageBytes = 1_800_000;
+    public const int MaxImageBytes = 1_200_000;
 
     private const string NoConnection = "Keine Verbindung. Prüf dein Internet und versuch es nochmal, dein Text bleibt stehen.";
     private const string Aborted = "Die Verbindung ist beim Senden abgebrochen. Vielleicht ist es trotzdem angekommen. Dein Text steht noch da.";

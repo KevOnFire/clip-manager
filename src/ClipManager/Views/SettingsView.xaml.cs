@@ -1843,7 +1843,7 @@ public partial class SettingsView : UserControl
 
             App.Settings.ObsSetup = imported;
             App.SaveSettings();
-            Log.Info($"OBS eingelesen: Profil {profile.Id}, Szenen {scenes.Id}");
+            Log.Info("OBS eingelesen");
             Refresh();
         }
         catch (Exception ex)

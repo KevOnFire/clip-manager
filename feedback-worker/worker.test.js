@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import standard from "./worker.js";
 
@@ -70,10 +71,84 @@ test("hängt Bilder und Log mit eigenen Dateinamen an", async () => {
   assert.equal((await payload(sent[0])).embeds[0].footer.text, "ohne Namen");
 });
 
+// Grenzen direkt aus dem Quelltext von Clippy, damit beide Seiten nicht auseinanderlaufen
+function clippyLimit(file, name) {
+  const source = readFileSync(new URL(`../src/ClipManager.Core/Feedback/${file}.cs`, import.meta.url), "utf8");
+  const match = source.match(new RegExp(`const int ${name} = ([\\d_]+);`));
+  assert.ok(match, `${name} fehlt in ${file}.cs`);
+  return Number(match[1].replaceAll("_", ""));
+}
+
+function jpeg(size) {
+  const bytes = new Uint8Array(size);
+  bytes.set(JPEG);
+  return bytes;
+}
+
+test("nimmt alles an, was Clippy höchstens schickt", async () => {
+  const text = "ü".repeat(clippyLimit("FeedbackSender", "MaxTextLength") - 2) + "🐺";
+  const name = "n".repeat(clippyLimit("FeedbackSender", "MaxNameLength"));
+  const images = Array(clippyLimit("FeedbackSender", "MaxImages")).fill(jpeg(clippyLimit("FeedbackSender", "MaxImageBytes")));
+  const log = "ü".repeat(clippyLimit("FeedbackLog", "MaxLength"));
+  const { sent, post } = setup();
+  assert.equal((await post(form({ art: "fehler", text, name, log }, images), { length: 6 * 1024 * 1024 })).status, 200);
+  const { description, footer } = (await payload(sent[0])).embeds[0];
+  assert.equal(description, text);
+  assert.equal(footer.text, name);
+  assert.equal(await sent[0].init.body.get(`files[${images.length}]`).text(), log);
+});
+
+test("versteht das Formular genau so, wie .NET es schreibt", async () => {
+  const part = (name, value) => `--clippy-1\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  const body = Buffer.concat([
+    Buffer.from(part("art", "lob") + part("text", "Größe\n🐺 toll") + part("name", "jörg")),
+    Buffer.from('--clippy-1\r\nContent-Type: image/jpeg\r\nContent-Disposition: form-data; name="bild"; filename="bild.jpg"\r\n\r\n'),
+    JPEG,
+    Buffer.from("\r\n--clippy-1--\r\n"),
+  ]);
+  const { sent, post } = setup();
+  const response = await post(body, { length: body.length, headers: { "content-type": "multipart/form-data; boundary=clippy-1" } });
+  assert.equal(response.status, 200);
+  const { title, description, footer } = (await payload(sent[0])).embeds[0];
+  assert.deepEqual([title, description, footer.text], ["Lob", "Größe\n🐺 toll", "jörg"]);
+  assert.deepEqual(new Uint8Array(await sent[0].init.body.get("files[0]").arrayBuffer()), JPEG);
+});
+
+test("lehnt zu große Bilder ab und kürzt Name und PC-Infos", async () => {
+  const big = setup();
+  await expectError(await big.post(form({}, [jpeg(2 * 1024 * 1024 + 1)])), 413, "zu-gross");
+  assert.equal(big.sent.length, 0);
+
+  const { sent, post } = setup();
+  await post(form({ name: "🐺".repeat(41), pc: "p".repeat(201) }));
+  assert.equal((await payload(sent[0])).embeds[0].footer.text, "🐺".repeat(40) + " · " + "p".repeat(200));
+});
+
 test("versteckte Links werden entschärft", async () => {
   const { sent, post } = setup();
   await post(form({ text: "[klick](https://boese.example)" }));
   assert.equal((await payload(sent[0])).embeds[0].description, "\\[klick\\](https://boese.example)");
+});
+
+test("auch ein Backslash davor hilft nicht", async () => {
+  const { sent, post } = setup();
+  await post(form({ text: "\\[klick\\](https://boese.example)" }));
+  assert.equal((await payload(sent[0])).embeds[0].description, "\\\\\\[klick\\\\\\](https://boese.example)");
+});
+
+test("ein IPv6-Anschluss zählt als eine Person", async () => {
+  const { sent, post } = setup();
+  for (let i = 1; i <= 7; i++) await post(form(), { ip: `2001:db8:1:2:${i}::${i}` });
+  assert.equal(sent.length, 5);
+  for (let i = 1; i <= 7; i++) await post(form(), { ip: `2001:db8::${i}` });
+  assert.equal(sent.length, 10);
+});
+
+test("kaputte Anfragen sperren andere nicht aus", async () => {
+  const { sent, post } = setup();
+  for (let i = 0; i < 30; i++) await post(form({ text: "" }), { ip: `10.0.0.${i}` });
+  assert.equal((await post(form(), { ip: "10.0.1.1" })).status, 200);
+  assert.equal(sent.length, 1);
 });
 
 test("lehnt Unsinn ab, ohne Discord zu fragen", async () => {
