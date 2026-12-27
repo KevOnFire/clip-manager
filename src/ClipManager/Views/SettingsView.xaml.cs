@@ -846,15 +846,6 @@ public partial class SettingsView : UserControl
     {
         var on = App.Settings.BetaUpdates;
         BetaCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-
-        // Ohne Beta-Karte wäre rechts fast alles leer: FFmpeg wandert dann rüber
-        var home = on ? AppLeft : AppRight;
-        if (FfmpegCard.Parent is Panel now && now != home)
-        {
-            now.Children.Remove(FfmpegCard);
-            home.Children.Insert(on ? home.Children.Count : 0, FfmpegCard);
-        }
-
         if (on)
         {
             _ = LoadBetasAsync();

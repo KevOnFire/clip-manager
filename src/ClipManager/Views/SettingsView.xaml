@@ -869,7 +869,7 @@
                     <TextBlock Style="{StaticResource SectionTitle}" Text="Programm" />
                     <TextBlock Style="{StaticResource SectionHint}" Text="Updates, Betas und Technik." />
                     <views:ColumnsPanel>
-                        <StackPanel x:Name="AppLeft">
+                        <StackPanel>
                             <!-- Updates -->
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -951,45 +951,6 @@
                                     </views:SettingRow>
                                 </StackPanel>
                             </Border>
-                            <!-- FFmpeg (ohne Beta-Karte rutscht sie nach rechts, siehe ShowBetaCard) -->
-                            <Border x:Name="FfmpegCard" Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource CardTitle}" Text="FFmpeg und Grafikkarte" />
-                                                <views:InfoButton
-                                                    Margin="4,-2"
-                                                    Text="FFmpeg schneidet und komprimiert die Clips. Mit NVIDIA oder AMD geht der Export über die Grafikkarte deutlich schneller." />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <views:SettingRow x:Name="FfmpegRow" Title="FFmpeg" IsFirst="True">
-                                        <TextBlock x:Name="FfmpegStatusText" Style="{StaticResource Label}" />
-                                    </views:SettingRow>
-                                    <views:SettingRow Title="NVIDIA (NVENC)">
-                                        <TextBlock x:Name="NvidiaText" Style="{StaticResource Label}" />
-                                    </views:SettingRow>
-                                    <views:SettingRow Title="AMD (AMF)">
-                                        <TextBlock x:Name="AmdText" Style="{StaticResource Label}" />
-                                    </views:SettingRow>
-                                    <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
-                                        <ui:Button
-                                            x:Name="CheckFfmpegButton"
-                                            Margin="0,0,8,0"
-                                            Click="CheckFfmpeg_Click"
-                                            Content="Erneut prüfen"
-                                            Icon="{ui:SymbolIcon ArrowClockwise24}" />
-                                        <ui:Button
-                                            Click="OpenLog_Click"
-                                            Content="Log-Ordner öffnen"
-                                            Icon="{ui:SymbolIcon DocumentText24}"
-                                            ToolTip="Für die Fehlersuche: log.txt aus diesem Ordner an Claude schicken" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                        <StackPanel x:Name="AppRight">
                             <!-- Betas per Häkchen (nur mit „Beta-Versionen bekommen“) -->
                             <Border x:Name="BetaCard" Style="{StaticResource Card}" Visibility="Collapsed">
                                 <StackPanel>
@@ -1126,6 +1087,45 @@
                                         Content="GitHub-Schlüssel entfernen"
                                         Icon="{ui:SymbolIcon Delete24}"
                                         Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel>
+                            <!-- FFmpeg -->
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource CardTitle}" Text="FFmpeg und Grafikkarte" />
+                                                <views:InfoButton
+                                                    Margin="4,-2"
+                                                    Text="FFmpeg schneidet und komprimiert die Clips. Mit NVIDIA oder AMD geht der Export über die Grafikkarte deutlich schneller." />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <views:SettingRow x:Name="FfmpegRow" Title="FFmpeg" IsFirst="True">
+                                        <TextBlock x:Name="FfmpegStatusText" Style="{StaticResource Label}" />
+                                    </views:SettingRow>
+                                    <views:SettingRow Title="NVIDIA (NVENC)">
+                                        <TextBlock x:Name="NvidiaText" Style="{StaticResource Label}" />
+                                    </views:SettingRow>
+                                    <views:SettingRow Title="AMD (AMF)">
+                                        <TextBlock x:Name="AmdText" Style="{StaticResource Label}" />
+                                    </views:SettingRow>
+                                    <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                                        <ui:Button
+                                            x:Name="CheckFfmpegButton"
+                                            Margin="0,0,8,0"
+                                            Click="CheckFfmpeg_Click"
+                                            Content="Erneut prüfen"
+                                            Icon="{ui:SymbolIcon ArrowClockwise24}" />
+                                        <ui:Button
+                                            Click="OpenLog_Click"
+                                            Content="Log-Ordner öffnen"
+                                            Icon="{ui:SymbolIcon DocumentText24}"
+                                            ToolTip="Für die Fehlersuche: log.txt aus diesem Ordner an Claude schicken" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <!-- Credits -->
