@@ -227,6 +227,48 @@
         <Setter Property="Padding" Value="9,0" />
     </Style>
 
+    <!-- Flacher Knopf für Kalender, Datums-Vorschlag und Sprung-Anzeige. Nimmt der Suche nicht den Cursor weg -->
+    <Style x:Key="DateCell" TargetType="Button">
+        <Setter Property="Background" Value="#12FFFFFF" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8" />
+                        <Border
+                            x:Name="Hover"
+                            Background="#24FFFFFF"
+                            CornerRadius="8"
+                            Visibility="Collapsed" />
+                        <ContentPresenter
+                            x:Name="Inhalt"
+                            Margin="{TemplateBinding Padding}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Inhalt" Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Kleiner runder Knopf im Dock (Seite vor/zurück) -->
     <!-- Gerade offene Seite (z. B. Zahnrad in den Einstellungen): getönt, Rand in der Akzentfarbe -->
     <Style x:Key="GlassIconButtonActive" BasedOn="{StaticResource GlassIconButton}" TargetType="Button">

@@ -494,6 +494,13 @@
                         BorderThickness="2"
                         CornerRadius="14" />
                 </Grid>
+                <!-- Clip vom Tag, zu dem gesprungen wurde -->
+                <Border
+                    BorderBrush="{DynamicResource AccentFrameBrush}"
+                    BorderThickness="2"
+                    CornerRadius="14"
+                    IsHitTestVisible="False"
+                    Visibility="{Binding IsJumpDay, Converter={StaticResource BoolToVis}}" />
                 <!-- Rahmen, wenn ausgewählt: liegt genau auf dem Kachelrand, dazu ein weicher Schein -->
                 <Grid IsHitTestVisible="False" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}">
                     <Border
@@ -627,13 +634,224 @@
                         VerticalAlignment="Center"
                         DockPanel.Dock="Right"
                         Orientation="Horizontal">
-                        <ui:TextBox
-                            x:Name="SearchBox"
-                            Width="188"
-                            VerticalAlignment="Center"
-                            Icon="{ui:SymbolIcon Search24}"
-                            PlaceholderText="Suchen …"
-                            TextChanged="SearchBox_TextChanged" />
+                        <!-- Suche, rechts im Feld der Kalender. Darunter klappt der Vorschlag zum getippten Datum oder der Kalender auf -->
+                        <Grid VerticalAlignment="Center">
+                            <ui:TextBox
+                                x:Name="SearchBox"
+                                Width="188"
+                                Padding="10,8,34,8"
+                                VerticalAlignment="Center"
+                                ClearButtonEnabled="False"
+                                Icon="{ui:SymbolIcon Search24}"
+                                PlaceholderText="Suchen …"
+                                PreviewKeyDown="SearchBox_PreviewKeyDown"
+                                TextChanged="SearchBox_TextChanged" />
+                            <Button
+                                x:Name="ClearSearchButton"
+                                Width="26"
+                                Height="28"
+                                Margin="0,0,36,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                Click="ClearSearch_Click"
+                                Style="{StaticResource DateCell}"
+                                ToolTip="Suche leeren"
+                                Visibility="Collapsed">
+                                <ui:SymbolIcon FontSize="13" Symbol="Dismiss24" />
+                            </Button>
+                            <Button
+                                x:Name="CalendarButton"
+                                Width="30"
+                                Height="28"
+                                Margin="0,0,4,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Zu einem Datum springen"
+                                Click="Calendar_Click"
+                                Focusable="False"
+                                Style="{StaticResource DateCell}"
+                                ToolTip="Zu einem Datum springen">
+                                <ui:SymbolIcon FontSize="16" Symbol="CalendarLtr24" />
+                            </Button>
+                            <Popup
+                                x:Name="DatePopup"
+                                AllowsTransparency="True"
+                                HorizontalOffset="-90"
+                                Placement="Bottom"
+                                PlacementTarget="{Binding ElementName=SearchBox}"
+                                PopupAnimation="Fade"
+                                StaysOpen="False"
+                                VerticalOffset="6">
+                                <Border
+                                    Width="326"
+                                    Margin="0,0,14,14"
+                                    Padding="8"
+                                    Background="#F516121A"
+                                    BorderBrush="{DynamicResource AccentLineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="22" Opacity="0.55" ShadowDepth="6" />
+                                    </Border.Effect>
+                                    <StackPanel>
+                                        <StackPanel x:Name="DateHits">
+                                            <Button
+                                                x:Name="DateHitButton"
+                                                Padding="10,8"
+                                                HorizontalContentAlignment="Stretch"
+                                                Background="{DynamicResource AccentSoftBrush}"
+                                                Click="DateHit_Click"
+                                                Style="{StaticResource DateCell}">
+                                                <DockPanel>
+                                                    <ui:SymbolIcon Margin="0,0,10,0" DockPanel.Dock="Left" FontSize="18" Symbol="CalendarLtr24" />
+                                                    <Border
+                                                        Margin="8,0,0,0"
+                                                        Padding="6,1"
+                                                        VerticalAlignment="Center"
+                                                        BorderBrush="#40FFFFFF"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        DockPanel.Dock="Right">
+                                                        <TextBlock FontSize="11" Text="Enter" />
+                                                    </Border>
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="DateHitTitle" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            x:Name="DateHitHint"
+                                                            FontSize="12"
+                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                            TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Button>
+                                            <Button
+                                                Margin="0,2,0,0"
+                                                Padding="10,8"
+                                                HorizontalContentAlignment="Stretch"
+                                                Background="Transparent"
+                                                Click="DateName_Click"
+                                                Style="{StaticResource DateCell}">
+                                                <DockPanel>
+                                                    <ui:SymbolIcon Margin="0,0,10,0" DockPanel.Dock="Left" FontSize="18" Symbol="Search24" />
+                                                    <TextBlock
+                                                        x:Name="DateNameText"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="13"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <StackPanel x:Name="CalendarPanel" Visibility="Collapsed">
+                                            <DockPanel Margin="0,2,0,4">
+                                                <Button
+                                                    x:Name="CalendarBack"
+                                                    Width="36"
+                                                    Height="32"
+                                                    Background="Transparent"
+                                                    Click="CalendarBack_Click"
+                                                    DockPanel.Dock="Left"
+                                                    Style="{StaticResource DateCell}"
+                                                    ToolTip="Monat davor">
+                                                    <ui:SymbolIcon FontSize="16" Symbol="ChevronLeft24" />
+                                                </Button>
+                                                <Button
+                                                    x:Name="CalendarForward"
+                                                    Width="36"
+                                                    Height="32"
+                                                    Background="Transparent"
+                                                    Click="CalendarForward_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource DateCell}"
+                                                    ToolTip="Monat danach">
+                                                    <ui:SymbolIcon FontSize="16" Symbol="ChevronRight24" />
+                                                </Button>
+                                                <TextBlock
+                                                    x:Name="CalendarTitle"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="14"
+                                                    FontWeight="SemiBold" />
+                                            </DockPanel>
+                                            <UniformGrid Columns="7">
+                                                <UniformGrid.Resources>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="HorizontalAlignment" Value="Center" />
+                                                        <Setter Property="FontSize" Value="12" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    </Style>
+                                                </UniformGrid.Resources>
+                                                <TextBlock Text="Mo" />
+                                                <TextBlock Text="Di" />
+                                                <TextBlock Text="Mi" />
+                                                <TextBlock Text="Do" />
+                                                <TextBlock Text="Fr" />
+                                                <TextBlock Text="Sa" />
+                                                <TextBlock Text="So" />
+                                            </UniformGrid>
+                                            <!-- Immer sechs Wochen hoch, damit die Pfeile beim Blättern an ihrem Platz bleiben -->
+                                            <ItemsControl
+                                                x:Name="CalendarDays"
+                                                Height="264"
+                                                Margin="0,4,0,0"
+                                                Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Columns="7" Rows="6" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button
+                                                            Margin="1.5"
+                                                            Click="CalendarDay_Click"
+                                                            IsEnabled="{Binding HasClips}"
+                                                            ToolTip="{Binding Hint}"
+                                                            Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+                                                            <Button.Style>
+                                                                <Style BasedOn="{StaticResource DateCell}" TargetType="Button">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HasClips}" Value="False">
+                                                                            <Setter Property="Background" Value="Transparent" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                                            <Setter Property="BorderBrush" Value="#90FFFFFF" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                            <StackPanel>
+                                                                <TextBlock HorizontalAlignment="Center" FontSize="13" Text="{Binding Text}" />
+                                                                <TextBlock
+                                                                    HorizontalAlignment="Center"
+                                                                    FontSize="11"
+                                                                    Foreground="{DynamicResource AccentFrameBrush}"
+                                                                    Text="{Binding CountText}"
+                                                                    Visibility="{Binding HasClips, Converter={StaticResource BoolToVis}}" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <UniformGrid
+                                                x:Name="CalendarQuick"
+                                                Height="34"
+                                                Margin="0,6,0,0"
+                                                Columns="3">
+                                                <Button Margin="1.5,0" Click="JumpToday_Click" Content="Heute" FontSize="12" Style="{StaticResource DateCell}" />
+                                                <Button Margin="1.5,0" Click="JumpWeek_Click" Content="Vor 1 Woche" FontSize="12" Style="{StaticResource DateCell}" />
+                                                <Button Margin="1.5,0" Click="JumpMonth_Click" Content="Vor 1 Monat" FontSize="12" Style="{StaticResource DateCell}" />
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
                         <Button
                             Margin="10,0,0,0"
                             Click="SelectMode_Click"
@@ -853,6 +1071,56 @@
                 FontWeight="SemiBold"
                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                 Text="KATEGORIEN" />
+            <!-- Tag, zu dem über die Suche gesprungen wurde: Tag davor / danach / fertig -->
+            <Border
+                x:Name="JumpChip"
+                Height="30"
+                Margin="0,0,10,0"
+                Padding="2,0"
+                VerticalAlignment="Center"
+                Background="{DynamicResource AccentSoftBrush}"
+                BorderBrush="{DynamicResource AccentFrameBrush}"
+                BorderThickness="1"
+                CornerRadius="15"
+                Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <Button
+                        x:Name="JumpOlder"
+                        Width="28"
+                        Height="24"
+                        Background="Transparent"
+                        Click="JumpOlder_Click"
+                        Style="{StaticResource DateCell}"
+                        ToolTip="Tag davor">
+                        <ui:SymbolIcon FontSize="14" Symbol="ChevronLeft24" />
+                    </Button>
+                    <TextBlock
+                        x:Name="JumpText"
+                        Margin="4,0"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Button
+                        x:Name="JumpNewer"
+                        Width="28"
+                        Height="24"
+                        Background="Transparent"
+                        Click="JumpNewer_Click"
+                        Style="{StaticResource DateCell}"
+                        ToolTip="Tag danach">
+                        <ui:SymbolIcon FontSize="14" Symbol="ChevronRight24" />
+                    </Button>
+                    <Button
+                        Width="28"
+                        Height="24"
+                        Background="Transparent"
+                        Click="JumpEnd_Click"
+                        Style="{StaticResource DateCell}"
+                        ToolTip="Fertig">
+                        <ui:SymbolIcon FontSize="13" Symbol="Dismiss24" />
+                    </Button>
+                </StackPanel>
+            </Border>
             <!-- Chips werden im Code gefüllt; danach "+" und das Menü der gewählten Kategorie -->
             <WrapPanel x:Name="CategoryChips" VerticalAlignment="Center" Orientation="Horizontal" />
         </DockPanel>

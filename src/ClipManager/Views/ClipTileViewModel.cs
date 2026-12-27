@@ -186,6 +186,22 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    private bool _isJumpDay;
+
+    /// <summary>Clip vom Tag, zu dem über die Suche gesprungen wurde: bleibt dünn umrandet.</summary>
+    public bool IsJumpDay
+    {
+        get => _isJumpDay;
+        set
+        {
+            if (_isJumpDay != value)
+            {
+                _isJumpDay = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     private GameIcon? _gameIcon;
 
     /// <summary>Icon des Spiels links neben Name und Infos (null = kein Spiel erkannt oder Icons aus).</summary>
