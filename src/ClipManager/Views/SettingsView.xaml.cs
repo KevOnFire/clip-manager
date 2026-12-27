@@ -77,12 +77,20 @@ public partial class SettingsView : UserControl
         SectionScroller.ScrollToTop();
     }
 
-    /// <summary>Texte und Schalter liest man schmal besser. Der Mixer dagegen nimmt sich allen Platz, den es gibt.</summary>
+    /// <summary>
+    /// Die Bereiche nutzen die ganze Breite (zwei Spalten, siehe <see cref="ColumnsPanel"/>), aber nicht endlos: Sonst stehen
+    /// Text und Schalter zu weit auseinander. Der Mixer nimmt sich allen Platz, die Seite „Mit OBS“ bleibt schmal.
+    /// </summary>
     private void FitContent()
     {
-        var wide = Recording.OwnRecorder.IsOn && SecObs.Visibility == Visibility.Visible && SectionScroller.ActualWidth > 0;
-        SectionContent.MaxWidth = wide ? 2300 : 760;
-        SectionContent.Width = wide ? Math.Min(2300, Math.Max(400, SectionScroller.ActualWidth - 32)) : double.NaN;
+        if (SectionScroller.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var max = SecObs.Visibility != Visibility.Visible ? 1800 : Recording.OwnRecorder.IsOn ? 2300 : 760;
+        SectionContent.MaxWidth = max;
+        SectionContent.Width = max == 760 ? double.NaN : Math.Min(max, Math.Max(400, SectionScroller.ActualWidth - 32));
     }
 
     /// <summary>Die Einblendung lässt sich auch auf der Seite „Aufnahme“ ändern. Alte Werte hier würden sie beim Speichern zurückdrehen.</summary>
@@ -115,7 +123,11 @@ public partial class SettingsView : UserControl
     private static void AnimateSection(StackPanel section)
     {
         var delay = 0;
-        foreach (UIElement child in section.Children)
+        // Bei zwei Spalten die Karten einzeln, erst links, dann rechts
+        var parts = section.Children.Cast<UIElement>().SelectMany(c => c is ColumnsPanel columns
+            ? columns.Children.OfType<Panel>().SelectMany(column => column.Children.Cast<UIElement>())
+            : [c]);
+        foreach (var child in parts)
         {
             if (child.Visibility != Visibility.Visible)
             {
@@ -138,7 +150,7 @@ public partial class SettingsView : UserControl
             FolderList.ItemsSource = s.ClipFolders.ToList();
             SubfoldersSwitch.IsChecked = s.ScanSubfolders;
             GameIconsSwitch.IsChecked = s.GameIcons;
-            MarkAllSeenStatus.Visibility = Visibility.Collapsed;
+            MarkAllSeenRow.Hint = "Praktisch, wenn du viele alte Clips hinzugefügt hast.";
             BetaSwitch.IsChecked = s.BetaUpdates;
             ShowStartMenu();
             VideoColorsSwitch.IsChecked = s.CorrectVideoColors;
@@ -159,7 +171,7 @@ public partial class SettingsView : UserControl
             FreeLimitBox.Text = s.LimitFor(DiscordTier.Free).ToString();
             BasicLimitBox.Text = s.LimitFor(DiscordTier.NitroBasic).ToString();
             NitroLimitBox.Text = s.LimitFor(DiscordTier.Nitro).ToString();
-            FillTierCombo();
+            ShowTiers();
             DiscordNameBox.Text = s.DiscordName ?? string.Empty;
             FillDiscordChannels();
             _obsTracks.Refresh();
@@ -194,8 +206,8 @@ public partial class SettingsView : UserControl
         DiscordList.Children.Clear();
         foreach (var channel in DiscordChannels.All)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var remove = new Wpf.Ui.Controls.Button { Content = "Entfernen", Margin = new Thickness(8, 0, 0, 0) };
+            var row = new DockPanel();
+            var remove = ChannelButton("Entfernen", Wpf.Ui.Controls.SymbolRegular.Delete24);
             remove.Click += async (_, _) =>
             {
                 if (await DiscordChannels.RemoveAsync(channel))
@@ -203,7 +215,7 @@ public partial class SettingsView : UserControl
                     FillDiscordChannels();
                 }
             };
-            var edit = new Wpf.Ui.Controls.Button { Content = "Bearbeiten", Margin = new Thickness(8, 0, 0, 0) };
+            var edit = ChannelButton("Bearbeiten", Wpf.Ui.Controls.SymbolRegular.Edit24);
             edit.Click += (_, _) =>
             {
                 DiscordChannels.Edit(channel, Window.GetWindow(this));
@@ -213,17 +225,27 @@ public partial class SettingsView : UserControl
             DockPanel.SetDock(edit, Dock.Right);
             row.Children.Add(remove);
             row.Children.Add(edit);
-            var server = channel.Server.Length > 0 ? $" · {channel.Server}" : string.Empty;
-            var text = new TextBlock
-            {
-                Text = $"{channel.Label}{server} · max. {channel.ExportLimitMb} MB",
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
-            row.Children.Add(text);
-            DiscordList.Children.Add(row);
+            var name = new TextBlock { Text = channel.Label, TextTrimming = TextTrimming.CharacterEllipsis };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            var server = channel.Server.Length > 0 ? $"{channel.Server} · " : string.Empty;
+            var details = new TextBlock { Text = $"{server}bis {channel.ExportLimitMb} MB", FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+            details.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            row.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, details } });
+            DiscordList.Children.Add(new Border { Style = (Style)FindResource("PathBox"), Child = row });
         }
+    }
+
+    /// <summary>Kleiner Knopf nur mit Symbol, der Text steht im Tooltip.</summary>
+    private static Wpf.Ui.Controls.Button ChannelButton(string text, Wpf.Ui.Controls.SymbolRegular symbol)
+    {
+        var button = new Wpf.Ui.Controls.Button
+        {
+            Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = symbol },
+            Margin = new Thickness(6, 0, 0, 0),
+            ToolTip = text,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, text);
+        return button;
     }
 
     private void DiscordName_TextChanged(object sender, TextChangedEventArgs e)
@@ -244,28 +266,38 @@ public partial class SettingsView : UserControl
         FillDiscordChannels();
     }
 
-    private void FillTierCombo()
+    /// <summary>Kacheln der Discord-Stufen: gewählte Stufe und ihre Limits.</summary>
+    private void ShowTiers()
     {
         var s = App.Settings;
-        TierCombo.ItemsSource = new[]
+        FreeLimitText.Text = $"bis {s.LimitFor(DiscordTier.Free)} MB";
+        BasicLimitText.Text = $"bis {s.LimitFor(DiscordTier.NitroBasic)} MB";
+        NitroLimitText.Text = $"bis {s.LimitFor(DiscordTier.Nitro)} MB";
+        (s.Tier switch
         {
-            new TierItem(DiscordTier.Free, $"Kein Nitro ({s.LimitFor(DiscordTier.Free)} MB)"),
-            new TierItem(DiscordTier.NitroBasic, $"Nitro Basic ({s.LimitFor(DiscordTier.NitroBasic)} MB)"),
-            new TierItem(DiscordTier.Nitro, $"Nitro ({s.LimitFor(DiscordTier.Nitro)} MB)"),
-        };
-        TierCombo.DisplayMemberPath = nameof(TierItem.Label);
-        TierCombo.SelectedIndex = (int)s.Tier;
+            DiscordTier.Nitro => NitroTile,
+            DiscordTier.NitroBasic => BasicTile,
+            _ => FreeTile,
+        }).IsChecked = true;
     }
 
-    private void TierCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Tier_Checked(object sender, RoutedEventArgs e)
     {
-        if (_loading || TierCombo.SelectedItem is not TierItem item)
+        if (_loading)
         {
             return;
         }
 
-        App.Settings.Tier = item.Tier;
+        App.Settings.Tier = sender == NitroTile ? DiscordTier.Nitro : sender == BasicTile ? DiscordTier.NitroBasic : DiscordTier.Free;
         App.SaveSettings();
+    }
+
+    /// <summary>Die Felder für die Limits braucht man fast nie, deshalb erst auf Knopfdruck.</summary>
+    private void Limits_Click(object sender, RoutedEventArgs e)
+    {
+        var show = LimitsPanel.Visibility != Visibility.Visible;
+        LimitsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        LimitsButton.Content = show ? "Fertig" : "Limits ändern …";
     }
 
     private void LimitBox_LostFocus(object sender, RoutedEventArgs e)
@@ -279,7 +311,7 @@ public partial class SettingsView : UserControl
         _loading = true;
         try
         {
-            FillTierCombo();
+            ShowTiers();
         }
         finally
         {
@@ -300,7 +332,7 @@ public partial class SettingsView : UserControl
     private void MarkAllSeen_Click(object sender, RoutedEventArgs e)
     {
         MarkAllSeenRequested?.Invoke(this, EventArgs.Empty);
-        MarkAllSeenStatus.Visibility = Visibility.Visible;
+        MarkAllSeenRow.Hint = "✓ Fertig, alle Clips sind gelesen.";
     }
 
     private void AddFolder_Click(object sender, RoutedEventArgs e)
@@ -313,7 +345,7 @@ public partial class SettingsView : UserControl
 
     private void RemoveFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (FolderList.SelectedItem is not string folder)
+        if (sender is not FrameworkElement { Tag: string folder })
         {
             return;
         }
@@ -388,12 +420,11 @@ public partial class SettingsView : UserControl
         }
 
         Sam2Progress.Visibility = Visibility.Collapsed;
-        Sam2StatusText.Visibility = Visibility.Visible;
-        Sam2StatusText.Text = App.Settings.Sam2Tracking && installed
-            ? "SAM 2 ist an. Beim Verfolgen nimmt Clippy jetzt SAM 2."
+        Sam2Row.Hint = App.Settings.Sam2Tracking && installed
+            ? "An. Der automatische Zoom verfolgt jetzt mit SAM 2."
             : installed
-                ? "SAM 2 ist heruntergeladen, aber aus. Verfolgt wird mit der kleinen KI."
-                : "Verfolgt wird mit der kleinen, schnellen KI.";
+                ? "Heruntergeladen, aber aus. Verfolgt wird mit der kleinen KI."
+                : "Für den automatischen Zoom. Lädt einmal rund 190 MB.";
     }
 
     private async void Sam2Info_Click(object sender, RoutedEventArgs e) =>
@@ -452,13 +483,12 @@ public partial class SettingsView : UserControl
         Sam2RemoveButton.Visibility = Visibility.Collapsed;
         Sam2Progress.Visibility = Visibility.Visible;
         Sam2Progress.Value = 0;
-        Sam2StatusText.Visibility = Visibility.Visible;
         var totalMb = Sam2Models.TotalBytes / 1024.0 / 1024;
-        Sam2StatusText.Text = "Lade SAM 2 …";
+        Sam2Row.Hint = "Lade SAM 2 …";
         var progress = new Progress<double>(p =>
         {
             Sam2Progress.Value = p;
-            Sam2StatusText.Text = $"Lade SAM 2 … {p * totalMb:0} von {totalMb:0} MB (Schalter aus = abbrechen)";
+            Sam2Row.Hint = $"Lade SAM 2 … {p * totalMb:0} von {totalMb:0} MB (Schalter aus = abbrechen)";
         });
         try
         {
@@ -690,7 +720,8 @@ public partial class SettingsView : UserControl
     {
         CheckFfmpegButton.IsEnabled = false;
         FfmpegStatusText.Text = "Wird geprüft …";
-        FfmpegPathText.Text = string.Empty;
+        FfmpegRow.Hint = string.Empty;
+        FfmpegRow.ToolTip = null;
         NvidiaText.Text = "…";
         AmdText.Text = "…";
 
@@ -699,14 +730,15 @@ public partial class SettingsView : UserControl
             var paths = App.LocateFfmpeg();
             var status = await new FfmpegProbe(App.ProcessRunner).CheckAsync(paths);
 
-            FfmpegStatusText.Text = status.Found
-                ? $"✓ Gefunden, Version {status.Version}"
+            FfmpegStatusText.Text = status.Found ? "✓ Bereit" : "✗ Fehlt";
+            FfmpegRow.Hint = status.Found
+                ? $"Version {status.Version}"
                 : App.RunsFromTempFolder
-                    ? "✗ Das Programm wurde direkt aus der ZIP-Datei gestartet. Bitte die ZIP erst komplett entpacken (Rechtsklick → Alle extrahieren) und dann die ClipManager.exe im entpackten Ordner starten."
-                    : $"✗ {status.Error} Im Ordner \"{App.AppDirectory}\" muss ein Unterordner \"ffmpeg\" mit ffmpeg.exe liegen.";
-            FfmpegPathText.Text = status.Paths?.Ffmpeg ?? "–";
-            NvidiaText.Text = Describe(status.Nvidia);
-            AmdText.Text = Describe(status.Amd);
+                    ? "Das Programm wurde direkt aus der ZIP-Datei gestartet. Bitte die ZIP erst komplett entpacken (Rechtsklick → Alle extrahieren) und dann die ClipManager.exe im entpackten Ordner starten."
+                    : $"{status.Error} Im Ordner \"{App.AppDirectory}\" muss ein Unterordner \"ffmpeg\" mit ffmpeg.exe liegen.";
+            FfmpegRow.ToolTip = status.Paths?.Ffmpeg;
+            NvidiaText.Text = status.Found ? Describe(status.Nvidia) : "–";
+            AmdText.Text = status.Found ? Describe(status.Amd) : "–";
         }
         finally
         {
@@ -716,9 +748,9 @@ public partial class SettingsView : UserControl
 
     private static string Describe(GpuEncoderState state) => state switch
     {
-        GpuEncoderState.Available => "✓ Funktioniert",
-        GpuEncoderState.Unavailable => "✗ Keine passende Grafikkarte gefunden",
-        _ => "✗ Nicht in diesem FFmpeg enthalten",
+        GpuEncoderState.Available => "✓ Bereit",
+        GpuEncoderState.Unavailable => "Nicht gefunden",
+        _ => "Nicht in diesem FFmpeg",
     };
 
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
@@ -761,12 +793,12 @@ public partial class SettingsView : UserControl
         var forAll = StartMenu.IsForAllUsers;
         StartMenuSwitch.IsChecked = enabled;
         StartMenuSwitch.IsEnabled = !forAll && (enabled || !App.RunsFromTempFolder);
-        StartMenuHint.Text = enabled
-            ? "Zum Anheften: Windows-Taste drücken, „Clippy“ tippen, Rechtsklick auf Clippy, dann „An Start anheften“."
-                + (forAll ? " Der Eintrag gilt für alle Benutzer und kommt vom Installer." : string.Empty)
-            : App.RunsFromTempFolder
-                ? "Geht erst, wenn du die ZIP-Datei entpackt hast und Clippy von dort startest."
-                : "Einschalten, dann findet die Windows-Suche Clippy als Programm und du kannst es an Start anheften.";
+        StartMenuRow.Hint = !enabled && App.RunsFromTempFolder
+            ? "Geht erst, wenn du die ZIP-Datei entpackt hast und Clippy von dort startest."
+            : forAll
+                ? "Gilt für alle Benutzer und kommt vom Installer."
+                : "Dann findet die Windows-Suche Clippy als Programm.";
+        StartMenuRow.More = "An Start anheften: Windows-Taste drücken, „Clippy“ tippen, Rechtsklick auf Clippy, dann „An Start anheften“.";
     }
 
     private async void StartMenuSwitch_Changed(object sender, RoutedEventArgs e)
@@ -814,6 +846,15 @@ public partial class SettingsView : UserControl
     {
         var on = App.Settings.BetaUpdates;
         BetaCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+
+        // Ohne Beta-Karte wäre rechts fast alles leer: FFmpeg wandert dann rüber
+        var home = on ? AppLeft : AppRight;
+        if (FfmpegCard.Parent is Panel now && now != home)
+        {
+            now.Children.Remove(FfmpegCard);
+            home.Children.Insert(on ? home.Children.Count : 0, FfmpegCard);
+        }
+
         if (on)
         {
             _ = LoadBetasAsync();
@@ -1093,8 +1134,6 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private sealed record TierItem(DiscordTier Tier, string Label);
-
     // ---------- Design (Farbverlauf) ----------
 
     private System.Windows.Threading.DispatcherTimer? _themeSaveTimer;
@@ -1315,7 +1354,8 @@ public partial class SettingsView : UserControl
         ShowAccent();
         var theme = App.Settings.Theme;
         ThemePanel.Visibility = theme.Enabled ? Visibility.Visible : Visibility.Collapsed;
-        ThemePreview.Background = ThemeBrush.Create(theme);
+        ThemeAngleText.Text = $"{theme.Angle:0}°";
+        ThemeStrengthText.Text = $"{theme.ValidStrength() * 100:0} %";
 
         ThemePresetList.Children.Clear();
         foreach (var preset in ThemeSettings.Presets)
@@ -1409,8 +1449,7 @@ public partial class SettingsView : UserControl
                 theme.Colors = colors;
                 swatch.Template = SwatchTemplate(ToBrush(hex), false);
                 swatch.ToolTip = hex;
-                ThemePreview.Background = ThemeBrush.Create(theme);
-                (Window.GetWindow(this) as MainWindow)?.ApplyTheme(updateAccent: false);
+                        (Window.GetWindow(this) as MainWindow)?.ApplyTheme(updateAccent: false);
                 QueueAccent();
             },
             () => ThemeChanged(saveNow: true),

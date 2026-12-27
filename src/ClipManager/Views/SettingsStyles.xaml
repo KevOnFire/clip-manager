@@ -1,0 +1,186 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:ClipManager.Views"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!-- Bausteine der Einstellungen: Zeile mit Schalter rechts, kleines „i“, Ordner-Zeile, Auswahl-Kachel -->
+
+    <Style TargetType="local:InfoButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:InfoButton">
+                    <Grid>
+                        <local:InfoToggle
+                            x:Name="Knob"
+                            Width="26"
+                            Height="24"
+                            AutomationProperties.Name="Mehr dazu"
+                            Cursor="Hand"
+                            ToolTip="Mehr dazu">
+                            <local:InfoToggle.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border
+                                        x:Name="Bg"
+                                        Background="Transparent"
+                                        CornerRadius="12">
+                                        <ui:SymbolIcon
+                                            x:Name="Icon"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontSize="16"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Symbol="Info16" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#1FFFFFFF" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="#33FFFFFF" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </local:InfoToggle.Template>
+                        </local:InfoToggle>
+                        <Popup
+                            AllowsTransparency="True"
+                            IsOpen="{Binding IsChecked, ElementName=Knob}"
+                            Placement="Bottom"
+                            PlacementTarget="{Binding ElementName=Knob}"
+                            PopupAnimation="Fade"
+                            StaysOpen="False">
+                            <Border
+                                MaxWidth="400"
+                                Margin="0,4,12,12"
+                                Padding="14,11"
+                                Background="#F516121A"
+                                BorderBrush="{DynamicResource AccentLineBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <TextBlock
+                                    FontSize="14"
+                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                    Text="{TemplateBinding Text}"
+                                    TextWrapping="Wrap" />
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="local:SettingRow">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:SettingRow">
+                    <Border
+                        x:Name="Line"
+                        MinHeight="46"
+                        Padding="0,9"
+                        BorderBrush="#17FFFFFF"
+                        BorderThickness="0,1,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel
+                                x:Name="PART_Text"
+                                VerticalAlignment="Center"
+                                Background="Transparent">
+                                <DockPanel LastChildFill="False">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Left"
+                                        FontSize="14"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        Text="{TemplateBinding Title}"
+                                        TextWrapping="Wrap" />
+                                    <local:InfoButton
+                                        Margin="4,-3"
+                                        DockPanel.Dock="Left"
+                                        Text="{TemplateBinding More}" />
+                                </DockPanel>
+                                <TextBlock
+                                    x:Name="HintText"
+                                    Margin="0,2,0,0"
+                                    FontSize="13"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{TemplateBinding Hint}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ContentPresenter
+                                Grid.Column="1"
+                                Margin="16,0,0,0"
+                                VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsFirst" Value="True">
+                            <Setter TargetName="Line" Property="BorderThickness" Value="0" />
+                        </Trigger>
+                        <Trigger Property="Hint" Value="">
+                            <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Dunkle Zeile für einen Ordner oder Channel -->
+    <Style x:Key="PathBox" TargetType="Border">
+        <Setter Property="MinHeight" Value="46" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Padding" Value="12,6,7,6" />
+        <Setter Property="Background" Value="#33000000" />
+        <Setter Property="CornerRadius" Value="9" />
+    </Style>
+
+    <!-- Auswahl-Kachel (Discord-Stufe, Wunsch/Fehler/Lob): gewählt = Akzent-Rand -->
+    <Style x:Key="ChoiceRadio" TargetType="RadioButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid>
+                        <Border
+                            x:Name="Bg"
+                            Background="#47000000"
+                            BorderBrush="#21FFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="12" />
+                        <Border
+                            x:Name="Hover"
+                            Background="#14FFFFFF"
+                            CornerRadius="12"
+                            Visibility="Collapsed" />
+                        <ContentPresenter Margin="14,10" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

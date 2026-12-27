@@ -27,7 +27,7 @@ public partial class FeedbackCard : UserControl
         InitializeComponent();
         MessageInput.MaxLength = FeedbackSender.MaxTextLength;
         NameInput.MaxLength = FeedbackSender.MaxNameLength;
-        InfoText.Text = _pcInfo;
+        InfoRow.Hint = _pcInfo;
         ImageList.ItemsSource = _images;
         _images.CollectionChanged += (_, _) => ShowImages();
         WishTile.IsChecked = true;

@@ -10,6 +10,7 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
                 <ResourceDictionary Source="Views/GlassStyles.xaml" />
+                <ResourceDictionary Source="Views/SettingsStyles.xaml" />
                 <ResourceDictionary Source="Editor/SnapshotStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
