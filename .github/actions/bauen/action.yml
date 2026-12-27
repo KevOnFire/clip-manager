@@ -21,6 +21,10 @@ runs:
       shell: pwsh
       run: dotnet test tests/ClipManager.Core.Tests -c Release
 
+    - name: Tests der Aufnahme
+      shell: pwsh
+      run: dotnet test tests/ClippyRekorder.Tests -c Release
+
     - name: Tests der Feedback-Zwischenstelle
       shell: pwsh
       working-directory: feedback-worker

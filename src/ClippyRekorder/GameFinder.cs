@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ClippyRekorder.Native;
@@ -246,7 +245,7 @@ internal static partial class GameFinder
 
         if (!LibraryNames.TryGetValue(path, out var name))
         {
-            name = Clean(FromSteam(path) ?? FromEpic(path) ?? FromGog(path) ?? FolderAfter(path, GameFolders)?.Name);
+            name = GameName.Clean(FromSteam(path) ?? FromEpic(path) ?? FromGog(path) ?? FolderAfter(path, GameFolders)?.Name);
             LibraryNames[path] = name;
         }
 
@@ -357,40 +356,8 @@ internal static partial class GameFinder
     }
 
     /// <summary>Unbekanntes Programm: Name aus den Datei-Eigenschaften, sonst Fenstertitel, sonst exe.</summary>
-    private static string GuessName(string path, string title)
-    {
-        var product = Try(() => FileVersionInfo.GetVersionInfo(path).ProductName);
-        var exe = Path.GetFileNameWithoutExtension(path).Replace("-Win64-Shipping", "", StringComparison.OrdinalIgnoreCase).Replace('_', ' ');
-        return Clean(product is null || EngineNames().IsMatch(product) ? null : product) ?? Clean(title) ?? exe;
-    }
-
-    /// <summary>Macht daraus einen Namen, der auch als Dateiname geht.</summary>
-    private static string? Clean(string? name)
-    {
-        if (name is null)
-        {
-            return null;
-        }
-
-        var text = new StringBuilder();
-        foreach (var letter in name)
-        {
-            if (letter is not ('®' or '™' or '©'))
-            {
-                text.Append(Path.GetInvalidFileNameChars().Contains(letter) ? ' ' : letter);
-            }
-        }
-
-        var clean = Spaces().Replace(text.ToString(), " ").Trim(' ', '.');
-        return clean.Length == 0 ? null : clean.Length <= 60 ? clean : clean[..60].Trim(' ', '.');
-    }
-
-    // Steht in den Datei-Eigenschaften, wenn der Entwickler nichts eingetragen hat
-    [GeneratedRegex("Unreal|UE4|UE5|BootstrapPackagedGame|Unity|Java|Electron|Godot|Windows", RegexOptions.IgnoreCase)]
-    private static partial Regex EngineNames();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
+    private static string GuessName(string path, string title) =>
+        GameName.Guess(Try(() => FileVersionInfo.GetVersionInfo(path).ProductName), title, Path.GetFileNameWithoutExtension(path));
 
     private static unsafe bool IsFullscreen(nint window, Win32.Rect area)
     {
