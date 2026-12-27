@@ -65,7 +65,7 @@ Nimmt Clippy selbst auf, oder mit dem mitgelieferten OBS-Skript, heißen neue Cl
 `Replay 2026-12-11 20-15-03.mp4` wird zu `Valorant 2026-12-11 20-15-03.mp4`
 
 - **Welche Spiele?** Das Skript nimmt das Programm, das OBS per Spielaufnahme erfasst. Bekannte Spiele haben einen festen Namen, bei allen anderen kommt er aus dem Fenstertitel.
-- **In der Bibliothek:** Oben unter **Alle Spiele** wählst du ein Spiel aus oder suchst danach.
+- **In der Bibliothek:** Oben unter **Alle Spiele** wählst du ein Spiel aus oder suchst danach. Tippst du ins Suchfeld ein Datum („12.11.“, „gestern“) oder nimmst den Kalender darin, springt die Liste zu den Clips von diesem Tag.
 - **Ältere Clips:** Auch Dateinamen von SteelSeries und NVIDIA werden erkannt, wenn das Spiel vor dem Datum steht.
 - **Nicht oder falsch erkannt?** Rechtsklick auf den Clip → **Spiel zuordnen**. Die Datei selbst bleibt, wie sie ist.
 

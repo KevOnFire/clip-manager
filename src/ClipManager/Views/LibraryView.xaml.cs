@@ -56,6 +56,7 @@ public partial class LibraryView : UserControl
         {
             _resizeTimer.Stop();
             _resizeTimer.Start();
+            FitSearchBox();
         };
         _resizeTimer.Tick += (_, _) =>
         {
@@ -78,6 +79,7 @@ public partial class LibraryView : UserControl
         PreviewMouseLeftButtonUp += (_, _) => EndDragSelect();
         _previewTimer.Tick += (_, _) => UpdatePreviewProgress();
         FillShowBar(null);
+        WatchDatePopup();
     }
 
     /// <summary>Einstellungen öffnen (Zahnrad oben rechts in der Glas-Leiste).</summary>
@@ -225,7 +227,8 @@ public partial class LibraryView : UserControl
 
     private void ApplyFilter(bool resetPage)
     {
-        _filtered = LibraryQuery.Apply(_allClips, CurrentFilter(), _favorites, _durations, _edited, _names, _hidden, _games);
+        _filtered = QueryClips();
+        ApplyJump(filterChanged: resetPage);
         UpdateTabCounts();
         if (resetPage)
         {
@@ -328,6 +331,8 @@ public partial class LibraryView : UserControl
             focus.IsFlashing = true;
         }
 
+        MarkJumpTiles(tiles);
+
         // Kacheln, die vorher nicht zu sehen waren, gestaffelt einblenden (Seitenwechsel, Filter);
         // beim bloßen Neu-Einlesen bleiben die schon sichtbaren ruhig.
         var index = 0;
@@ -401,6 +406,8 @@ public partial class LibraryView : UserControl
             tile.SelectionMode = _selecting;
             tile.IsSelected = _selected.Contains(path);
         }
+
+        MarkJumpTiles(current);
 
         // Schnitte geändert (z. B. im Editor den Anfang verschoben): Vorschaubild vom neuen Anfang holen
         var changed = current.Where(t => !t.KeptRanges.SequenceEqual(KeptOf(t.Clip, t.Info?.Duration))).ToList();
@@ -936,12 +943,6 @@ public partial class LibraryView : UserControl
         {
             ApplyFilter(resetPage: true);
         }
-    }
-
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        _searchTimer.Stop();
-        _searchTimer.Start();
     }
 
     private void PrevPage_Click(object sender, RoutedEventArgs e)
