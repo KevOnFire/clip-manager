@@ -63,10 +63,8 @@ public static class RecordingPresets
         }
 
         // Bei fester Qualität steht oft noch eine Bitrate daneben, die gar nicht gilt
-        return rate is not ("CQP" or "CQ" or "CRF" or "ICQ" or "LA_ICQ" or "CQVBR" or "QVBR") && Number("bitrate") is { } bitrate ? $"{rate} {(bitrate / 1000).ToString("0.#", German)} Mbit/s".Trim() : rate.Length > 0 ? rate : "Standard";
+        return rate is not ("CQP" or "CQ" or "CRF" or "ICQ" or "LA_ICQ" or "CQVBR" or "QVBR") && Number("bitrate") is { } bitrate ? $"{rate} {(bitrate / 1000).ToString("0.#", Translation.Culture)} Mbit/s".Trim() : rate.Length > 0 ? rate : Tr("Standard", "Default");
     }
-
-    private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>Ton eines Programms, gefunden über die exe: Titel und Fenster dürfen sich ändern.</summary>
     public static JsonObject Program(ObsApp app) => new()

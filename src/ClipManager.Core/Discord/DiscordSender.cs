@@ -37,14 +37,17 @@ public sealed class DiscordSender(HttpClient http, Func<TimeSpan, CancellationTo
     /// <summary>So lang darf der Absender-Name sein.</summary>
     public const int MaxNameLength = 80;
 
-    private const string BadName = "Discord erlaubt deinen Absender-Namen nicht. Ändere ihn in den Einstellungen unter Export → Discord-Channels.";
+    private static string BadName => Tr("Discord erlaubt deinen Absender-Namen nicht. Ändere ihn in den Einstellungen unter Export → Discord-Channels.",
+        "Discord doesn't allow your sender name. Change it in Settings under Export → Discord channels.");
 
     private const int MaxTitleLength = 100;
     private const int MaxRateLimitRetries = 3;
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(60);
 
-    private const string NoConnection = "Keine Verbindung zu Discord. Prüf dein Internet und versuch es nochmal.";
-    private const string Aborted = "Die Verbindung ist beim Senden abgebrochen. Schau kurz im Channel nach, ob der Clip angekommen ist, bevor du ihn nochmal schickst.";
+    private static string NoConnection => Tr("Keine Verbindung zu Discord. Prüf dein Internet und versuch es nochmal.",
+        "Can't reach Discord. Check your internet and try again.");
+    private static string Aborted => Tr("Die Verbindung ist beim Senden abgebrochen. Schau kurz im Channel nach, ob der Clip angekommen ist, bevor du ihn nochmal schickst.",
+        "The connection dropped while sending. Check the channel to see if the clip arrived before you send it again.");
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
 
@@ -112,7 +115,8 @@ public sealed class DiscordSender(HttpClient http, Func<TimeSpan, CancellationTo
         var channel = json == null ? null : Text(json.RootElement, "channel_id");
         if (id == null || channel == null)
         {
-            throw new DiscordException("Discord hat komisch geantwortet. Schau kurz im Channel nach, ob der Clip angekommen ist.");
+            throw new DiscordException(Tr("Discord hat komisch geantwortet. Schau kurz im Channel nach, ob der Clip angekommen ist.",
+                "Discord gave a strange answer. Check the channel to see if the clip arrived."));
         }
 
         progress?.Report(1);
@@ -221,12 +225,14 @@ public sealed class DiscordSender(HttpClient http, Func<TimeSpan, CancellationTo
             }
             catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new DiscordException("Die fertige Datei ist nicht mehr da. Mach den Clip bitte nochmal.");
+                throw new DiscordException(Tr("Die fertige Datei ist nicht mehr da. Mach den Clip bitte nochmal.",
+                    "The finished file is gone. Please export the clip again."));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Error($"Datei für Discord nicht lesbar ({ex.GetType().Name})");
-                throw new DiscordException("Die fertige Datei wird gerade von einem anderen Programm benutzt. Versuch es gleich nochmal.");
+                throw new DiscordException(Tr("Die fertige Datei wird gerade von einem anderen Programm benutzt. Versuch es gleich nochmal.",
+                    "Another program is using the finished file right now. Try again in a moment."));
             }
 
             try
@@ -280,17 +286,23 @@ public sealed class DiscordSender(HttpClient http, Func<TimeSpan, CancellationTo
         {
             _ when code == 40005 => TooLarge,
             HttpStatusCode.RequestEntityTooLarge => TooLarge,
-            HttpStatusCode.NotFound when code == 10003 => "Den Thread oder Channel gibt es nicht mehr.",
+            HttpStatusCode.NotFound when code == 10003 => Tr("Den Thread oder Channel gibt es nicht mehr.",
+                "That thread or channel no longer exists."),
             HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                "Discord nimmt den Link nicht mehr an. Wahrscheinlich wurde der Webhook gelöscht. Leg in Discord einen neuen an und trag ihn hier ein.",
+                Tr("Discord nimmt den Link nicht mehr an. Wahrscheinlich wurde der Webhook gelöscht. Leg in Discord einen neuen an und trag ihn hier ein.",
+                    "Discord no longer accepts the link. The webhook was probably deleted. Create a new one in Discord and enter it here."),
             HttpStatusCode.BadRequest when IsNameError(answer.Text) => BadName,
-            HttpStatusCode.TooManyRequests => "Gerade zu viel an Discord geschickt. Warte kurz und versuch es nochmal.",
-            >= HttpStatusCode.InternalServerError => "Discord hat gerade Probleme. Versuch es gleich nochmal.",
-            _ => $"Discord hat den Clip nicht angenommen (Fehler {(int)answer.Status}{(code == null ? string.Empty : $"/{code}")}).",
+            HttpStatusCode.TooManyRequests => Tr("Gerade zu viel an Discord geschickt. Warte kurz und versuch es nochmal.",
+                "Too much sent to Discord just now. Wait a moment and try again."),
+            >= HttpStatusCode.InternalServerError => Tr("Discord hat gerade Probleme. Versuch es gleich nochmal.",
+                "Discord is having problems right now. Try again in a moment."),
+            _ => Tr($"Discord hat den Clip nicht angenommen (Fehler {(int)answer.Status}{(code == null ? string.Empty : $"/{code}")}).",
+                $"Discord didn't accept the clip (error {(int)answer.Status}{(code == null ? string.Empty : $"/{code}")})."),
         });
     }
 
-    private const string TooLarge = "Der Clip ist für diesen Server zu groß. Stell beim Channel ein kleineres Limit ein.";
+    private static string TooLarge => Tr("Der Clip ist für diesen Server zu groß. Stell beim Channel ein kleineres Limit ein.",
+        "The clip is too big for this server. Set a smaller limit for the channel.");
 
     private static bool IsNameError(string body)
     {

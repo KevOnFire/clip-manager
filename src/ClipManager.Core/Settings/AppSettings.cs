@@ -6,6 +6,9 @@ public sealed class AppSettings
     /// <summary>Ordner, in denen OBS die Clips speichert.</summary>
     public List<string> ClipFolders { get; set; } = new();
 
+    /// <summary>Fest gewählte Sprache ("de" oder "en"). Null = wie Windows, siehe <see cref="Translation"/>.</summary>
+    public string? Language { get; set; }
+
     /// <summary>Wohin Exporte gespeichert werden. Leer = Standardordner.</summary>
     public string? ExportFolder { get; set; }
 
@@ -36,7 +39,7 @@ public sealed class AppSettings
             return titleFromFile;
         }
 
-        return index == 0 && trackCount > 1 ? "Spur 1 (Mix)" : $"Spur {index + 1}";
+        return index == 0 && trackCount > 1 ? Tr("Spur 1 (Mix)", "Track 1 (mix)") : Tr($"Spur {index + 1}", $"Track {index + 1}");
     }
 
     /// <summary>Auch Unterordner der Clip-Ordner nach Clips durchsuchen.</summary>

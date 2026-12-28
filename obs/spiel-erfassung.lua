@@ -7,7 +7,7 @@
 --
 -- Einbinden: OBS -> Werkzeuge -> Skripte -> "+" -> diese Datei auswählen.
 -- Anzeige:
---   * im Skript-Fenster rechts (Knopf "Aktualisieren"),
+--   * im Skript-Fenster rechts (Knopf tr("Aktualisieren", "Refresh")),
 --   * auf Wunsch in einer Text-Quelle (wird laufend aktualisiert),
 --   * im Skript-Protokoll (jeder Wechsel mit Uhrzeit),
 --   * Warnton, wenn ein Programm aus der Warnliste erfasst wird (z.B. Clippy),
@@ -49,9 +49,16 @@ local warn_list = "ClipManager.exe"
 local warn_sound = true
 local rename_clips = true
 
+-- Sprache wie in OBS: Deutsch, sonst Englisch
+local function tr(german, english)
+    local ok, locale = pcall(function() return obs.obs_get_locale() end)
+    if ok and type(locale) == "string" and locale:sub(1, 2) ~= "de" then return english end
+    return german
+end
+
 -- Zustand
 local last_key = nil          -- letzter Stand (um Wechsel zu erkennen)
-local status_text = "Noch nichts geprüft."
+local status_text = tr("Noch nichts geprüft.", "Nothing checked yet.")
 local history = {}            -- letzte Wechsel (neueste oben)
 
 local function wide(str)
@@ -252,7 +259,7 @@ local function describe(e)
     local s = e.name .. ": " .. (e.exe ~= "" and e.exe or "?")
     if e.title ~= "" then s = s .. "  (" .. e.title .. ")" end
     if not e.audio then s = s .. "  [Audio erfassen ist aus]" end
-    if is_warned(e.exe) then s = "⚠ " .. s .. "  ← FALSCHES PROGRAMM" end
+    if is_warned(e.exe) then s = "⚠ " .. s .. tr("  ← FALSCHES PROGRAMM", "  ← WRONG PROGRAM") end
     return s
 end
 
@@ -284,7 +291,7 @@ local function check()
         if e.hooked and is_warned(e.exe) then warned = true end
     end
     if #caps == 0 then
-        lines = { "Keine Spielaufnahme-Quelle gefunden." }
+        lines = { tr("Keine Spielaufnahme-Quelle gefunden.", "No game capture source found.") }
     end
     status_text = table.concat(lines, "\n")
 
@@ -303,7 +310,7 @@ local function check()
         last_game = { exe = game.exe, title = game.title, time = os.time() }
     end
     check_start(game)
-    set_text_source("Spiel-Ton: " .. status_text)
+    set_text_source(tr("Spiel-Ton: ", "Game audio: ") .. status_text)
     if audio_from ~= nil then
         write_status("capturing", audio_from.exe, audio_from.title)
     else
@@ -627,11 +634,16 @@ end
 -- ---------------------------------------------------------------- OBS-Teil
 
 function script_description()
-    return "<b>Spiel-Erfassung</b><br>Zeigt, welches Programm die Spielaufnahme " ..
+    return tr("<b>Spiel-Erfassung</b><br>Zeigt, welches Programm die Spielaufnahme " ..
            "(\"Beliebige Vollbildanwendung erfassen\" + \"Audio erfassen\") gerade erfasst – " ..
            "Bild und Ton kommen von diesem Programm.<br>" ..
            "Warnt mit einem Ton, wenn ein Programm aus der Warnliste erfasst wird.<br>" ..
-           "Benennt gespeicherte Clips nach dem Spiel (\"Valorant 2026-12-11 20-15-03\")."
+           "Benennt gespeicherte Clips nach dem Spiel (\"Valorant 2026-12-11 20-15-03\").",
+           "<b>Game capture</b><br>Shows which program the game capture " ..
+           "(\"Capture any fullscreen application\" + \"Capture audio\") is capturing right now – " ..
+           "video and audio come from this program.<br>" ..
+           "Warns with a sound if a program from the warning list is captured.<br>" ..
+           "Names saved clips after the game (\"Valorant 2026-12-11 20-15-03\").")
 end
 
 local status_prop = nil
@@ -640,27 +652,27 @@ local history_prop = nil
 local function refresh_props()
     check()
     if status_prop ~= nil then
-        obs.obs_property_set_description(status_prop, "Gerade erfasst:\n" .. status_text)
+        obs.obs_property_set_description(status_prop, tr("Gerade erfasst:", "Capturing now:") .. "\n" .. status_text)
     end
     if history_prop ~= nil then
         local h = #history > 0 and table.concat(history, "\n") or "–"
-        obs.obs_property_set_description(history_prop, "Letzte Wechsel:\n" .. h)
+        obs.obs_property_set_description(history_prop, tr("Letzte Wechsel:", "Recent changes:") .. "\n" .. h)
     end
 end
 
 function script_properties()
     local props = obs.obs_properties_create()
 
-    status_prop = obs.obs_properties_add_text(props, "status", "Gerade erfasst: …", obs.OBS_TEXT_INFO)
-    obs.obs_properties_add_button(props, "refresh", "Aktualisieren", function()
+    status_prop = obs.obs_properties_add_text(props, "status", tr("Gerade erfasst: …", "Capturing now: …"), obs.OBS_TEXT_INFO)
+    obs.obs_properties_add_button(props, "refresh", tr("Aktualisieren", "Refresh"), function()
         refresh_props()
         return true
     end)
-    history_prop = obs.obs_properties_add_text(props, "history", "Letzte Wechsel: –", obs.OBS_TEXT_INFO)
+    history_prop = obs.obs_properties_add_text(props, "history", tr("Letzte Wechsel: –", "Recent changes: –"), obs.OBS_TEXT_INFO)
 
-    local list = obs.obs_properties_add_list(props, "text_source", "Anzeige in Text-Quelle",
+    local list = obs.obs_properties_add_list(props, "text_source", tr("Anzeige in Text-Quelle", "Show in text source"),
         obs.OBS_COMBO_TYPE_LIST, obs.OBS_COMBO_FORMAT_STRING)
-    obs.obs_property_list_add_string(list, "(keine)", "")
+    obs.obs_property_list_add_string(list, tr("(keine)", "(none)"), "")
     local sources = obs.obs_enum_sources()
     if sources ~= nil then
         for _, src in ipairs(sources) do
@@ -674,10 +686,11 @@ function script_properties()
     end
 
     obs.obs_properties_add_text(props, "warn_list",
-        "Warnliste (Programme, mit Komma getrennt)", obs.OBS_TEXT_DEFAULT)
-    obs.obs_properties_add_bool(props, "warn_sound", "Warnton abspielen")
+        tr("Warnliste (Programme, mit Komma getrennt)", "Warning list (programs, separated by commas)"), obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_bool(props, "warn_sound", tr("Warnton abspielen", "Play warning sound"))
     obs.obs_properties_add_bool(props, "rename_clips",
-        "Clips nach Spiel benennen (z.B. \"Valorant 2026-12-11 20-15-03\")")
+        tr("Clips nach Spiel benennen (z.B. \"Valorant 2026-12-11 20-15-03\")",
+            "Name clips after the game (e.g. \"Valorant 2026-12-11 20-15-03\")"))
 
     refresh_props()
     return props

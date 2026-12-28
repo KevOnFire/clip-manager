@@ -52,7 +52,7 @@ public partial class LinkPanel : UserControl
     {
         _link = link;
         LinkBox.Text = link.Url;
-        LifeText.Text = $"Der Link {SharedLinks.LifeText(link)}. Du findest ihn auch unter Einstellungen → Export.";
+        LifeText.Text = Tr($"Der Link {SharedLinks.LifeText(link)}. Du findest ihn auch unter Einstellungen → Export.", $"The link {SharedLinks.LifeText(link)}. You can also find it under Settings → Export.");
         Show(ResultPanel);
         Copy();
     }
@@ -67,8 +67,8 @@ public partial class LinkPanel : UserControl
         }
 
         NoticeHint.Text = Hours == ClipUploader.Forever
-            ? "Mit „Für immer“ bekommst du ihn danach nicht mehr gelöscht."
-            : "Er verschwindet nach der gewählten Zeit von selbst, früher löschen geht nicht.";
+            ? Tr("Mit „Für immer“ bekommst du ihn danach nicht mehr gelöscht.", "With “Forever”, you can't delete it afterwards.")
+            : Tr("Er verschwindet nach der gewählten Zeit von selbst, früher löschen geht nicht.", "It disappears by itself after the time you chose, you can't delete it earlier.");
         Show(NoticePanel);
     }
 
@@ -94,15 +94,15 @@ public partial class LinkPanel : UserControl
         }
 
         HourHint.Text = Hours == ClipUploader.Forever
-            ? "Höchstens 200 MB, größere Clips macht Clippy passend. Lässt sich danach nicht mehr löschen."
-            : "Höchstens 1 GB, größere Clips macht Clippy passend. Danach ist der Clip von selbst weg.";
+            ? Tr("Höchstens 200 MB, größere Clips macht Clippy passend. Lässt sich danach nicht mehr löschen.", "200 MB at most, Clippy shrinks larger clips to fit. Can't be deleted afterwards.")
+            : Tr("Höchstens 1 GB, größere Clips macht Clippy passend. Danach ist der Clip von selbst weg.", "1 GB at most, Clippy shrinks larger clips to fit. After that time the clip is gone by itself.");
 
         QualityPanel.Visibility = _exportedText != null ? Visibility.Visible : Visibility.Collapsed;
         QualityChips.Children.Clear();
         if (_exportedText != null)
         {
-            QualityChips.Children.Add(Chip($"Wie exportiert, {_exportedText}", !FullQuality, () => SelectQuality(false)));
-            QualityChips.Children.Add(Chip($"Volle Qualität, {_fullText}", FullQuality, () => SelectQuality(true)));
+            QualityChips.Children.Add(Chip(Tr($"Wie exportiert, {_exportedText}", $"As exported, {_exportedText}"), !FullQuality, () => SelectQuality(false)));
+            QualityChips.Children.Add(Chip(Tr($"Volle Qualität, {_fullText}", $"Full quality, {_fullText}"), FullQuality, () => SelectQuality(true)));
         }
     }
 
@@ -126,7 +126,9 @@ public partial class LinkPanel : UserControl
     }
 
     private void Copy() =>
-        ResultTitle.Text = _link != null && SharedLinks.Copy(_link) ? "✓ Link ist kopiert" : "✓ Link ist fertig (Kopieren hat nicht geklappt)";
+        ResultTitle.Text = _link != null && SharedLinks.Copy(_link) 
+            ? Tr("✓ Link ist kopiert", "✓ Link copied")
+            : Tr("✓ Link ist fertig (Kopieren hat nicht geklappt)", "✓ Link is ready (copying didn't work)");
 
     private void Start_Click(object sender, RoutedEventArgs e) => Start();
 

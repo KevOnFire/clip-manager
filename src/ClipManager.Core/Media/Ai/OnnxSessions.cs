@@ -9,7 +9,7 @@ namespace ClipManager.Core.Media.Ai;
 public static class OnnxSessions
 {
     /// <summary>Wo das zuletzt geöffnete Modell rechnet („Grafikkarte“ / „Prozessor“), fürs Log und die Anzeige.</summary>
-    public static string LastDevice { get; private set; } = "Prozessor";
+    public static string LastDevice { get; private set; } = Tr("Prozessor", "Processor");
 
     public static InferenceSession Open(string path, bool gpu = true)
     {
@@ -26,7 +26,7 @@ public static class OnnxSessions
                 };
                 options.AppendExecutionProvider_DML(0);
                 var session = new InferenceSession(path, options);
-                LastDevice = "Grafikkarte";
+                LastDevice = Tr("Grafikkarte", "Graphics card");
                 return session;
             }
             catch (Exception ex) when (ex is OnnxRuntimeException or EntryPointNotFoundException or DllNotFoundException or NotSupportedException)
@@ -36,7 +36,7 @@ public static class OnnxSessions
         }
 
         var cpu = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
-        LastDevice = "Prozessor";
+        LastDevice = Tr("Prozessor", "Processor");
         return new InferenceSession(path, cpu);
     }
 }

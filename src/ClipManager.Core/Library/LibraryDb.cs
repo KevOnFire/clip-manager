@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ClipManager.Core.Editing;
 using ClipManager.Core.Media;
+using ClipManager.Core.Storage;
 using Microsoft.Data.Sqlite;
 
 namespace ClipManager.Core.Library;
@@ -13,7 +14,32 @@ public sealed record ClipCategory(long Id, string Name);
 
 public sealed class LibraryDb
 {
+    /// <summary>SQLite sagt damit „Datei beschädigt“ und „das ist gar keine Datenbank“.</summary>
+    private const int SqliteCorrupt = 11, SqliteNotADatabase = 26;
+
     private readonly string _connectionString;
+
+    /// <summary>
+    /// Öffnet die Bibliothek beim Start. Ist die Datei kaputt, kommt sie beiseite (<see cref="DamagedFile"/>) und es geht mit einer leeren weiter,
+    /// sonst startete Clippy nie wieder. Bei allem anderen (gesperrt, kein Platz, keine Rechte) bleibt sie unangetastet und der Fehler kommt an.
+    /// </summary>
+    /// <returns>Die Bibliothek und, falls sie kaputt war, wo die alte Datei jetzt liegt.</returns>
+    public static (LibraryDb Db, string? Damaged) OpenOrStartOver(string filePath, DateTime now)
+    {
+        try
+        {
+            return (new LibraryDb(filePath), null);
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteCorrupt or SqliteNotADatabase)
+        {
+            Log.Error("Die Bibliothek ist kaputt", ex);
+        }
+
+        // Der Verbindungs-Vorrat hält die Datei sonst offen, dann ließe sie sich unter Windows nicht umbenennen
+        SqliteConnection.ClearAllPools();
+        var damaged = DamagedFile.PutAside(filePath, now, "-journal", "-wal", "-shm");
+        return (new LibraryDb(filePath), damaged);
+    }
 
     public LibraryDb(string filePath)
     {
@@ -445,7 +471,7 @@ public sealed class LibraryDb
         name = name.Trim();
         if (name.Length == 0)
         {
-            throw new ArgumentException("Name fehlt", nameof(name));
+            throw new ArgumentException(Tr("Name fehlt", "Name is missing"), nameof(name));
         }
 
         using var connection = Open();

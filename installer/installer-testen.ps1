@@ -85,6 +85,12 @@ $exe = Join-Path $appDir 'ClipManager.exe'
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clippy.lnk'
 $startmenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clippy.lnk'
 
+# 0) Auf Deutsch nur kurz ansehen, denn das Windows hier ist englisch und der Rest läuft deshalb auf Englisch
+$de = Start-Process $Setup -ArgumentList '/LANG=de' -PassThru
+Start-Sleep 6; Foto '0-deutsch'
+Get-Process | Where-Object { $_.ProcessName -like 'Clippy-Setup*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep 2
+
 # 1) Normale Installation, Seite für Seite mit Enter (= Standard-Knopf)
 Notiz "Installer: $Setup ($([math]::Round((Get-Item $Setup).Length / 1MB, 1)) MB)"
 $proc = Start-Process $Setup -PassThru
@@ -146,10 +152,22 @@ Pruefe ($null -ne $vorher) 'Mini-Programm läuft'
 # 2) Update wie der Update-Knopf: Desktop-Symbol vorher löschen, es darf nicht wiederkommen
 Remove-Item $desktop -ErrorAction SilentlyContinue
 Get-Process ClipManager -ErrorAction SilentlyContinue | Stop-Process -Force
+# Ein fremdes Programm hat noch eine DLL aus unserem Ordner geladen, wie ein Spiel oder das Snipping Tool nach der Aufnahme
+$haken = Get-ChildItem (Join-Path $appDir 'rekorder') -Recurse -Filter 'graphics-hook64.dll' | Select-Object -First 1
+$fremdCode = "Add-Type -Namespace C -Name L -MemberDefinition '[DllImport(""kernel32"", CharSet = CharSet.Unicode)] public static extern System.IntPtr LoadLibraryW(string p);'; " +
+    "[C.L]::LoadLibraryW('$($haken.FullName)') | Out-Null; Start-Sleep 600"
+$fremd = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($fremdCode)))
+function DllDrin { $fremd.Refresh(); @($fremd.Modules | Where-Object { $_.ModuleName -like 'graphics-hook64*' }).Count -gt 0 }
+for ($i = 0; $i -lt 20 -and -not (DllDrin); $i++) { Start-Sleep 1 }
+Pruefe (DllDrin) 'Fremdes Programm benutzt eine DLL aus dem Clippy-Ordner'
 $upd = Start-Process $Setup -ArgumentList '/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATE' -PassThru
 Start-Sleep 3; Foto '8-update-fortschritt'
 $upd.WaitForExit(180000) | Out-Null
 Pruefe ($upd.ExitCode -eq 0) "Update-Modus beendet (Code $($upd.ExitCode))"
+Pruefe (-not $fremd.HasExited) 'Fremdes Programm läuft nach dem Update weiter'
+Pruefe (Test-Path $haken.FullName) 'Benutzte DLL wurde erneuert'
+Pruefe (@(Get-ChildItem $haken.DirectoryName -Filter '*.clippy-alt*').Count -eq 1) 'Alte DLL liegt umbenannt daneben'
+$fremd | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 8
 $laeuft = Get-Process ClipManager -ErrorAction SilentlyContinue
 Pruefe ($null -ne $laeuft) 'Clippy startet nach dem Update von selbst'
@@ -171,7 +189,7 @@ New-Item -ItemType Directory -Force $dataDir | Out-Null
 Set-Content (Join-Path $dataDir 'test.txt') 'bleibt' -Encoding utf8
 $un = Start-Process (Join-Path $appDir 'unins000.exe') -PassThru
 Start-Sleep 4; Foto '10-deinstallieren'
-Taste '' 'j'                     # Ja, entfernen (Standard-Knopf ist dort Nein)
+Taste '' 'y'                     # Ja, entfernen (Standard-Knopf ist dort Nein)
 Start-Sleep 4; Foto '11-daten-frage'
 Taste '' '{ENTER}'               # Nein, behalten (Standard)
 for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }

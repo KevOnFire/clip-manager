@@ -38,7 +38,8 @@ internal static class VolumeDialog
         var dbSlider = AddDbSlider(panel, db);
         panel.Children.Add(new TextBlock
         {
-            Text = "Minus = leiser, plus = lauter. −6 dB ist etwa halb so laut, −20 dB fast weg.",
+            Text = Tr("Minus = leiser, plus = lauter. −6 dB ist etwa halb so laut, −20 dB fast weg.",
+                "Minus = quieter, plus = louder. −6 dB is about half as loud, −20 dB almost gone."),
             Opacity = 0.7,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -57,14 +58,15 @@ internal static class VolumeDialog
         panel.Children.Add(presets);
 
         // Ganz stumm (wie „Nur in … stumm schalten“), Kev 13.12.2026
-        var mute = new CheckBox { Content = "Ganz stumm schalten", Margin = new Thickness(0, -6, 0, 14), IsChecked = muted };
+        var mute = new CheckBox { Content = Tr("Ganz stumm schalten", "Mute completely"), Margin = new Thickness(0, -6, 0, 14), IsChecked = muted };
         panel.Children.Add(mute);
 
-        var inSlider = AddSlider(panel, "Übergang am Anfang", 0, 3, 0.05, fadeIn, FormatSeconds);
-        var outSlider = AddSlider(panel, "Übergang am Ende", 0, 3, 0.05, fadeOut, FormatSeconds);
+        var inSlider = AddSlider(panel, Tr("Übergang am Anfang", "Transition at the start"), 0, 3, 0.05, fadeIn, FormatSeconds);
+        var outSlider = AddSlider(panel, Tr("Übergang am Ende", "Transition at the end"), 0, 3, 0.05, fadeOut, FormatSeconds);
         panel.Children.Add(new TextBlock
         {
-            Text = "So lange dauert es, bis die neue Lautstärke erreicht ist (und wieder zurück). 0 = sofort.",
+            Text = Tr("So lange dauert es, bis die neue Lautstärke erreicht ist (und wieder zurück). 0 = sofort.",
+                "This is how long it takes to reach the new volume (and to go back). 0 = instantly."),
             Opacity = 0.7,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -74,9 +76,9 @@ internal static class VolumeDialog
         {
             Title = title,
             Content = panel,
-            PrimaryButtonText = "Übernehmen",
-            CloseButtonText = "Abbrechen",
-            SecondaryButtonText = "Wieder normal",
+            PrimaryButtonText = Tr("Übernehmen", "Apply"),
+            CloseButtonText = Tr("Abbrechen", "Cancel"),
+            SecondaryButtonText = Tr("Wieder normal", "Back to normal"),
             IsSecondaryButtonEnabled = current != null || muted,
         };
 
@@ -125,7 +127,8 @@ internal static class VolumeDialog
             TextAlignment = TextAlignment.Right,
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(4, 2, 4, 2),
-            ToolTip = $"dB eintippen ({DuckRange.MinDb:0} bis +{DuckRange.MaxDb:0}), Enter = übernehmen",
+            ToolTip = Tr($"dB eintippen ({DuckRange.MinDb:0} bis +{DuckRange.MaxDb:0}), Enter = übernehmen",
+                $"Type dB ({DuckRange.MinDb:0} to +{DuckRange.MaxDb:0}), Enter = apply"),
         };
         var unit = new TextBlock { Text = "dB", Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -134,7 +137,7 @@ internal static class VolumeDialog
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(right, Dock.Right);
         header.Children.Add(right);
-        header.Children.Add(new TextBlock { Text = "Lautstärke", VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = Tr("Lautstärke", "Volume"), VerticalAlignment = VerticalAlignment.Center });
 
         var slider = new Slider
         {
@@ -192,7 +195,7 @@ internal static class VolumeDialog
     }
 
     private static string FormatNumber(double db) =>
-        (db > 0 ? "+" : string.Empty) + Math.Round(db, 1).ToString("0.#", CultureInfo.GetCultureInfo("de-DE"));
+        (db > 0 ? "+" : string.Empty) + Math.Round(db, 1).ToString("0.#", Translation.Culture);
 
     private static Slider AddSlider(Panel panel, string label, double min, double max, double step, double value, Func<double, string> format)
     {
@@ -225,5 +228,5 @@ internal static class VolumeDialog
         db == 0 ? "0 dB (normal)" : (db > 0 ? "+" : "−") + Math.Abs(db).ToString("0.#", CultureInfo.InvariantCulture) + " dB";
 
     private static string FormatSeconds(double s) =>
-        s <= 0 ? "sofort" : s.ToString("0.00", CultureInfo.GetCultureInfo("de-DE")) + " s";
+        s <= 0 ? Tr("sofort", "instant") : s.ToString("0.00", Translation.Culture) + " s";
 }

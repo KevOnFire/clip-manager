@@ -19,7 +19,6 @@ namespace ClipManager.Recording;
 /// </summary>
 public partial class RecordingPage : UserControl
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private JsonObject? _catalog;
     private bool _busy;
@@ -48,8 +47,9 @@ public partial class RecordingPage : UserControl
         ObsTile.IsChecked = !own;
         var possible = own || OwnRecorder.IsAvailable;
         OwnTile.IsEnabled = possible;
-        OwnTileHint.Text = possible ? "OBS muss nicht laufen. Kleines Symbol neben der Uhr, sonst nichts."
-            : "Fehlt in dieser Version. Installier Clippy bitte neu.";
+        OwnTileHint.Text = possible ? Tr("OBS muss nicht laufen. Kleines Symbol neben der Uhr, sonst nichts.",
+            "OBS doesn't have to run. A small icon next to the clock, nothing else.")
+            : Tr("Fehlt in dieser Version. Installier Clippy bitte neu.", "Missing in this version. Please reinstall Clippy.");
         OwnPage.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
         if (own)
         {
@@ -158,28 +158,31 @@ public partial class RecordingPage : UserControl
 
         var seconds = Config.Clip.Seconds;
         var buffered = (int)Math.Round(status.Fill(now) * status.ClipSeconds);
-        StatusTitle.Text = status.IsRunning ? status.Headline : "Aufnahme startet …";
+        StatusTitle.Text = status.IsRunning ? status.Headline : Tr("Aufnahme startet …", "Recording is starting …");
         StatusIcon.Content = status.Game.Length > 0 ? Views.GameIcons.Get(status.Game) : null;
         RingText.Text = Time(buffered);
-        RingOf.Text = "von " + Time(seconds);
+        RingOf.Text = Tr("von ", "of ") + Time(seconds);
         Ring.Data = Arc(status.Fill(now));
         var key = Config.Hotkeys.Clip is { Key.Length: > 0 } hotkey ? hotkey.Text : null;
         StatusSub.Text = status.State switch
         {
-            "capturing" or "ending" when status.Saving => "Clip wird gespeichert …",
-            "capturing" or "ending" => key is null ? $"„Clip speichern“ sichert die letzten {Words(seconds)}." : $"Drück {key}, dann sind die letzten {Words(seconds)} ein Clip.",
-            "idle" => "Sobald du ein Spiel startest, geht es von selbst los.",
-            "paused" => "Gerade wird nichts aufgenommen.",
-            "obs" => "Solange OBS läuft, überlässt Clippy ihm das Spiel. Mach OBS zu, dann geht es hier weiter.",
-            "failed" => "Clippy versucht es gleich von selbst nochmal.",
-            _ => "Einen Moment …",
+            "capturing" or "ending" when status.Saving => Tr("Clip wird gespeichert …", "Saving clip …"),
+            "capturing" or "ending" => key is null ? Tr($"„Clip speichern“ sichert die letzten {Words(seconds)}.",
+                $"“Save clip” keeps the last {Words(seconds)}.") : Tr($"Drück {key}, dann sind die letzten {Words(seconds)} ein Clip.",
+                $"Press {key} and the last {Words(seconds)} become a clip."),
+            "idle" => Tr("Sobald du ein Spiel startest, geht es von selbst los.", "As soon as you start a game, it begins by itself."),
+            "paused" => Tr("Gerade wird nichts aufgenommen.", "Nothing is being recorded right now."),
+            "obs" => Tr("Solange OBS läuft, überlässt Clippy ihm das Spiel. Mach OBS zu, dann geht es hier weiter.",
+                "While OBS is running, Clippy leaves the game to it. Close OBS and it continues here."),
+            "failed" => Tr("Clippy versucht es gleich von selbst nochmal.", "Clippy will try again by itself in a moment."),
+            _ => Tr("Einen Moment …", "One moment …"),
         };
 
         var facts = new List<string>();
         var encoder = ObsValue.Text(state?["encoder"]) is { Length: > 0 } e ? e : status.Encoder;
         if (encoder.Length > 0)
         {
-            facts.Add($"Kodierer: {encoder}");
+            facts.Add(Tr($"Kodierer: {encoder}", $"Encoder: {encoder}"));
         }
 
         if (state is not null)
@@ -187,24 +190,28 @@ public partial class RecordingPage : UserControl
             var (width, height) = (ObsValue.Number(state["width"]), ObsValue.Number(state["height"]));
             if (width > 0 && status.State is "capturing" or "ending")
             {
-                facts.Add($"Bild: {width} × {height}, {Config.Video.Fps.ToString("0.##", German)} FPS");
+                facts.Add(Tr($"Bild: {width} × {height}, {Config.Video.Fps.ToString("0.##", Translation.Culture)} FPS",
+                    $"Video: {width} × {height}, {Config.Video.Fps.ToString("0.##", Translation.Culture)} FPS"));
             }
 
-            facts.Add(string.Create(German, $"Prozessor: {ObsValue.Number(state["cpu"]) ?? 0:0.0} %"));
-            facts.Add($"Arbeitsspeicher: {(ObsValue.Number(state["memory"]) ?? 0) / 1048576:0} MB");
+            facts.Add(Tr(string.Create(Translation.Culture, $"Prozessor: {ObsValue.Number(state["cpu"]) ?? 0:0.0} %"),
+                string.Create(Translation.Culture, $"Processor: {ObsValue.Number(state["cpu"]) ?? 0:0.0}%")));
+            facts.Add(Tr($"Arbeitsspeicher: {(ObsValue.Number(state["memory"]) ?? 0) / 1048576:0} MB",
+                $"Memory: {(ObsValue.Number(state["memory"]) ?? 0) / 1048576:0} MB"));
             if (status.IsAdmin)
             {
-                facts.Add("mit Adminrechten");
+                facts.Add(Tr("mit Adminrechten", "with admin rights"));
             }
 
-            facts.Add($"Verlorene Bilder: {(ObsValue.Number(state["lagged"]) ?? 0) + (ObsValue.Number(state["skipped"]) ?? 0):0}");
+            facts.Add(Tr($"Verlorene Bilder: {(ObsValue.Number(state["lagged"]) ?? 0) + (ObsValue.Number(state["skipped"]) ?? 0):0}",
+                $"Lost frames: {(ObsValue.Number(state["lagged"]) ?? 0) + (ObsValue.Number(state["skipped"]) ?? 0):0}"));
         }
 
         StatusFacts.Text = string.Join("   ·   ", facts.Select(f => f.Replace(' ', '\u00A0')));
         StatusFacts.Visibility = facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ClipButton.IsEnabled = status.CanSave;
         PauseButton.IsEnabled = status.IsRunning;
-        PauseButton.Content = status.State == "paused" ? "Weiter" : "Pause";
+        PauseButton.Content = status.State == "paused" ? Tr("Weiter", "Next") : "Pause";
         ShowProblem(status);
         if (Window.GetWindow(this)?.WindowState is { } window && OwnRecorder.Link is { } levels)
         {
@@ -226,28 +233,34 @@ public partial class RecordingPage : UserControl
         string? text = null;
         if (!OwnRecorder.IsAvailable)
         {
-            text = "Das Aufnahme-Programm fehlt. Vielleicht hat ein Virenscanner es gelöscht. Installier Clippy bitte neu.";
+            text = Tr("Das Aufnahme-Programm fehlt. Vielleicht hat ein Virenscanner es gelöscht. Installier Clippy bitte neu.",
+                "The recording program is missing. Maybe an antivirus deleted it. Please reinstall Clippy.");
         }
         else if (!status.IsRunning && DateTime.UtcNow - _pressed > TimeSpan.FromSeconds(15))
         {
-            text = ToastMini.IsRunning ? "Die Aufnahme antwortet nicht. Clippys Symbol neben der Uhr startet sie gleich nochmal."
-                : "Die Aufnahme läuft gerade nicht.";
+            text = ToastMini.IsRunning ? Tr("Die Aufnahme antwortet nicht. Clippys Symbol neben der Uhr startet sie gleich nochmal.",
+                "The recording isn't responding. Clippy's icon next to the clock will restart it in a moment.")
+                : Tr("Die Aufnahme läuft gerade nicht.", "The recording isn't running right now.");
             retry = !ToastMini.IsRunning;
         }
         else if (status.State == "failed" || status.Error.Length > 0)
         {
-            text = status.Error.Length > 0 ? status.Error : "Die Aufnahme geht gerade nicht.";
+            text = status.Error.Length > 0 ? status.Error : Tr("Die Aufnahme geht gerade nicht.", "Recording doesn't work right now.");
             retry = true;
         }
         else if (status.NoPicture)
         {
-            text = $"{status.Game} läuft, aber Clippy bekommt kein Bild davon. "
-                + (status.IsAdmin ? "Wahrscheinlich verhindert es ein Anti-Cheat." : "Läuft das Spiel als Administrator? Dann schalt unter „Start und Leistung“ „Mit Adminrechten aufnehmen“ ein. Sonst verhindert es ein Anti-Cheat.")
-                + " Unter „Spiele“ kannst du stattdessen den ganzen Desktop aufnehmen.";
+            text = Tr($"{status.Game} läuft, aber Clippy bekommt kein Bild davon. ",
+                $"{status.Game} is running, but Clippy gets no picture from it. ")
+                + (status.IsAdmin ? Tr("Wahrscheinlich verhindert es ein Anti-Cheat.", "An anti-cheat is probably preventing it.") : Tr("Läuft das Spiel als Administrator? Dann schalt unter „Start und Leistung“ „Mit Adminrechten aufnehmen“ ein. Sonst verhindert es ein Anti-Cheat.",
+                    "Is the game running as administrator? Then turn on “Record with admin rights” under “Startup and performance”. Otherwise an " +
+                    "anti-cheat is preventing it."))
+                + Tr(" Unter „Spiele“ kannst du stattdessen den ganzen Desktop aufnehmen.",
+                    " Under “Games” you can record the whole desktop instead.");
         }
         else if (status.LastClipError.Length > 0)
         {
-            text = "Der letzte Clip wurde nicht gespeichert: " + status.LastClipError;
+            text = Tr("Der letzte Clip wurde nicht gespeichert: ", "The last clip wasn't saved: ") + status.LastClipError;
         }
 
         ProblemBox.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
@@ -309,7 +322,9 @@ public partial class RecordingPage : UserControl
     private static string Time(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
 
     /// <summary>„2 Minuten“, „90 Sekunden“.</summary>
-    internal static string Words(int seconds) => seconds == 60 ? "60 Sekunden" : seconds % 60 == 0 ? $"{seconds / 60} Minuten" : $"{seconds} Sekunden";
+    internal static string Words(int seconds) => seconds == 60 ? Tr("60 Sekunden", "60 seconds") : seconds % 60 == 0 ? Tr($"{seconds / 60} Minuten",
+        $"{seconds / 60} minutes") : Tr($"{seconds} Sekunden",
+        $"{seconds} seconds");
 
     // ---------- Umschalten ----------
 
@@ -373,9 +388,11 @@ public partial class RecordingPage : UserControl
             }
             else
             {
-                if (!await Dialogs.ConfirmAsync("Wirklich zu OBS wechseln?",
-                    "Clippy nimmt dann nicht mehr selbst auf. Clips gibt es erst wieder, wenn OBS läuft und sein Replaypuffer an ist.\n\nDeine Einstellungen hier bleiben gespeichert, du kannst jederzeit zurück.",
-                    "Zu OBS wechseln"))
+                if (!await Dialogs.ConfirmAsync(Tr("Wirklich zu OBS wechseln?", "Really switch to OBS?"),
+                    Tr("Clippy nimmt dann nicht mehr selbst auf. Clips gibt es erst wieder, wenn OBS läuft und sein Replaypuffer an ist.\n\nDeine Einstellungen hier bleiben gespeichert, du kannst jederzeit zurück.",
+                        "Clippy will then stop recording by itself. You'll only get clips again when OBS is running with its replay buffer on.\n\nYour " +
+                        "settings here are kept, you can switch back at any time."),
+                    Tr("Zu OBS wechseln", "Switch to OBS")))
                 {
                     return;
                 }
@@ -393,7 +410,7 @@ public partial class RecordingPage : UserControl
         catch (Exception ex)
         {
             Log.Error("Aufnahme umschalten", ex);
-            await Dialogs.ErrorAsync("Umschalten hat nicht geklappt: " + ex.Message);
+            await Dialogs.ErrorAsync(Tr("Umschalten hat nicht geklappt: ", "Switching didn't work: ") + ex.Message);
         }
         finally
         {
@@ -528,7 +545,7 @@ public partial class RecordingPage : UserControl
         EncoderForm.Changed += ShowQuality;
         GameForm.Hidden.UnionWith(["capture_mode", "window", "priority", "capture_audio"]);
         MonitorForm.Hidden.UnionWith(["monitor_id", "monitor", "capture_audio"]);
-        FilterForm.EmptyText = "Dieser Filter hat nichts zum Einstellen.";
+        FilterForm.EmptyText = Tr("Dieser Filter hat nichts zum Einstellen.", "This filter has nothing to adjust.");
         SourceForm.EmptyText = "";
         MoreForm.EmptyText = "";
 

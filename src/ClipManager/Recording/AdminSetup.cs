@@ -38,7 +38,7 @@ internal static class AdminSetup
         var sid = me.User?.Value;
         if (sid is null)
         {
-            return "Windows verrät gerade nicht, wer angemeldet ist.";
+            return Tr("Windows verrät gerade nicht, wer angemeldet ist.", "Windows isn't telling who is signed in right now.");
         }
 
         // Die laufende Aufnahme sperrt ihre Dateien. Das Mini-Programm beendet sie und schreibt einen Clip noch zu Ende
@@ -55,7 +55,8 @@ internal static class AdminSetup
                 await helper!.WaitForExitAsync(limit.Token);
                 if (helper.ExitCode != 0 || !IsReady)
                 {
-                    return "Das Einrichten hat nicht geklappt. Mehr dazu steht im Fehler-Log.";
+                    return Tr("Das Einrichten hat nicht geklappt. Mehr dazu steht im Fehler-Log.",
+                        "The setup didn't work. There's more about it in the error log.");
                 }
             }
 
@@ -64,12 +65,14 @@ internal static class AdminSetup
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == Cancelled)
         {
-            return "Ohne dein „Ja“ bei der Windows-Nachfrage geht es nicht. Es bleibt alles, wie es war.";
+            return Tr("Ohne dein „Ja“ bei der Windows-Nachfrage geht es nicht. Es bleibt alles, wie es war.",
+                "It doesn't work without your “Yes” to the Windows prompt. Everything stays as it was.");
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             Log.Error("Aufnahme mit Adminrechten", ex);
-            return ex is OperationCanceledException ? "Windows hat zu lange gebraucht. Probier es bitte nochmal." : ex.Message;
+            return ex is OperationCanceledException ? Tr("Windows hat zu lange gebraucht. Probier es bitte nochmal.",
+                "Windows took too long. Please try again.") : ex.Message;
         }
         finally
         {
@@ -158,7 +161,8 @@ internal static class AdminSetup
 
         // Auch die Beschreibung der Aufgabe liegt nur kurz da, wo kein normales Programm sie ändern kann
         var xml = Path.Combine(target, "aufgabe.xml");
-        File.WriteAllText(xml, ObsTask.Xml(exe, "", target, sid, atLogon: false, "Startet Clippys Aufnahme mit Adminrechten (eingerichtet von Clippy).", priority: 5), System.Text.Encoding.Unicode);
+        File.WriteAllText(xml, ObsTask.Xml(exe, "", target, sid, atLogon: false, Tr("Startet Clippys Aufnahme mit Adminrechten (eingerichtet von Clippy).",
+            "Starts Clippy's recording with admin rights (set up by Clippy)."), priority: 5), System.Text.Encoding.Unicode);
         try
         {
             Schedule("/Create", "/TN", RecorderAdmin.TaskName(sid), "/XML", xml, "/F");

@@ -81,10 +81,10 @@ internal sealed class Settings
         Speakers = Text(audio, "speakers", "Stereo");
         AudioEncoder = Text(audio, "encoder", "");
         Tracks = Items(audio, "tracks").Take(Native.Obs.Tracks)
-            .Select((t, i) => new Track(Text(t, "name", $"Spur {i + 1}"), Number(t, "bitrate", 160, 32, 512))).ToList();
+            .Select((t, i) => new Track(Text(t, "name", Tr($"Spur {i + 1}", $"Track {i + 1}")), Number(t, "bitrate", 160, 32, 512))).ToList();
         if (Tracks.Count == 0)
         {
-            Tracks = [new Track("Alles", 160)];
+            Tracks = [new Track(Tr("Alles", "Everything"), 160)];
         }
 
         Sources = Items(root, "sources").Select(ReadSource).Where(s => s.Key.Length > 0).DistinctBy(s => s.Key).Take(60).ToList();
@@ -98,7 +98,7 @@ internal sealed class Settings
 
         var keys = Part(root, "hotkeys");
         ClipKey = ReadKey(keys, "clip");
-        PauseKey = ReadKey(keys, "pause");
+        PauseKey = ReadKey(keys, "pause") is { } pause && pause != ClipKey ? pause : null; // Dieselbe Taste würde bei jedem Clip auch anhalten
         NotGames = Texts(root, "notGames");
         AlwaysGames = Texts(root, "alwaysGames");
         PauseWhenObsRuns = Flag(root, "pauseWhenObsRuns", true);
@@ -218,7 +218,7 @@ internal sealed class Settings
     private bool Same(Settings old, string part) => JsonNode.DeepEquals(_root[part], old._root[part]);
 
     private static AudioSource ReadSource(JsonObject source) => new(
-        Text(source, "key", ""), Text(source, "name", "Ton"), Text(source, "obsId", ""), Part(source, "settings"),
+        Text(source, "key", ""), Text(source, "name", Tr("Ton", "Audio")), Text(source, "obsId", ""), Part(source, "settings"),
         (float)Math.Clamp(Real(source, "volume", 1), 0, 20), Flag(source, "muted", false), (uint)Number(source, "mixers", 1, 0, 63),
         Number(source, "sync", 0, -20000, 20000), (float)Math.Clamp(Real(source, "balance", 0.5), 0, 1), Flag(source, "mono", false),
         Items(source, "filters").Select(f => new Filter(Text(f, "name", "Filter"), Text(f, "id", ""), Flag(f, "enabled", true), Part(f, "settings")))

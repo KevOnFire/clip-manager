@@ -19,4 +19,8 @@
     <!-- Clippy-Kopf für die Clip-Einblendung (Vorschau in den Einstellungen und Tests, dasselbe Bild wie im Mini-Programm) -->
     <EmbeddedResource Include="..\ClippyMini\wolf.png" LogicalName="wolf.png" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Tr("Deutsch", "English") überall ohne Vorsatz, siehe Translation.cs -->
+    <Using Include="ClipManager.Core.Translation" Static="true" />
+  </ItemGroup>
 </Project>

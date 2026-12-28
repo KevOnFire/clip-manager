@@ -30,7 +30,7 @@ internal sealed class SplashStage : FrameworkElement
     private double _shown;
     private double _doneAt = -1;
     private double _exitAt = -1;
-    private string _step = "Startet …";
+    private string _step = Tr("Startet …", "Starting …");
 
     public string Design { get; private set; } = SplashDesigns.Default;
 
@@ -213,11 +213,11 @@ internal sealed class SplashStage : FrameworkElement
     {
         (_step, _target) = now switch
         {
-            < 0.4 => ("Einstellungen laden …", 0.12),
-            < 0.9 => ("FFmpeg suchen …", 0.4),
-            < 1.5 => ("Grafikkarte prüfen …", 0.55),
-            < 2.4 => ("Clips einlesen …", 0.8),
-            _ => ("Fertig", 1.0),
+            < 0.4 => (Tr("Einstellungen laden …", "Loading settings …"), 0.12),
+            < 0.9 => (Tr("FFmpeg suchen …", "Looking for FFmpeg …"), 0.4),
+            < 1.5 => (Tr("Grafikkarte prüfen …", "Checking graphics card …"), 0.55),
+            < 2.4 => (Tr("Clips einlesen …", "Reading clips …"), 0.8),
+            _ => (Tr("Fertig", "Done"), 1.0),
         };
         if (_doneAt >= 0 && now - _doneAt > 1.4)
         {
@@ -251,7 +251,7 @@ internal sealed class SplashStage : FrameworkElement
             Still || (Demo && !_animate) ? 1 : _shown,
             _exitAt < 0 || fixedView ? 0 : Math.Clamp((now - _exitAt) / ExitSeconds, 0, 1),
             Colors,
-            Still || (Demo && !_animate) ? "Fertig" : _step,
+            Still || (Demo && !_animate) ? Tr("Fertig", "Done") : _step,
             Version,
             fixedView ? (Still || Demo || _shown >= 1 ? 60 : 0) : _doneAt < 0 ? 0 : now - _doneAt);
         if (_exitAt >= 0 && now - _exitAt >= ExitSeconds)

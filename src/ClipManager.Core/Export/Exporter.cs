@@ -75,7 +75,7 @@ public sealed class Exporter
         string? lastError = null;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            var label = attempt == 1 ? "Exportiere" : $"Noch zu groß, Versuch {attempt}";
+            var label = attempt == 1 ? Tr("Exportiere", "Exporting") : Tr($"Noch zu groß, Versuch {attempt}", $"Still too big, attempt {attempt}");
             var args = ExportCommand.Build(
                 request.Input, partial, request.Ranges, request.AudioTracks, plan, request.Encoder, request.SourceHeight, request.SourceFps, request.Overlays,
                 request.Zooms, request.SourceWidth, request.Speeds, request.Sounds, request.PremixedAudio);
@@ -87,7 +87,8 @@ public sealed class Exporter
                 lastError = stderr.Trim();
                 Log.Error($"Export fehlgeschlagen (Exit {exitCode}): {lastError}");
                 await TempFiles.DeleteFileAsync(partial).ConfigureAwait(false);
-                return new ExportResult(false, null, 0, plan, string.IsNullOrEmpty(lastError) ? $"FFmpeg-Fehler {exitCode}" : lastError, attempt);
+                return new ExportResult(false, null, 0, plan, string.IsNullOrEmpty(lastError) ? Tr($"FFmpeg-Fehler {exitCode}",
+                    $"FFmpeg error {exitCode}") : lastError, attempt);
             }
 
             var bytes = new FileInfo(partial).Length;
@@ -100,7 +101,8 @@ public sealed class Exporter
                     request.Output,
                     bytes,
                     plan,
-                    fits ? null : "Die Datei ist trotz mehrerer Versuche etwas zu groß. Clip kürzen hilft.",
+                    fits ? null : Tr("Die Datei ist trotz mehrerer Versuche etwas zu groß. Clip kürzen hilft.",
+                        "Even after several attempts the file is slightly too big. A shorter clip helps."),
                     attempt);
             }
 

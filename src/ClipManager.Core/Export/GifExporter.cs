@@ -180,13 +180,15 @@ public sealed class GifExporter
     {
         if (request.Ranges.Count == 0 || request.Duration <= TimeSpan.Zero)
         {
-            return new GifResult(false, null, 0, null, "In der Stelle ist nichts übrig (alles rausgeschnitten).", 0);
+            return new GifResult(false, null, 0, null, Tr("In der Stelle ist nichts übrig (alles rausgeschnitten).",
+                "Nothing is left in this section (everything is cut out)."), 0);
         }
 
         var seconds = request.Duration.TotalSeconds;
         if (seconds > ClipSelection.MaxSeconds + 0.05)
         {
-            return new GifResult(false, null, 0, null, $"Ein GIF darf höchstens {ClipSelection.MaxSeconds:0} Sekunden lang sein.", 0);
+            return new GifResult(false, null, 0, null, Tr($"Ein GIF darf höchstens {ClipSelection.MaxSeconds:0} Sekunden lang sein.",
+                $"A GIF can be at most {ClipSelection.MaxSeconds:0} seconds long."), 0);
         }
 
         var folder = Path.GetDirectoryName(Path.GetFullPath(request.Output))!;
@@ -275,7 +277,8 @@ public sealed class GifExporter
                     request.Output,
                     bytes,
                     attempt,
-                    fits ? null : "Das GIF ist trotz mehrerer Versuche zu groß für Discord. Eine kürzere Stelle hilft.",
+                    fits ? null : Tr("Das GIF ist trotz mehrerer Versuche zu groß für Discord. Eine kürzere Stelle hilft.",
+                        "Even after several attempts the GIF is too big for Discord. A shorter section helps."),
                     n,
                     !fits);
             }
@@ -293,12 +296,12 @@ public sealed class GifExporter
     /// </summary>
     private static string? WithoutPicture(string intermediate, string? error) =>
         error?.Contains("Error opening input", StringComparison.OrdinalIgnoreCase) == true && new FileInfo(intermediate) is { Exists: true, Length: < 2048 }
-            ? "An dieser Stelle ist kein Bild im Video."
+            ? Tr("An dieser Stelle ist kein Bild im Video.", "The video has no picture at this point.")
             : null;
 
     private static GifResult Failed(string? stderr, int exit, int attempts)
     {
-        var message = string.IsNullOrWhiteSpace(stderr) ? $"FFmpeg-Fehler {exit}" : stderr.Trim();
+        var message = string.IsNullOrWhiteSpace(stderr) ? Tr($"FFmpeg-Fehler {exit}", $"FFmpeg error {exit}") : stderr.Trim();
         Log.Error($"GIF fehlgeschlagen (Exit {exit}): {message}");
         return new GifResult(false, null, 0, null, message, attempts);
     }

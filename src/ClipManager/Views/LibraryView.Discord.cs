@@ -37,7 +37,7 @@ public partial class LibraryView
             parent.Items.Add(new Separator());
         }
 
-        var add = new MenuItem { Header = "Channel hinzufügen …", Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Add24 } };
+        var add = new MenuItem { Header = Tr("Channel hinzufügen …", "Add channel …"), Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Add24 } };
         add.Click += async (_, _) =>
         {
             if (DiscordChannels.Add(Window.GetWindow(this)) is { } added)
@@ -85,7 +85,7 @@ public partial class LibraryView
 
             if (info == null || info.Duration <= TimeSpan.Zero)
             {
-                await Dialogs.ErrorAsync("Die Länge des Clips konnte nicht ermittelt werden.");
+                await Dialogs.ErrorAsync(Tr("Die Länge des Clips konnte nicht ermittelt werden.", "The length of the clip couldn't be determined."));
                 return;
             }
 
@@ -104,7 +104,7 @@ public partial class LibraryView
         catch (Exception ex)
         {
             Log.Error($"\"{tile.Clip.Path}\" konnte nicht gesendet werden", ex);
-            await Dialogs.ErrorAsync($"Der Clip konnte nicht gesendet werden: {ex.Message}");
+            await Dialogs.ErrorAsync(Tr($"Der Clip konnte nicht gesendet werden: {ex.Message}", $"The clip couldn't be sent: {ex.Message}"));
         }
     }
 }

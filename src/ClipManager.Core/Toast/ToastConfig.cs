@@ -16,7 +16,11 @@ public sealed record ToastLook(string Design, double X, double Y, double Margin,
 public sealed class ToastConfig
 {
     public const string FileName = "einblendung.txt";
-    public const string DefaultText = "Clip gespeichert";
+    public static string DefaultText => Tr(GermanText, EnglishText);
+
+    private const string GermanText = "Clip gespeichert";
+    private const string EnglishText = "Clip saved";
+
     public const string DefaultStartText = "Recording";
     public const string AutoColor = "auto";
 
@@ -141,6 +145,9 @@ public sealed class ToastConfig
     public string Accent2 { get; set; } = "#B41FD6";
 
     public string Text { get; set; } = DefaultText;
+
+    /// <summary>In Clippy fest gewählte Sprache ("de" oder "en"), leer = wie Windows. Trägt Clippy ein, auch die Aufnahme liest es.</summary>
+    public string Language { get; set; } = "";
 
     public bool ShowGame { get; set; } = true;
 
@@ -314,6 +321,7 @@ public sealed class ToastConfig
         Add("akzent", Accent);
         Add("akzent2", Accent2);
         Add("text", Text);
+        Add("sprache", Language);
         Flag("spiel", ShowGame);
         Flag("uhrzeit", ShowTime);
         Add("monitor", Monitor);
@@ -379,6 +387,12 @@ public sealed class ToastConfig
         c.Accent = Str("akzent", c.Accent);
         c.Accent2 = Str("akzent2", c.Accent2);
         c.Text = Str("text", c.Text);
+        if (c.Text is GermanText or EnglishText)
+        {
+            c.Text = DefaultText; // nie geändert, nur in der anderen Sprache gespeichert
+        }
+
+        c.Language = Str("sprache", c.Language);
         c.ShowGame = Flag("spiel", c.ShowGame);
         c.ShowTime = Flag("uhrzeit", c.ShowTime);
         c.Monitor = Str("monitor", c.Monitor);

@@ -2,6 +2,7 @@
     x:Class="ClipManager.Editor.LinkPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <Border
         Padding="14,12"
@@ -10,7 +11,7 @@
         <StackPanel>
             <!-- Dauer und Qualität -->
             <StackPanel x:Name="ChoosePanel">
-                <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="Wie lange soll der Link gehen?" />
+                <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="{l:Tr 'Wie lange soll der Link gehen?', 'How long should the link work?'}" />
                 <WrapPanel x:Name="HourChips" />
                 <TextBlock
                     x:Name="HourHint"
@@ -18,23 +19,23 @@
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                     TextWrapping="Wrap" />
                 <StackPanel x:Name="QualityPanel" Margin="0,10,0,0">
-                    <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="Qualität" />
+                    <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="{l:Tr 'Qualität', 'Quality'}" />
                     <WrapPanel x:Name="QualityChips" />
                 </StackPanel>
                 <ui:Button
                     Margin="0,8,0,0"
                     Appearance="Primary"
                     Click="Start_Click"
-                    Content="Hochladen und Link kopieren"
+                    Content="{l:Tr 'Hochladen und Link kopieren', 'Upload and copy link'}"
                     Icon="{ui:SymbolIcon ArrowUpload24}" />
             </StackPanel>
 
             <!-- Nur beim ersten Mal -->
             <StackPanel x:Name="NoticePanel" Visibility="Collapsed">
-                <TextBlock FontWeight="SemiBold" Text="Kurz vorab, das kommt nur beim ersten Mal" />
+                <TextBlock FontWeight="SemiBold" Text="{l:Tr 'Kurz vorab, das kommt nur beim ersten Mal', 'Before you start, you\'ll only see this once'}" />
                 <TextBlock
                     Margin="0,8,0,0"
-                    Text="Der Clip landet bei Catbox, einem fremden Gratis-Dienst. Jeder mit dem Link kann ihn anschauen und speichern. Catbox merkt sich dazu deine IP-Adresse."
+                    Text="{l:Tr 'Der Clip landet bei Catbox, einem fremden Gratis-Dienst. Jeder mit dem Link kann ihn anschauen und speichern. Catbox merkt sich dazu deine IP-Adresse.', 'The clip goes to Catbox, a free third-party service. Anyone with the link can watch and save it. Catbox also stores your IP address.'}"
                     TextWrapping="Wrap" />
                 <TextBlock x:Name="NoticeHint" Margin="0,8,0,0" TextWrapping="Wrap" />
                 <WrapPanel Margin="0,12,0,0">
@@ -43,8 +44,8 @@
                         Margin="0,0,8,0"
                         Appearance="Primary"
                         Click="Accept_Click"
-                        Content="Verstanden, hochladen" />
-                    <ui:Button Click="Back_Click" Content="Abbrechen" />
+                        Content="{l:Tr 'Verstanden, hochladen', 'Got it, upload'}" />
+                    <ui:Button Click="Back_Click" Content="{l:Tr 'Abbrechen', 'Cancel'}" />
                 </WrapPanel>
             </StackPanel>
 
@@ -59,7 +60,7 @@
                 <ui:TextBox
                     x:Name="LinkBox"
                     Margin="0,10,0,0"
-                    AutomationProperties.Name="Link zum Clip"
+                    AutomationProperties.Name="{l:Tr 'Link zum Clip', 'Link to the clip'}"
                     ClearButtonEnabled="False"
                     IsReadOnly="True" />
                 <TextBlock
@@ -72,14 +73,14 @@
                     <ui:Button
                         Margin="0,0,8,8"
                         Click="Copy_Click"
-                        Content="Nochmal kopieren"
+                        Content="{l:Tr 'Nochmal kopieren', 'Copy again'}"
                         Icon="{ui:SymbolIcon Copy24}" />
                     <ui:Button
                         Margin="0,0,8,8"
                         Click="Open_Click"
-                        Content="Im Browser öffnen"
+                        Content="{l:Tr 'Im Browser öffnen', 'Open in browser'}"
                         Icon="{ui:SymbolIcon Open24}" />
-                    <ui:Button Margin="0,0,8,8" Click="Back_Click" Content="Neuen Link erstellen" />
+                    <ui:Button Margin="0,0,8,8" Click="Back_Click" Content="{l:Tr 'Neuen Link erstellen', 'Create new link'}" />
                 </WrapPanel>
             </StackPanel>
 

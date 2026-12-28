@@ -2,6 +2,7 @@
     x:Class="ClipManager.Editor.StillToast"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Width="420"
     Focusable="False">
@@ -26,7 +27,7 @@
                     Cursor="Hand"
                     MouseLeftButtonDown="Thumb_MouseLeftButtonDown"
                     MouseMove="Thumb_MouseMove"
-                    ToolTip="In Discord oder einen Ordner ziehen">
+                    ToolTip="{l:Tr 'In Discord oder einen Ordner ziehen', 'Drag into Discord or a folder'}">
                     <Border.Background>
                         <ImageBrush x:Name="ThumbImage" RenderOptions.BitmapScalingMode="HighQuality" Stretch="UniformToFill" />
                     </Border.Background>
@@ -38,7 +39,7 @@
                         VerticalAlignment="Bottom"
                         Background="#BF000000"
                         CornerRadius="8">
-                        <TextBlock FontSize="11" Text="ziehen" />
+                        <TextBlock FontSize="11" Text="{l:Tr 'ziehen', 'drag'}" />
                     </Border>
                 </Border>
 
@@ -74,7 +75,7 @@
                     Click="Close_Click"
                     Icon="{ui:SymbolIcon Dismiss24}"
                     Style="{StaticResource SnapClose}"
-                    ToolTip="Schließen (Esc)" />
+                    ToolTip="{l:Tr 'Schließen (Esc)', 'Close (Esc)'}" />
             </Grid>
 
             <Grid Margin="0,10,0,0">
@@ -86,7 +87,7 @@
                 <ui:Button
                     x:Name="SaveButton"
                     Click="Save_Click"
-                    Content="Speichern"
+                    Content="{l:Tr 'Speichern', 'Save'}"
                     Icon="{ui:SymbolIcon Save24}"
                     Style="{StaticResource SnapButton}" />
                 <ui:Button
@@ -94,7 +95,7 @@
                     Grid.Column="1"
                     Margin="6,0,0,0"
                     Click="SaveAs_Click"
-                    Content="Speichern unter …"
+                    Content="{l:Tr 'Speichern unter …', 'Save as …'}"
                     Style="{StaticResource SnapButton}" />
                 <!-- Gilt fürs Speichern und Ziehen, die Zwischenablage bekommt immer das volle Bild -->
                 <Border Grid.Column="2" Style="{StaticResource SnapSegmentBox}">
@@ -104,13 +105,13 @@
                             Click="Format_Click"
                             Content="PNG"
                             Style="{StaticResource SnapSegment}"
-                            ToolTip="Beste Qualität (fürs Speichern und Ziehen)" />
+                            ToolTip="{l:Tr 'Beste Qualität (fürs Speichern und Ziehen)', 'Best quality (for saving and dragging)'}" />
                         <RadioButton
                             x:Name="JpgOption"
                             Click="Format_Click"
                             Content="JPG"
                             Style="{StaticResource SnapSegment}"
-                            ToolTip="Kleinere Datei (fürs Speichern und Ziehen)" />
+                            ToolTip="{l:Tr 'Kleinere Datei (fürs Speichern und Ziehen)', 'Smaller file (for saving and dragging)'}" />
                     </StackPanel>
                 </Border>
             </Grid>

@@ -61,7 +61,7 @@ public sealed class EffectRack : IDisposable
             var plugin = VstHost.Instance.Create(effect, out var error);
             if (plugin == null)
             {
-                _errors[effect.Id] = error ?? "Ließ sich nicht laden.";
+                _errors[effect.Id] = error ?? Tr("Ließ sich nicht laden.", "Couldn't be loaded.");
                 continue;
             }
 
@@ -97,7 +97,7 @@ public sealed class EffectRack : IDisposable
 
         if (!_slots.TryGetValue(id, out var slot))
         {
-            _ = Dialogs.ErrorAsync(ErrorOf(id) ?? "Das Plugin ist nicht geladen.");
+            _ = Dialogs.ErrorAsync(ErrorOf(id) ?? Tr("Das Plugin ist nicht geladen.", "The plugin isn't loaded."));
             return;
         }
 
@@ -106,7 +106,7 @@ public sealed class EffectRack : IDisposable
             var view = slot.Plugin.CreateView();
             if (view == null)
             {
-                _ = Dialogs.ErrorAsync($"„{slot.Name}“ hat kein eigenes Fenster.");
+                _ = Dialogs.ErrorAsync(Tr($"„{slot.Name}“ hat kein eigenes Fenster.", $"“{slot.Name}” has no window of its own."));
                 return;
             }
 
@@ -122,7 +122,8 @@ public sealed class EffectRack : IDisposable
         catch (Exception ex)
         {
             Log.Error($"Fenster von \"{slot.Name}\" konnte nicht geöffnet werden", ex);
-            _ = Dialogs.ErrorAsync($"Das Fenster von „{slot.Name}“ ließ sich nicht öffnen: {ex.Message}");
+            _ = Dialogs.ErrorAsync(Tr($"Das Fenster von „{slot.Name}“ ließ sich nicht öffnen: {ex.Message}",
+                $"The window of “{slot.Name}” couldn't be opened: {ex.Message}"));
         }
     }
 

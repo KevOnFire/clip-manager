@@ -10,7 +10,7 @@ namespace ClipManager.Views;
 /// <summary>Über das Suchfeld zu einem Datum springen: getipptes Datum oder Kalender, danach Tag für Tag blättern.</summary>
 public partial class LibraryView
 {
-    private const string DatePlaceholder = "Suchen oder Datum …";
+    private static string DatePlaceholder => Tr("Suchen oder Datum …", "Search or date …");
 
     /// <summary>Tag, zu dem gesprungen wurde (Kacheln umrandet, Anzeige neben den Kategorien), oder null.</summary>
     private DateOnly? _jumpDay;
@@ -75,7 +75,7 @@ public partial class LibraryView
         var wide = ActualWidth >= 1240;
         SearchBox.Width = wide ? 236 : 188;
         DatePopup.HorizontalOffset = SearchBox.Width - 326; // rechts bündig mit dem Feld
-        SearchBox.PlaceholderText = wide ? DatePlaceholder : "Suchen …";
+        SearchBox.PlaceholderText = wide ? DatePlaceholder : Tr("Suchen …", "Search …");
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -141,7 +141,7 @@ public partial class LibraryView
             DateHitTitle.Text = DateJump.Title(request);
             DateHitHint.Text = DateJump.Hint(target, Today);
             DateHitButton.IsEnabled = target != null;
-            DateNameText.Text = $"„{SearchBox.Text.Trim()}“ im Namen suchen";
+            DateNameText.Text = Tr($"„{SearchBox.Text.Trim()}“ im Namen suchen", $"Search for “{SearchBox.Text.Trim()}” in names");
         }
 
         CalendarPanel.Visibility = _calendarOpen ? Visibility.Visible : Visibility.Collapsed;

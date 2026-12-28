@@ -229,12 +229,13 @@ public partial class MainWindow : FluentWindow
         var problem = status.State == "failed" || status.NoPicture;
         GameAudioPanel.Visibility = Visibility.Visible;
         var capturing = status.State == "capturing";
-        GameAudioText.Text = capturing ? "Nimmt auf:" : status.Headline;
+        GameAudioText.Text = capturing ? Tr("Nimmt auf:", "Recording:") : status.Headline;
         GameAudioWhat.Visibility = capturing ? Visibility.Visible : Visibility.Collapsed;
         GameAudioName.Text = status.What;
         GameAudioIcon.Content = status.Game.Length > 0 ? GameIcons.Get(status.Game) : null;
         GameAudioDesktop.Visibility = status.Game.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-        GameAudioPanel.ToolTip = status.Error.Length > 0 ? status.Error : "Clippy nimmt selbst auf. Einstellen kannst du das unter Einstellungen → Aufnahme.";
+        GameAudioPanel.ToolTip = status.Error.Length > 0 ? status.Error : Tr("Clippy nimmt selbst auf. Einstellen kannst du das unter Einstellungen → Aufnahme.",
+            "Clippy is recording by itself. You can adjust this under Settings → Recording.");
         GameAudioDot.Fill = problem ? WarnBrush : status.State is "capturing" or "ending" ? RecordingOn : GameAudioOff;
         if (problem)
         {
@@ -278,10 +279,12 @@ public partial class MainWindow : FluentWindow
                 else if (warn && _diskWarned.Add(usage.Drive))
                 {
                     await Dialogs.ConfirmAsync(
-                        "Festplatte fast voll",
-                        $"Laufwerk {usage.Label} ist zu {usage.UsedPercent:0} % belegt, nur noch {DiskUsage.FormatBytes(usage.FreeBytes)} frei.\n\n" +
+                        Tr("Festplatte fast voll", "Drive almost full"),
+                        Tr($"Laufwerk {usage.Label} ist zu {usage.UsedPercent:0} % belegt, nur noch {DiskUsage.FormatBytes(usage.FreeBytes)} frei.\n\n" +
                         "Lösch am besten ein paar alte Clips, sonst kann OBS bald keine neuen mehr speichern.\n" +
                         "Die Warnung kannst du in den Einstellungen unter „Allgemein“ ändern oder ausschalten.",
+                            $"Drive {usage.Label} is {usage.UsedPercent:0}% full, only {DiskUsage.FormatBytes(usage.FreeBytes)} left.\n\nIt's best to delete a " +
+                            "few old clips, otherwise OBS soon can't save new ones.\nYou can change or turn off this warning in Settings under “General”."),
                         "OK");
                 }
             }
@@ -304,7 +307,8 @@ public partial class MainWindow : FluentWindow
         var fill = new Wc.Border { Width = Math.Max(2, barWidth * Math.Clamp(usage.UsedPercent, 0, 100) / 100), CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left };
         var track = new Wc.Border { Width = barWidth, Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)), Child = fill, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         var icon = new SymbolIcon { Symbol = SymbolRegular.HardDrive20, FontSize = 15, Margin = new Thickness(0, 0, 6, 0) };
-        var text = new Wc.TextBlock { Text = $"{usage.Label} {DiskUsage.FormatBytes(usage.FreeBytes)} frei", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        var text = new Wc.TextBlock { Text = Tr($"{usage.Label} {DiskUsage.FormatBytes(usage.FreeBytes)} frei",
+            $"{usage.Label} {DiskUsage.FormatBytes(usage.FreeBytes)} free"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         if (warn)
         {
             fill.Background = WarnBrush;
@@ -329,8 +333,10 @@ public partial class MainWindow : FluentWindow
             CornerRadius = new CornerRadius(6),
             Background = System.Windows.Media.Brushes.Transparent,
             Child = panel,
-            ToolTip = $"Laufwerk {usage.Label}: {usage.UsedPercent:0} % belegt, {DiskUsage.FormatBytes(usage.FreeBytes)} von {DiskUsage.FormatBytes(usage.TotalBytes)} frei" +
-                (warn ? " – fast voll!" : ""),
+            ToolTip = Tr($"Laufwerk {usage.Label}: {usage.UsedPercent:0} % belegt, {DiskUsage.FormatBytes(usage.FreeBytes)} von {DiskUsage.FormatBytes(usage.TotalBytes)} frei",
+                $"Drive {usage.Label}: {usage.UsedPercent:0}% full, {DiskUsage.FormatBytes(usage.FreeBytes)} of " +
+                $"{DiskUsage.FormatBytes(usage.TotalBytes)} free") +
+                (warn ? Tr(" – fast voll!", " – almost full!") : ""),
         };
         return item;
     }
@@ -409,7 +415,8 @@ public partial class MainWindow : FluentWindow
             var entries = Changelog.Between(releases, last, current, App.Settings.BetaUpdates);
             if (entries.Count > 0)
             {
-                await Dialogs.ShowChangelogAsync($"Was ist neu in Clippy {AppUpdater.CurrentVersionText}", entries);
+                await Dialogs.ShowChangelogAsync(Tr($"Was ist neu in Clippy {AppUpdater.CurrentVersionText}",
+                    $"What's new in Clippy {AppUpdater.CurrentVersionText}"), entries);
             }
         }
         catch (Exception ex)
@@ -478,7 +485,7 @@ public partial class MainWindow : FluentWindow
         UpdateButton.Visibility = release == null ? Visibility.Collapsed : Visibility.Visible;
         if (release != null && !_installing)
         {
-            UpdateButton.Content = $"Update auf {BetaChoice.Display(release)}";
+            UpdateButton.Content = Tr($"Update auf {BetaChoice.Display(release)}", $"Update to {BetaChoice.Display(release)}");
         }
     }
 
@@ -494,28 +501,34 @@ public partial class MainWindow : FluentWindow
         if (!AppUpdater.CanInstall(release))
         {
             await Dialogs.ErrorAsync(
-                "Das Programm liegt in einem geschützten Ordner (z.B. \"Programme\") und kann sich dort nicht selbst aktualisieren. " +
-                "Installier Clippy am besten mit Clippy-Setup.exe von der GitHub-Seite, dann klappt der Update-Knopf auch dort.");
+                Tr("Das Programm liegt in einem geschützten Ordner (z.B. \"Programme\") und kann sich dort nicht selbst aktualisieren. " +
+                "Installier Clippy am besten mit Clippy-Setup.exe von der GitHub-Seite, dann klappt der Update-Knopf auch dort.",
+                    "The program is in a protected folder (e.g. \"Program Files\") and can't update itself there. It's best to install Clippy with " +
+                    "Clippy-Setup.exe from the GitHub page, then the update button works there too."));
             return;
         }
 
         // Unter "Programme" installiert: Der Installer braucht Adminrechte, Windows fragt einmal nach.
         var adminHint = AppUpdater.UsesInstaller(release) && !AppUpdater.CanWriteAppDirectory()
-            ? " Windows fragt dabei einmal nach Adminrechten."
+            ? Tr(" Windows fragt dabei einmal nach Adminrechten.", " Windows will ask for admin rights once.")
             : "";
         var older = !UpdateChecker.IsNewer(release.Version, AppUpdater.CurrentVersion);
         var name = BetaChoice.Display(release);
         var ok = chosenVersion && older
             ? await Dialogs.ConfirmAsync(
-                $"Version {name} installieren?",
-                $"Clippy wechselt auf Version {name} und startet kurz neu.{adminHint} " +
+                Tr($"Version {name} installieren?", $"Install version {name}?"),
+                Tr($"Clippy wechselt auf Version {name} und startet kurz neu.{adminHint} " +
                 "Deine Clips, Favoriten, Schnitte und Einstellungen bleiben. Was es in der älteren Version noch nicht gab, fehlt dort, " +
                 "kommt aber mit dem nächsten Update zurück. Der Update-Knopf bietet dir danach wieder die neueste Version an.",
-                "Installieren")
+                    $"Clippy switches to version {name} and restarts briefly.{adminHint} Your clips, favorites, cuts and settings stay. Whatever didn't " +
+                    "exist yet in the older version is missing there, but comes back with the next update. The update button then offers you the latest " +
+                    "version again."),
+                Tr("Installieren", "Install"))
             : await Dialogs.ConfirmAsync(
-                "Update installieren?",
-                $"Version {name} wird heruntergeladen. Danach startet Clippy kurz neu.{adminHint}",
-                "Installieren");
+                Tr("Update installieren?", "Install update?"),
+                Tr($"Version {name} wird heruntergeladen. Danach startet Clippy kurz neu.{adminHint}",
+                    $"Version {name} will be downloaded. Then Clippy restarts briefly.{adminHint}"),
+                Tr("Installieren", "Install"));
         if (!ok)
         {
             return;
@@ -524,7 +537,7 @@ public partial class MainWindow : FluentWindow
         _installing = true;
         UpdateButton.Visibility = Visibility.Visible;
         UpdateButton.IsEnabled = false;
-        var progress = new Progress<double>(p => UpdateButton.Content = $"Lade … {p:P0}");
+        var progress = new Progress<double>(p => UpdateButton.Content = Tr($"Lade … {p:P0}", $"Loading … {p:P0}"));
         try
         {
             await AppUpdater.PrepareAsync(release, progress);
@@ -535,7 +548,7 @@ public partial class MainWindow : FluentWindow
                 App.SettingsStore.BackupForVersionChange();
             }
 
-            UpdateButton.Content = "Starte neu …";
+            UpdateButton.Content = Tr("Starte neu …", "Restarting …");
             Application.Current.Shutdown();
         }
         catch (Exception ex)
@@ -543,7 +556,8 @@ public partial class MainWindow : FluentWindow
             _installing = false;
             UpdateButton.IsEnabled = true;
             ShowUpdate(release);
-            await Dialogs.ErrorAsync($"Das Update konnte nicht installiert werden:\n{ex.Message}");
+            await Dialogs.ErrorAsync(Tr($"Das Update konnte nicht installiert werden:\n{ex.Message}",
+                $"The update couldn't be installed:\n{ex.Message}"));
         }
     }
 

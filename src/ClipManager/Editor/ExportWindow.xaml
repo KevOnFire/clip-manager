@@ -2,10 +2,11 @@
     x:Class="ClipManager.Editor.ExportWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:editor="clr-namespace:ClipManager.Editor"
     Icon="pack://application:,,,/Assets/clippy.ico"
-    Title="Exportieren"
+    Title="{l:Tr 'Exportieren', 'Export'}"
     Width="560"
     MinHeight="0"
     SizeToContent="Height"
@@ -18,13 +19,13 @@
     <StackPanel>
         <editor:DialogTitleBar
             x:Name="Bar"
-            Title="Exportieren" />
+            Title="{l:Tr 'Exportieren', 'Export'}" />
 
         <StackPanel Margin="20,4,20,20">
             <!-- Einstellungen -->
             <StackPanel x:Name="SetupPanel">
                 <editor:DiscordPanel x:Name="SetupSend" Visibility="Collapsed" />
-                <TextBlock x:Name="TargetLabel" Margin="0,0,0,6" Text="Wofür?" />
+                <TextBlock x:Name="TargetLabel" Margin="0,0,0,6" Text="{l:Tr 'Wofür?', 'What for?'}" />
                 <ComboBox x:Name="TargetCombo" SelectionChanged="TargetCombo_SelectionChanged" />
 
                 <Border
@@ -56,21 +57,21 @@
                     HorizontalAlignment="Stretch"
                     Appearance="Primary"
                     Click="Start_Click"
-                    Content="Exportieren"
+                    Content="{l:Tr 'Exportieren', 'Export'}"
                     Icon="{ui:SymbolIcon ArrowExportUp24}"
                     IsEnabled="False" />
             </StackPanel>
 
             <!-- Fortschritt -->
             <StackPanel x:Name="ProgressPanel" Visibility="Collapsed">
-                <TextBlock x:Name="ProgressText" Text="Exportiere …" />
+                <TextBlock x:Name="ProgressText" Text="{l:Tr 'Exportiere …', 'Exporting …'}" />
                 <!-- Clip als kleine Zeitleiste, der Wolf läuft mit -->
                 <editor:ClipProgressBar x:Name="ProgressBarControl" Margin="-4,2,-4,0" />
                 <ui:Button
                     Margin="0,16,0,0"
                     HorizontalAlignment="Right"
                     Click="Cancel_Click"
-                    Content="Abbrechen" />
+                    Content="{l:Tr 'Abbrechen', 'Cancel'}" />
             </StackPanel>
 
             <!-- In Discord angekommen -->
@@ -94,23 +95,23 @@
                             Margin="0,0,8,8"
                             Appearance="Primary"
                             Click="SentClose_Click"
-                            Content="Fertig" />
+                            Content="{l:Tr 'Fertig', 'Done'}" />
                         <ui:Button
                             x:Name="SentOpenButton"
                             Margin="0,0,8,8"
                             Click="SentOpen_Click"
-                            Content="In Discord öffnen" />
+                            Content="{l:Tr 'In Discord öffnen', 'Open in Discord'}" />
                         <ui:Button
                             x:Name="SentDeleteButton"
                             Margin="0,0,8,8"
                             Click="SentDelete_Click"
-                            Content="Wieder löschen"
-                            ToolTip="Löscht den Clip wieder aus dem Channel" />
+                            Content="{l:Tr 'Wieder löschen', 'Delete again'}"
+                            ToolTip="{l:Tr 'Löscht den Clip wieder aus dem Channel', 'Deletes the clip from the channel again'}" />
                         <ui:Button
                             x:Name="SentMoreButton"
                             Margin="0,0,8,8"
                             Click="SentMore_Click"
-                            Content="Nochmal senden" />
+                            Content="{l:Tr 'Nochmal senden', 'Send again'}" />
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -124,7 +125,7 @@
                     x:Name="DoneTitle"
                     FontSize="16"
                     FontWeight="SemiBold"
-                    Text="Fertig!" />
+                    Text="{l:Tr 'Fertig!', 'Done!'}" />
                 <TextBlock
                     x:Name="DoneText"
                     Margin="0,4,0,0"
@@ -143,7 +144,7 @@
                     CornerRadius="10"
                     MouseLeftButtonDown="DragCard_MouseLeftButtonDown"
                     MouseMove="DragCard_MouseMove"
-                    ToolTip="Anfassen und z.B. in Discord ziehen">
+                    ToolTip="{l:Tr 'Anfassen und z.B. in Discord ziehen', 'Grab it and drag it into Discord, for example'}">
                     <Grid x:Name="PreviewGrid" Height="240" SizeChanged="PreviewGrid_SizeChanged">
                         <MediaElement
                             x:Name="PreviewPlayer"
@@ -167,7 +168,7 @@
                             BorderThickness="0"
                             Click="PreviewSound_Click"
                             Cursor="Hand"
-                            ToolTip="Ton an/aus">
+                            ToolTip="{l:Tr 'Ton an/aus', 'Sound on/off'}">
                             <ui:SymbolIcon
                                 x:Name="PreviewSoundIcon"
                                 FontSize="18"
@@ -209,7 +210,7 @@
                                     <TextBlock
                                         FontSize="12"
                                         Foreground="#CCFFFFFF"
-                                        Text="Einfach in Discord, den Explorer oder WhatsApp Web ziehen" />
+                                        Text="{l:Tr 'Einfach in Discord, den Explorer oder WhatsApp Web ziehen', 'Just drag it into Discord, Explorer or WhatsApp Web'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -220,7 +221,7 @@
                 <TextBlock
                     Margin="0,14,0,8"
                     FontWeight="SemiBold"
-                    Text="Direkt senden an" />
+                    Text="{l:Tr 'Direkt senden an', 'Send directly to'}" />
                 <editor:DiscordPanel x:Name="DoneSend" />
                 <TextBlock
                     x:Name="SendErrorText"
@@ -239,20 +240,20 @@
                     <ui:Button
                         Margin="0,0,8,8"
                         Click="CopyFile_Click"
-                        Content="Kopieren (in Discord Strg+V)"
+                        Content="{l:Tr 'Kopieren (in Discord Strg+V)', 'Copy (Ctrl+V in Discord)'}"
                         Icon="{ui:SymbolIcon Copy24}" />
                     <ui:Button
                         x:Name="LinkButton"
                         Margin="0,0,8,8"
                         Click="Link_Click"
-                        Content="Link erstellen"
+                        Content="{l:Tr 'Link erstellen', 'Create link'}"
                         Icon="{ui:SymbolIcon Link24}"
-                        ToolTip="Clip hochladen und einen Link zum Verschicken bekommen" />
+                        ToolTip="{l:Tr 'Clip hochladen und einen Link zum Verschicken bekommen', 'Upload the clip and get a link you can share'}" />
                     <ui:Button
                         x:Name="ShowInExplorerButton"
                         Margin="0,0,8,8"
                         Click="ShowInExplorer_Click"
-                        Content="Im Explorer zeigen"
+                        Content="{l:Tr 'Im Explorer zeigen', 'Show in Explorer'}"
                         Icon="{ui:SymbolIcon FolderOpen24}"
                         Visibility="Collapsed" />
                 </WrapPanel>
@@ -261,31 +262,31 @@
                 <TextBlock
                     Margin="0,8,0,6"
                     FontWeight="SemiBold"
-                    Text="Speichern" />
+                    Text="{l:Tr 'Speichern', 'Save'}" />
                 <TextBlock
                     Margin="0,0,0,8"
                     FontSize="12"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="Zum Reinziehen oder Kopieren musst du nichts speichern. Die Datei liegt nur zwischengespeichert und wird nach 2 Tagen weggeräumt."
+                    Text="{l:Tr 'Zum Reinziehen oder Kopieren musst du nichts speichern. Die Datei liegt nur zwischengespeichert und wird nach 2 Tagen weggeräumt.', 'You don\'t have to save anything to drag or copy it. The file is only cached and gets cleaned up after 2 days.'}"
                     TextWrapping="Wrap" />
                 <WrapPanel>
                     <ui:Button
                         x:Name="ReplaceButton"
                         Margin="0,0,8,8"
                         Click="Replace_Click"
-                        Content="Original ersetzen"
+                        Content="{l:Tr 'Original ersetzen', 'Replace original'}"
                         Icon="{ui:SymbolIcon ArrowSwap24}"
-                        ToolTip="Das Original kommt in den Papierkorb, der geschnittene Clip nimmt seinen Platz ein" />
+                        ToolTip="{l:Tr 'Das Original kommt in den Papierkorb, der geschnittene Clip nimmt seinen Platz ein', 'The original goes to the Recycle Bin, the cut clip takes its place'}" />
                     <ui:Button
                         Margin="0,0,8,8"
                         Click="SaveCopy_Click"
-                        Content="Als Kopie speichern"
+                        Content="{l:Tr 'Als Kopie speichern', 'Save as copy'}"
                         Icon="{ui:SymbolIcon DocumentCopy24}"
-                        ToolTip="Neue Datei neben dem Original, das Original bleibt" />
+                        ToolTip="{l:Tr 'Neue Datei neben dem Original, das Original bleibt', 'New file next to the original, the original stays'}" />
                     <ui:Button
                         Margin="0,0,8,8"
                         Click="SaveAs_Click"
-                        Content="Speichern unter …"
+                        Content="{l:Tr 'Speichern unter …', 'Save as …'}"
                         Icon="{ui:SymbolIcon Save24}" />
                 </WrapPanel>
             </StackPanel>

@@ -28,7 +28,7 @@ public partial class ExportWindow
             return;
         }
 
-        Title = Bar.Title = "Link erstellen";
+        Title = Bar.Title = Tr("Link erstellen", "Create link");
         SetupPanel.Visibility = Visibility.Collapsed;
         DonePanel.Children.Remove(LinkPanel);
         LinkHost.Child = LinkPanel;
@@ -41,7 +41,7 @@ public partial class ExportWindow
     private void UpdateLinkSizes()
     {
         var plan = Exporter.FullQualityPlan(_info?.Height ?? 1080, _info?.Fps ?? 60);
-        var full = "höchstens ca. " + SharedLinks.SizeText((plan.VideoKbps + plan.AudioKbps) * 128d * _outputDuration.TotalSeconds);
+        var full = Tr("höchstens ca. ", "up to approx. ") + SharedLinks.SizeText((plan.VideoKbps + plan.AudioKbps) * 128d * _outputDuration.TotalSeconds);
         var exported = _outputPath != null && !_exportIsFull && File.Exists(_outputPath) ? SharedLinks.SizeText(new FileInfo(_outputPath).Length) : null;
         LinkPanel.SetSizes(exported, full);
     }
@@ -100,7 +100,7 @@ public partial class ExportWindow
         {
             if (path != done.Path && !_closing)
             {
-                ShowLinkError("Der Clip ist zu lang für den Upload. Kürzer schneiden hilft.");
+                ShowLinkError(Tr("Der Clip ist zu lang für den Upload. Kürzer schneiden hilft.", "The clip is too long to upload. Try trimming it."));
             }
 
             return null;
@@ -121,7 +121,7 @@ public partial class ExportWindow
         SetupPanel.Visibility = DonePanel.Visibility = SentPanel.Visibility = LinkHost.Visibility = Visibility.Collapsed;
         ProgressPanel.Visibility = Visibility.Visible;
         ProgressBarControl.Value = 0;
-        ProgressText.Text = "Lade hoch …";
+        ProgressText.Text = Tr("Lade hoch …", "Uploading …");
         using var cts = new CancellationTokenSource();
         _cts = cts;
         var uploaded = false;
@@ -129,7 +129,9 @@ public partial class ExportWindow
         {
             uploaded = f >= 0.99;
             ProgressBarControl.Value = f;
-            ProgressText.Text = f < 0.99 ? $"Lade hoch … {Math.Round(f * 100)} %" : "Gleich fertig, Catbox macht den Link …";
+            ProgressText.Text = f < 0.99
+                ? Tr($"Lade hoch … {Math.Round(f * 100)} %", $"Uploading … {Math.Round(f * 100)}%")
+                : Tr("Gleich fertig, Catbox macht den Link …", "Almost done, Catbox is creating the link …");
         });
         try
         {
@@ -147,8 +149,8 @@ public partial class ExportWindow
         catch (OperationCanceledException)
         {
             ShowLinkError(uploaded
-                ? "Abgebrochen. Der Clip kann trotzdem schon online sein, aber ohne den Link findet ihn niemand."
-                : "Abgebrochen.");
+                ? Tr("Abgebrochen. Der Clip kann trotzdem schon online sein, aber ohne den Link findet ihn niemand.", "Cancelled. The clip may already be online, but nobody can find it without the link.")
+                : Tr("Abgebrochen.", "Cancelled."));
         }
         catch (UploadException ex)
         {
@@ -157,7 +159,7 @@ public partial class ExportWindow
         catch (Exception ex)
         {
             Log.Error($"Hochladen fehlgeschlagen ({ex.GetType().Name})");
-            ShowLinkError("Das Hochladen hat nicht geklappt.");
+            ShowLinkError(Tr("Das Hochladen hat nicht geklappt.", "The upload didn't work."));
         }
         finally
         {

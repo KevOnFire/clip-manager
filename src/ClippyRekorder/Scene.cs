@@ -27,14 +27,14 @@ internal sealed class Scene : IDisposable
         {
             var options = (JsonObject)settings.MonitorSettings.DeepClone();
             options["monitor_id"] = settings.Monitor.Length > 0 ? settings.Monitor : Screen.PrimaryId();
-            _monitor = Create(Platform.MonitorCapture, "Bildschirm", options);
+            _monitor = Create(Platform.MonitorCapture, Tr("Bildschirm", "Screen"), options);
             _monitorItem = Add(_monitor, size);
             _monitorShown = true;
         }
 
         if (settings.Picture != Picture.Monitor)
         {
-            Game = Create(Platform.GameCapture, "Spiel", GameOptions(settings));
+            Game = Create(Platform.GameCapture, Tr("Spiel", "Game"), GameOptions(settings));
 
             // Neue Quellen liegen in OBS auf allen Spuren. Welche es sein sollen, sagt der Mixer
             Obs.obs_source_set_audio_mixers(Game, 0);
@@ -199,7 +199,8 @@ internal sealed class Scene : IDisposable
         var data = ObsCore.Data(options);
         var source = Obs.obs_source_create(id, name, data, 0);
         Obs.obs_data_release(data);
-        return source != 0 ? source : throw new RecorderException("Der Aufnahme-Kern ist unvollständig. Installier Clippy bitte neu.");
+        return source != 0 ? source : throw new RecorderException(Tr("Der Aufnahme-Kern ist unvollständig. Installier Clippy bitte neu.",
+            "The recording core is incomplete. Please reinstall Clippy."));
     }
 
     private nint Add(nint source, VideoSize size)

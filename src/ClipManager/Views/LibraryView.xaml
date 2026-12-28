@@ -2,6 +2,7 @@
     x:Class="ClipManager.Views.LibraryView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:local="clr-namespace:ClipManager.Views"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}">
@@ -10,64 +11,64 @@
         <local:FavoriteBrushConverter x:Key="FavoriteBrush" />
 
         <ContextMenu x:Key="TileMenu" x:Shared="False">
-            <MenuItem Click="MenuSelect_Click" Header="Auswählen (mehrere Clips)">
+            <MenuItem Click="MenuSelect_Click" Header="{l:Tr 'Auswählen (mehrere Clips)', 'Select (multiple clips)'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="CheckmarkCircle24" />
                 </MenuItem.Icon>
             </MenuItem>
             <Separator />
-            <MenuItem Click="MenuPlay_Click" Header="Abspielen">
+            <MenuItem Click="MenuPlay_Click" Header="{l:Tr 'Abspielen', 'Play'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Play24" />
                 </MenuItem.Icon>
             </MenuItem>
             <MenuItem
                 Click="MenuMarkSeen_Click"
-                Header="Als angeschaut markieren"
+                Header="{l:Tr 'Als angeschaut markieren', 'Mark as seen'}"
                 Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Checkmark24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Click="MenuDisplayName_Click" Header="Namen im Programm ändern">
+            <MenuItem Click="MenuDisplayName_Click" Header="{l:Tr 'Namen im Programm ändern', 'Change name in Clippy'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Tag24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Click="MenuRename_Click" Header="Datei umbenennen">
+            <MenuItem Click="MenuRename_Click" Header="{l:Tr 'Datei umbenennen', 'Rename file'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Rename24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="In Discord senden" SubmenuOpened="MenuDiscord_SubmenuOpened">
+            <MenuItem Header="{l:Tr 'In Discord senden', 'Send to Discord'}" SubmenuOpened="MenuDiscord_SubmenuOpened">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Send24" />
                 </MenuItem.Icon>
                 <MenuItem Header="…" IsEnabled="False" />
             </MenuItem>
-            <MenuItem Header="Link erstellen" SubmenuOpened="MenuLink_SubmenuOpened">
+            <MenuItem Header="{l:Tr 'Link erstellen', 'Create link'}" SubmenuOpened="MenuLink_SubmenuOpened">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Link24" />
                 </MenuItem.Icon>
                 <MenuItem Header="…" IsEnabled="False" />
             </MenuItem>
-            <MenuItem Click="MenuCopy_Click" Header="Kopie erstellen">
+            <MenuItem Click="MenuCopy_Click" Header="{l:Tr 'Kopie erstellen', 'Create copy'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Copy24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Click="MenuExplorer_Click" Header="Im Explorer zeigen">
+            <MenuItem Click="MenuExplorer_Click" Header="{l:Tr 'Im Explorer zeigen', 'Show in Explorer'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="FolderOpen24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Icon ändern" SubmenuOpened="MenuIcon_SubmenuOpened">
+            <MenuItem Header="{l:Tr 'Icon ändern', 'Change icon'}" SubmenuOpened="MenuIcon_SubmenuOpened">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Image24" />
                 </MenuItem.Icon>
                 <MenuItem Header="…" IsEnabled="False" />
             </MenuItem>
-            <MenuItem Header="Spiel zuordnen" SubmenuOpened="MenuGame_SubmenuOpened">
+            <MenuItem Header="{l:Tr 'Spiel zuordnen', 'Assign game'}" SubmenuOpened="MenuGame_SubmenuOpened">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Games24" />
                 </MenuItem.Icon>
@@ -77,7 +78,7 @@
             <Separator />
             <MenuItem
                 Click="MenuHide_Click"
-                Header="Verstecken"
+                Header="{l:Tr 'Verstecken', 'Hide'}"
                 Visibility="{Binding IsNotHidden, Converter={StaticResource BoolToVis}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="EyeOff24" />
@@ -85,13 +86,13 @@
             </MenuItem>
             <MenuItem
                 Click="MenuHide_Click"
-                Header="Wieder anzeigen"
+                Header="{l:Tr 'Wieder anzeigen', 'Show again'}"
                 Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Eye24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Click="MenuDelete_Click" Header="Löschen (Papierkorb)">
+            <MenuItem Click="MenuDelete_Click" Header="{l:Tr 'Löschen (Papierkorb)', 'Delete (Recycle Bin)'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Delete24" />
                 </MenuItem.Icon>
@@ -229,19 +230,19 @@
                                 Padding="7,1"
                                 Background="{DynamicResource AccentFillColorDefaultBrush}"
                                 CornerRadius="8"
-                                ToolTip="Neuer Clip, noch nicht angeschaut"
+                                ToolTip="{l:Tr 'Neuer Clip, noch nicht angeschaut', 'New clip, not watched yet'}"
                                 Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
                                     FontSize="10"
                                     FontWeight="Bold"
                                     Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
-                                    Text="NEU" />
+                                    Text="{l:Tr 'NEU', 'NEW'}" />
                             </Border>
                             <Border
                                 Padding="6,2"
                                 Background="#99000000"
                                 CornerRadius="8"
-                                ToolTip="Geschnitten (Original unverändert)"
+                                ToolTip="{l:Tr 'Geschnitten (Original unverändert)', 'Cut (original unchanged)'}"
                                 Visibility="{Binding IsEdited, Converter={StaticResource BoolToVis}}">
                                 <ui:SymbolIcon
                                     FontSize="12"
@@ -282,7 +283,7 @@
                                     FontSize="11"
                                     Foreground="#FFE8E2EA"
                                     Symbol="SpeakerMute20" />
-                                <TextBlock FontSize="10" Foreground="#FFE8E2EA" Text="Vorschau" />
+                                <TextBlock FontSize="10" Foreground="#FFE8E2EA" Text="{l:Tr 'Vorschau', 'Preview'}" />
                             </StackPanel>
                         </Border>
                         <Grid
@@ -381,7 +382,7 @@
                                     Click="Star_Click"
                                     Cursor="Hand"
                                     Style="{StaticResource GlassIconButton}"
-                                    ToolTip="Favorit">
+                                    ToolTip="{l:Tr 'Favorit', 'Favorite'}">
                                     <ui:SymbolIcon
                                         FontSize="17"
                                         Filled="{Binding IsFavorite}"
@@ -398,7 +399,7 @@
                                     BorderBrush="Transparent"
                                     Click="MoreButton_Click"
                                     Style="{StaticResource GlassIconButton}"
-                                    ToolTip="Mehr">
+                                    ToolTip="{l:Tr 'Mehr', 'More'}">
                                     <ui:SymbolIcon FontSize="17" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Symbol="MoreVertical24" />
                                 </Button>
                             </Grid>
@@ -649,7 +650,7 @@
                                 VerticalAlignment="Center"
                                 ClearButtonEnabled="False"
                                 Icon="{ui:SymbolIcon Search24}"
-                                PlaceholderText="Suchen …"
+                                PlaceholderText="{l:Tr 'Suchen …', 'Search …'}"
                                 PreviewKeyDown="SearchBox_PreviewKeyDown"
                                 TextChanged="SearchBox_TextChanged" />
                             <Button
@@ -662,7 +663,7 @@
                                 Background="Transparent"
                                 Click="ClearSearch_Click"
                                 Style="{StaticResource DateCell}"
-                                ToolTip="Suche leeren"
+                                ToolTip="{l:Tr 'Suche leeren', 'Clear search'}"
                                 Visibility="Collapsed">
                                 <ui:SymbolIcon FontSize="13" Symbol="Dismiss24" />
                             </Button>
@@ -673,11 +674,11 @@
                                 Margin="0,0,4,0"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
-                                AutomationProperties.Name="Zu einem Datum springen"
+                                AutomationProperties.Name="{l:Tr 'Zu einem Datum springen', 'Jump to a date'}"
                                 Click="Calendar_Click"
                                 Focusable="False"
                                 Style="{StaticResource DateCell}"
-                                ToolTip="Zu einem Datum springen">
+                                ToolTip="{l:Tr 'Zu einem Datum springen', 'Jump to a date'}">
                                 <ui:SymbolIcon FontSize="16" Symbol="CalendarLtr24" />
                             </Button>
                             <Popup
@@ -759,7 +760,7 @@
                                                     Click="CalendarBack_Click"
                                                     DockPanel.Dock="Left"
                                                     Style="{StaticResource DateCell}"
-                                                    ToolTip="Monat davor">
+                                                    ToolTip="{l:Tr 'Monat davor', 'Previous month'}">
                                                     <ui:SymbolIcon FontSize="16" Symbol="ChevronLeft24" />
                                                 </Button>
                                                 <Button
@@ -770,7 +771,7 @@
                                                     Click="CalendarForward_Click"
                                                     DockPanel.Dock="Right"
                                                     Style="{StaticResource DateCell}"
-                                                    ToolTip="Monat danach">
+                                                    ToolTip="{l:Tr 'Monat danach', 'Next month'}">
                                                     <ui:SymbolIcon FontSize="16" Symbol="ChevronRight24" />
                                                 </Button>
                                                 <TextBlock
@@ -788,13 +789,13 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                                                     </Style>
                                                 </UniformGrid.Resources>
-                                                <TextBlock Text="Mo" />
-                                                <TextBlock Text="Di" />
-                                                <TextBlock Text="Mi" />
-                                                <TextBlock Text="Do" />
-                                                <TextBlock Text="Fr" />
-                                                <TextBlock Text="Sa" />
-                                                <TextBlock Text="So" />
+                                                <TextBlock Text="{l:Tr 'Mo', 'Mo'}" />
+                                                <TextBlock Text="{l:Tr 'Di', 'Tu'}" />
+                                                <TextBlock Text="{l:Tr 'Mi', 'We'}" />
+                                                <TextBlock Text="{l:Tr 'Do', 'Th'}" />
+                                                <TextBlock Text="{l:Tr 'Fr', 'Fr'}" />
+                                                <TextBlock Text="{l:Tr 'Sa', 'Sa'}" />
+                                                <TextBlock Text="{l:Tr 'So', 'Su'}" />
                                             </UniformGrid>
                                             <!-- Immer sechs Wochen hoch, damit die Pfeile beim Blättern an ihrem Platz bleiben -->
                                             <ItemsControl
@@ -849,9 +850,9 @@
                                                 Height="34"
                                                 Margin="0,6,0,0"
                                                 Columns="3">
-                                                <Button Margin="1.5,0" Click="JumpToday_Click" Content="Heute" FontSize="12" Style="{StaticResource DateCell}" />
-                                                <Button Margin="1.5,0" Click="JumpWeek_Click" Content="Vor 1 Woche" FontSize="12" Style="{StaticResource DateCell}" />
-                                                <Button Margin="1.5,0" Click="JumpMonth_Click" Content="Vor 1 Monat" FontSize="12" Style="{StaticResource DateCell}" />
+                                                <Button Margin="1.5,0" Click="JumpToday_Click" Content="{l:Tr 'Heute', 'Today'}" FontSize="12" Style="{StaticResource DateCell}" />
+                                                <Button Margin="1.5,0" Click="JumpWeek_Click" Content="{l:Tr 'Vor 1 Woche', '1 week ago'}" FontSize="12" Style="{StaticResource DateCell}" />
+                                                <Button Margin="1.5,0" Click="JumpMonth_Click" Content="{l:Tr 'Vor 1 Monat', '1 month ago'}" FontSize="12" Style="{StaticResource DateCell}" />
                                             </UniformGrid>
                                         </StackPanel>
                                     </StackPanel>
@@ -862,25 +863,25 @@
                             Margin="10,0,0,0"
                             Click="SelectMode_Click"
                             Style="{StaticResource GlassIconButton}"
-                            ToolTip="Mehrere Clips auswählen">
+                            ToolTip="{l:Tr 'Mehrere Clips auswählen', 'Select multiple clips'}">
                             <ui:SymbolIcon FontSize="18" Symbol="CheckboxUnchecked24" />
                         </Button>
                         <Button
                             Click="Refresh_Click"
                             Style="{StaticResource GlassIconButton}"
-                            ToolTip="Aktualisieren">
+                            ToolTip="{l:Tr 'Aktualisieren', 'Refresh'}">
                             <ui:SymbolIcon FontSize="18" Symbol="ArrowClockwise24" />
                         </Button>
                         <Button
                             Click="AddFolder_Click"
                             Style="{StaticResource GlassIconButton}"
-                            ToolTip="Ordner hinzufügen">
+                            ToolTip="{l:Tr 'Ordner hinzufügen', 'Add folder'}">
                             <ui:SymbolIcon FontSize="18" Symbol="FolderAdd24" />
                         </Button>
                         <Button
                             Click="Settings_Click"
                             Style="{StaticResource GlassIconButton}"
-                            ToolTip="Einstellungen">
+                            ToolTip="{l:Tr 'Einstellungen', 'Settings'}">
                             <ui:SymbolIcon FontSize="18" Symbol="Settings24" />
                         </Button>
                     </StackPanel>
@@ -917,7 +918,7 @@
                         HorizontalContentAlignment="Stretch"
                         Click="GameButton_Click"
                         FontSize="12"
-                        ToolTip="Clips nach Spiel (oder Ordner) anzeigen">
+                        ToolTip="{l:Tr 'Clips nach Spiel (oder Ordner) anzeigen', 'Show clips by game (or folder)'}">
                         <DockPanel>
                             <ui:SymbolIcon
                                 Margin="10,0,0,0"
@@ -948,7 +949,7 @@
                             <TextBlock
                                 x:Name="GameButtonText"
                                 VerticalAlignment="Center"
-                                Text="Alle Spiele"
+                                Text="{l:Tr 'Alle Spiele', 'All games'}"
                                 TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
@@ -980,7 +981,7 @@
                                     DockPanel.Dock="Top"
                                     FontSize="13"
                                     Icon="{ui:SymbolIcon Search24}"
-                                    PlaceholderText="Spiel oder Ordner suchen …"
+                                    PlaceholderText="{l:Tr 'Spiel oder Ordner suchen …', 'Search game or folder …'}"
                                     PreviewKeyDown="GameSearch_PreviewKeyDown"
                                     TextChanged="GameSearch_TextChanged" />
                                 <TextBlock
@@ -988,7 +989,7 @@
                                     Margin="10,10,10,12"
                                     DockPanel.Dock="Top"
                                     Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                    Text="Nichts gefunden"
+                                    Text="{l:Tr 'Nichts gefunden', 'Nothing found'}"
                                     Visibility="Collapsed" />
                                 <ListBox
                                     x:Name="GameList"
@@ -1062,12 +1063,12 @@
                     FontSize="12"
                     SelectedIndex="0"
                     SelectionChanged="Filter_Changed">
-                    <ComboBoxItem Content="Neueste zuerst" />
-                    <ComboBoxItem Content="Älteste zuerst" />
-                    <ComboBoxItem Content="Längste zuerst" />
-                    <ComboBoxItem Content="Größte zuerst" />
+                    <ComboBoxItem Content="{l:Tr 'Neueste zuerst', 'Newest first'}" />
+                    <ComboBoxItem Content="{l:Tr 'Älteste zuerst', 'Oldest first'}" />
+                    <ComboBoxItem Content="{l:Tr 'Längste zuerst', 'Longest first'}" />
+                    <ComboBoxItem Content="{l:Tr 'Größte zuerst', 'Largest first'}" />
                     <ComboBoxItem Content="Name A–Z" />
-                    <ComboBoxItem Content="Geschnittene zuerst" />
+                    <ComboBoxItem Content="{l:Tr 'Geschnittene zuerst', 'Cut ones first'}" />
                 </ComboBox>
             </StackPanel>
             <TextBlock
@@ -1076,7 +1077,7 @@
                 FontSize="11"
                 FontWeight="SemiBold"
                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                Text="KATEGORIEN" />
+                Text="{l:Tr 'KATEGORIEN', 'CATEGORIES'}" />
             <!-- Tag, zu dem über die Suche gesprungen wurde: Tag davor / danach / fertig -->
             <Border
                 x:Name="JumpChip"
@@ -1097,7 +1098,7 @@
                         Background="Transparent"
                         Click="JumpOlder_Click"
                         Style="{StaticResource DateCell}"
-                        ToolTip="Tag davor">
+                        ToolTip="{l:Tr 'Tag davor', 'Previous day'}">
                         <ui:SymbolIcon FontSize="14" Symbol="ChevronLeft24" />
                     </Button>
                     <TextBlock
@@ -1113,7 +1114,7 @@
                         Background="Transparent"
                         Click="JumpNewer_Click"
                         Style="{StaticResource DateCell}"
-                        ToolTip="Tag danach">
+                        ToolTip="{l:Tr 'Tag danach', 'Next day'}">
                         <ui:SymbolIcon FontSize="14" Symbol="ChevronRight24" />
                     </Button>
                     <Button
@@ -1122,7 +1123,7 @@
                         Background="Transparent"
                         Click="JumpEnd_Click"
                         Style="{StaticResource DateCell}"
-                        ToolTip="Fertig">
+                        ToolTip="{l:Tr 'Fertig', 'Done'}">
                         <ui:SymbolIcon FontSize="13" Symbol="Dismiss24" />
                     </Button>
                 </StackPanel>
@@ -1146,10 +1147,10 @@
                 <ui:Button
                     Appearance="Primary"
                     Click="SelectionDone_Click"
-                    Content="Fertig"
+                    Content="{l:Tr 'Fertig', 'Done'}"
                     DockPanel.Dock="Right"
                     Icon="{ui:SymbolIcon Checkmark24}"
-                    ToolTip="Auswahl beenden (Esc)" />
+                    ToolTip="{l:Tr 'Auswahl beenden (Esc)', 'End selection (Esc)'}" />
                 <WrapPanel VerticalAlignment="Center">
                     <TextBlock
                         x:Name="SelectionText"
@@ -1162,55 +1163,55 @@
                         x:Name="AddToCategoryButton"
                         Margin="0,0,8,0"
                         Click="AddToCategory_Click"
-                        Content="Zu Kategorie hinzufügen"
+                        Content="{l:Tr 'Zu Kategorie hinzufügen', 'Add to category'}"
                         Icon="{ui:SymbolIcon TagMultiple24}" />
                     <ui:Button
                         x:Name="RemoveFromCategoryButton"
                         Margin="0,0,8,0"
                         Click="RemoveFromCategory_Click"
-                        Content="Aus Kategorie entfernen"
+                        Content="{l:Tr 'Aus Kategorie entfernen', 'Remove from category'}"
                         Icon="{ui:SymbolIcon TagDismiss24}"
                         Visibility="Collapsed" />
                     <ui:Button
                         x:Name="GameSelectedButton"
                         Margin="0,0,8,0"
                         Click="GameSelected_Click"
-                        Content="Spiel zuordnen"
+                        Content="{l:Tr 'Spiel zuordnen', 'Assign game'}"
                         Icon="{ui:SymbolIcon Games24}"
-                        ToolTip="Ausgewählte Clips einem Spiel zuordnen (nur in Clippy gemerkt, Datei bleibt)" />
+                        ToolTip="{l:Tr 'Ausgewählte Clips einem Spiel zuordnen (nur in Clippy gemerkt, Datei bleibt)', 'Assign selected clips to a game (only remembered in Clippy, the file stays)'}" />
                     <ui:Button
                         x:Name="HideSelectedButton"
                         Margin="0,0,8,0"
                         Click="HideSelected_Click"
-                        Content="Verstecken"
+                        Content="{l:Tr 'Verstecken', 'Hide'}"
                         Icon="{ui:SymbolIcon EyeOff24}"
-                        ToolTip="Ausgewählte Clips verstecken (Reiter „Versteckt“ zeigt sie wieder)" />
+                        ToolTip="{l:Tr 'Ausgewählte Clips verstecken (Reiter „Versteckt“ zeigt sie wieder)', 'Hide selected clips (the “Hidden” tab shows them again)'}" />
                     <ui:Button
                         x:Name="DeleteSelectedButton"
                         Margin="0,0,8,0"
                         Appearance="Danger"
                         Click="DeleteSelected_Click"
-                        Content="Löschen"
+                        Content="{l:Tr 'Löschen', 'Delete'}"
                         Icon="{ui:SymbolIcon Delete24}"
-                        ToolTip="Ausgewählte Clips in den Papierkorb verschieben" />
+                        ToolTip="{l:Tr 'Ausgewählte Clips in den Papierkorb verschieben', 'Move selected clips to the Recycle Bin'}" />
                     <ui:Button
                         Margin="0,0,8,0"
                         Click="SelectPage_Click"
-                        Content="Ganze Seite"
+                        Content="{l:Tr 'Ganze Seite', 'Whole page'}"
                         Icon="{ui:SymbolIcon SelectAllOn24}"
-                        ToolTip="Alle Clips auf dieser Seite auswählen" />
+                        ToolTip="{l:Tr 'Alle Clips auf dieser Seite auswählen', 'Select all clips on this page'}" />
                     <ui:Button
                         Margin="0,0,8,0"
                         Appearance="Transparent"
                         Click="SelectNone_Click"
-                        Content="Nichts"
+                        Content="{l:Tr 'Nichts', 'None'}"
                         Icon="{ui:SymbolIcon SelectAllOff24}"
-                        ToolTip="Auswahl leeren" />
+                        ToolTip="{l:Tr 'Auswahl leeren', 'Clear selection'}" />
                     <TextBlock
                         VerticalAlignment="Center"
                         FontSize="12"
                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                        Text="Tipp: gedrückt halten und über Clips ziehen" />
+                        Text="{l:Tr 'Tipp: gedrückt halten und über Clips ziehen', 'Tip: hold the button and drag across clips'}" />
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -1233,29 +1234,29 @@
                 FontSize="18"
                 FontWeight="SemiBold"
                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                Text="Noch keine Clip-Ordner" />
+                Text="{l:Tr 'Noch keine Clip-Ordner', 'No clip folders yet'}" />
             <TextBlock
                 x:Name="EmptyHint"
                 Margin="0,6,0,0"
                 HorizontalAlignment="Center"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="Füge den Ordner mit deinen Clips hinzu." />
+                Text="{l:Tr 'Füge den Ordner mit deinen Clips hinzu.', 'Add the folder with your clips.'}" />
             <ui:Button
                 x:Name="EmptyRecordButton"
                 Margin="0,16,0,0"
                 HorizontalAlignment="Center"
                 Appearance="Primary"
                 Click="EmptyRecord_Click"
-                Content="Clippy selbst aufnehmen lassen …"
+                Content="{l:Tr 'Clippy selbst aufnehmen lassen …', 'Let Clippy record by itself …'}"
                 Icon="{ui:SymbolIcon Record24}"
-                ToolTip="OBS brauchst du dafür nicht"
+                ToolTip="{l:Tr 'OBS brauchst du dafür nicht', 'You don\'t need OBS for that'}"
                 Visibility="Collapsed" />
             <ui:Button
                 x:Name="EmptyObsButton"
                 Margin="0,10,0,0"
                 HorizontalAlignment="Center"
                 Click="EmptyObs_Click"
-                Content="OBS mit Clippy einrichten …"
+                Content="{l:Tr 'OBS mit Clippy einrichten …', 'Set up OBS with Clippy …'}"
                 Icon="{ui:SymbolIcon Wand24}"
                 Visibility="Collapsed" />
         </StackPanel>
@@ -1337,7 +1338,7 @@
                                 x:Name="PrevButton"
                                 Click="PrevPage_Click"
                                 Style="{StaticResource DockRoundButton}"
-                                ToolTip="Vorherige Seite">
+                                ToolTip="{l:Tr 'Vorherige Seite', 'Previous page'}">
                                 <ui:SymbolIcon FontSize="14" Symbol="ChevronLeft24" />
                             </Button>
                             <TextBlock
@@ -1345,7 +1346,7 @@
                                 VerticalAlignment="Center"
                                 FontSize="12"
                                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                Text="Seite" />
+                                Text="{l:Tr 'Seite', 'Page'}" />
                             <TextBox
                                 x:Name="PageBox"
                                 Width="52"
@@ -1357,7 +1358,7 @@
                                 GotKeyboardFocus="PageBox_GotFocus"
                                 KeyDown="PageBox_KeyDown"
                                 LostKeyboardFocus="PageBox_LostFocus"
-                                ToolTip="Seitenzahl eingeben und Enter drücken" />
+                                ToolTip="{l:Tr 'Seitenzahl eingeben und Enter drücken', 'Enter a page number and press Enter'}" />
                             <TextBlock
                                 x:Name="PageText"
                                 Margin="6,0,10,0"
@@ -1368,7 +1369,7 @@
                                 x:Name="NextButton"
                                 Click="NextPage_Click"
                                 Style="{StaticResource DockRoundButton}"
-                                ToolTip="Nächste Seite">
+                                ToolTip="{l:Tr 'Nächste Seite', 'Next page'}">
                                 <ui:SymbolIcon FontSize="14" Symbol="ChevronRight24" />
                             </Button>
                             <Border
@@ -1429,7 +1430,7 @@
                         HorizontalAlignment="Center"
                         Click="SecretAway_Click"
                         Icon="{ui:SymbolIcon ArrowUp24}"
-                        ToolTip="Wieder weg damit" />
+                        ToolTip="{l:Tr 'Wieder weg damit', 'Make it go away'}" />
                 </Grid>
             </Border>
         </Grid>

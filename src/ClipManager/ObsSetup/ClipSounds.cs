@@ -39,10 +39,10 @@ internal static class ClipSounds
 
         if (!string.IsNullOrWhiteSpace(current) && !list.Any(c => SamePath(c.Path, current)))
         {
-            list.Add(new ClipSoundChoice(current, "Eigene: " + System.IO.Path.GetFileName(current)));
+            list.Add(new ClipSoundChoice(current, Tr("Eigene: ", "Custom: ") + System.IO.Path.GetFileName(current)));
         }
 
-        list.Add(new ClipSoundChoice(null, "Eigene Datei wählen …"));
+        list.Add(new ClipSoundChoice(null, Tr("Eigene Datei wählen …", "Choose your own file …")));
         return list;
     }
 

@@ -41,6 +41,7 @@ internal static class Program
             return AlreadyRunning;
         }
 
+        Language.Load();
         Log.Start();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"Absturz: {e.ExceptionObject}");
         if (Settings.Load() is not { } settings)

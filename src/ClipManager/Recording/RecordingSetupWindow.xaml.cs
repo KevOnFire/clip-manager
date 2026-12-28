@@ -22,7 +22,6 @@ namespace ClipManager.Recording;
 public partial class RecordingSetupWindow : FluentWindow
 {
     private const int LastStep = 3;
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private static readonly Brush Green = Frozen(0x43, 0xD9, 0xA3), Yellow = Frozen(0xFF, 0xC2, 0x4A), Red = Frozen(0xFF, 0x5C, 0x6C);
 
     private sealed record Choice<T>(T Value, string Text)
@@ -63,32 +62,35 @@ public partial class RecordingSetupWindow : FluentWindow
 
         AddPictures();
         AddQualities();
-        var monitors = _monitors.Select(m => new Choice<string>(m.Id, m.Name)).Prepend(new Choice<string>("", "Immer der Hauptmonitor")).ToList();
+        var monitors = _monitors.Select(m => new Choice<string>(m.Id, m.Name)).Prepend(new Choice<string>("", Tr("Immer der Hauptmonitor",
+            "Always the main monitor"))).ToList();
         if (monitors.All(m => m.Value != start.MonitorId))
         {
-            monitors.Add(new Choice<string>(start.MonitorId, "Bisheriger (gerade nicht angeschlossen)"));
+            monitors.Add(new Choice<string>(start.MonitorId, Tr("Bisheriger (gerade nicht angeschlossen)", "Previous one (not connected right now)")));
         }
 
         Fill(MonitorCombo, monitors, start.MonitorId);
         MonitorRow.Visibility = monitors.Count > 2 ? Visibility.Visible : Visibility.Collapsed;
         FillSizes(start.OutputHeight);
-        Fill(FpsCombo, new[] { (60, 1), (30, 1), start.Fps }.Distinct().Select(f => new Choice<(int, int)>(f, ((double)f.Item1 / f.Item2).ToString("0.##", German))), start.Fps);
+        Fill(FpsCombo, new[] { (60, 1), (30, 1), start.Fps }.Distinct().Select(f => new Choice<(int, int)>(f, ((double)f.Item1 / f.Item2).ToString("0.##", Translation.Culture))), start.Fps);
 
         var microphones = ObsInstall.Microphones().Select(m => new Choice<string?>(m.Id, m.Name)).ToList();
         var microphone = _before is null && microphones.Count <= 2 ? null : start.Microphone;
         if (microphones.All(m => m.Value != microphone))
         {
-            microphones.Add(new Choice<string?>(microphone, "Bisheriges (gerade nicht angeschlossen)"));
+            microphones.Add(new Choice<string?>(microphone, Tr("Bisheriges (gerade nicht angeschlossen)", "Previous one (not connected right now)")));
         }
 
         Fill(MicCombo, microphones, microphone);
         DiscordSwitch.IsChecked = start.Discord;
-        DiscordText.Text = ObsInstall.HasDiscord() ? "Was die anderen sagen, auf einer eigenen Spur." : "Auf diesem PC nicht gefunden. Du kannst es trotzdem einschalten.";
+        DiscordText.Text = ObsInstall.HasDiscord() ? Tr("Was die anderen sagen, auf einer eigenen Spur.", "What the others say, on its own track.") : Tr("Auf diesem PC nicht gefunden. Du kannst es trotzdem einschalten.",
+            "Not found on this PC. You can still turn it on.");
         MediaSwitch.IsChecked = start.Media;
-        MediaText.Text = "Zusammen auf einer Spur: " + string.Join(", ", _before is not null && start.Media
+        MediaText.Text = Tr("Zusammen auf einer Spur: ", "Together on one track: ") + string.Join(", ", _before is not null && start.Media
             ? RecordingSetup.MediaSources(_before, _mediaApps).Select(s => s.Name) : _mediaApps.Select(a => a.Name));
 
         HotkeyBox.Hotkey = start.Hotkey;
+        HotkeyBox.UsedBy = key => key.SameKeysAs(_before?.Hotkeys.Pause) ? Tr("Pausen-Taste", "pause hotkey") : null;
         Fill(LengthCombo, new[] { 15, 30, 60, 90, 120, 180, 300, start.Seconds }.Distinct().Order().Select(s => new Choice<int>(s, RecordingPage.Words(s))), start.Seconds);
         _folder = start.Folder.Length > 0 ? start.Folder : App.Settings.ClipFolders.FirstOrDefault(Directory.Exists)
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clips");
@@ -115,21 +117,24 @@ public partial class RecordingSetupWindow : FluentWindow
     private void AddPictures()
     {
         void Add(string source, string name, string hint, string extra) => ChoiceTile.Add(PictureTiles, "EinrichtenBild", name, hint, extra, _picture == source, () => _picture = source);
-        Add(RecordingPicture.Game, "Nur das Spiel", "Dein Desktop landet nie im Clip", "Empfohlen");
-        Add(RecordingPicture.GameOrMonitor, "Spiel, sonst Desktop", "Ohne Spiel wird der Desktop aufgenommen", "");
-        Add(RecordingPicture.Monitor, "Ganzer Desktop", "Nimmt immer alles auf, was auf dem Monitor ist", "");
+        Add(RecordingPicture.Game, Tr("Nur das Spiel", "Game only"), Tr("Dein Desktop landet nie im Clip", "Your desktop never ends up in the clip"), Tr("Empfohlen", "Recommended"));
+        Add(RecordingPicture.GameOrMonitor, Tr("Spiel, sonst Desktop", "Game, otherwise desktop"), Tr("Ohne Spiel wird der Desktop aufgenommen",
+            "Without a game, the desktop is recorded"), "");
+        Add(RecordingPicture.Monitor, Tr("Ganzer Desktop", "Whole desktop"), Tr("Nimmt immer alles auf, was auf dem Monitor ist",
+            "Always records everything on the monitor"), "");
     }
 
     private void AddQualities()
     {
         if (_quality is null && _before is not null)
         {
-            ChoiceTile.Add(QualityTiles, "EinrichtenQualität", "Wie bisher", "Deine eigenen Werte bleiben", RecordingPresets.Describe(_before.Encoder), true, () => _quality = null);
+            ChoiceTile.Add(QualityTiles, "EinrichtenQualität", Tr("Wie bisher", "As before"), Tr("Deine eigenen Werte bleiben", "Your own values stay"), RecordingPresets.Describe(_before.Encoder), true, () => _quality = null);
         }
 
         foreach (var preset in ObsSetupPlan.Presets)
         {
-            ChoiceTile.Add(QualityTiles, "EinrichtenQualität", preset.Label, preset.Description, $"etwa {preset.MegabytesPerMinute} MB pro Minute", _quality == preset.Quality,
+            ChoiceTile.Add(QualityTiles, "EinrichtenQualität", preset.Label, preset.Description, Tr($"etwa {preset.MegabytesPerMinute} MB pro Minute",
+                $"about {preset.MegabytesPerMinute} MB per minute"), _quality == preset.Quality,
                 () => _quality = preset.Quality);
         }
     }
@@ -155,7 +160,7 @@ public partial class RecordingSetupWindow : FluentWindow
         Fill(SizeCombo, ObsSetupPlan.OutputHeights(height).Append(selected < height ? selected : 0).Distinct().OrderByDescending(h => h == 0 ? int.MaxValue : h).Select(h =>
         {
             var size = ObsSetupPlan.OutputSize(width, height, h);
-            return new Choice<int>(h, h == 0 ? $"Wie der Monitor ({width}×{height})" : $"{size.Width}×{size.Height}");
+            return new Choice<int>(h, h == 0 ? Tr($"Wie der Monitor ({width}×{height})", $"Same as the monitor ({width}×{height})") : $"{size.Width}×{size.Height}");
         }), selected);
     }
 
@@ -204,13 +209,14 @@ public partial class RecordingSetupWindow : FluentWindow
     private void ShowLength()
     {
         var seconds = Chosen<int>(LengthCombo);
-        LengthText.Text = "So viel vor dem Drücken landet im Clip."
-            + (_quality is { } quality ? $" Ein Clip hat dann etwa {Math.Max(1, ObsSetupPlan.PresetFor(quality).MegabytesPerMinute * seconds / 60)} MB." : "");
+        LengthText.Text = Tr("So viel vor dem Drücken landet im Clip.", "This much before the key press ends up in the clip.")
+            + (_quality is { } quality ? Tr($" Ein Clip hat dann etwa {Math.Max(1, ObsSetupPlan.PresetFor(quality).MegabytesPerMinute * seconds / 60)} MB.",
+                $" A clip is then about {Math.Max(1, ObsSetupPlan.PresetFor(quality).MegabytesPerMinute * seconds / 60)} MB.") : "");
     }
 
     private void Folder_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Wohin sollen die Clips?", InitialDirectory = Directory.Exists(_folder) ? _folder : "" };
+        var dialog = new OpenFolderDialog { Title = Tr("Wohin sollen die Clips?", "Where should the clips go?"), InitialDirectory = Directory.Exists(_folder) ? _folder : "" };
         if (dialog.ShowDialog(this) == true)
         {
             _folder = dialog.FolderName;
@@ -226,7 +232,7 @@ public partial class RecordingSetupWindow : FluentWindow
     {
         _fillingSounds = true;
         var sounds = ClipSounds.List(_clipSound.Length > 0 ? _clipSound : null);
-        sounds.Insert(sounds.Count - 1, new ClipSoundChoice("", "Kein Ton"));
+        sounds.Insert(sounds.Count - 1, new ClipSoundChoice("", Tr("Kein Ton", "No sound")));
         SoundCombo.ItemsSource = sounds;
         SoundCombo.SelectedItem = sounds.FirstOrDefault(s => _clipSound.Length == 0 ? s.Path == "" : ClipSounds.SamePath(s.Path, _clipSound));
         _fillingSounds = false;
@@ -241,7 +247,7 @@ public partial class RecordingSetupWindow : FluentWindow
 
         if (choice.Path is null)
         {
-            var dialog = new OpenFileDialog { Title = "Clip-Ton auswählen", Filter = "WAV-Dateien (*.wav)|*.wav" };
+            var dialog = new OpenFileDialog { Title = Tr("Clip-Ton auswählen", "Choose clip sound"), Filter = Tr("WAV-Dateien (*.wav)|*.wav", "WAV files (*.wav)|*.wav") };
             if (dialog.ShowDialog(this) == true)
             {
                 _clipSound = dialog.FileName;
@@ -294,8 +300,10 @@ public partial class RecordingSetupWindow : FluentWindow
         {
             Log.Error("Mikro testen", ex);
             MicText.Text = ex is UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070005)
-                ? "Windows lässt Clippy nicht ans Mikro. Erlaub es in den Windows-Einstellungen unter Datenschutz und Sicherheit → Mikrofon → Desktop-Apps."
-                : "Dieses Mikro antwortet gerade nicht. Ist es angeschlossen? Sonst nimm ein anderes.";
+                ? Tr("Windows lässt Clippy nicht ans Mikro. Erlaub es in den Windows-Einstellungen unter Datenschutz und Sicherheit → Mikrofon → Desktop-Apps.",
+                    "Windows doesn't let Clippy use the mic. Allow it in Windows Settings under Privacy & security → Microphone → desktop apps.")
+                : Tr("Dieses Mikro antwortet gerade nicht. Ist es angeschlossen? Sonst nimm ein anderes.",
+                    "This mic isn't responding right now. Is it plugged in? Otherwise use another one.");
         }
     }
 
@@ -309,10 +317,13 @@ public partial class RecordingSetupWindow : FluentWindow
         var peak = _mic.TakePeak();
         MicLevel.Show(peak);
         _micBest = Math.Max(_micBest, peak);
-        MicText.Text = _micBest > -40 ? "Passt, Clippy hört dich."
-            : DateTime.UtcNow - _micSince < TimeSpan.FromSeconds(6) ? "Sag mal was, dann muss sich der Balken bewegen."
-            : _micBest <= -90 ? "Hier kommt gar nichts an. Ist das Mikro stumm geschaltet oder das falsche ausgewählt?"
-            : "Noch sehr leise. Red mal normal, sonst nimm oben ein anderes Mikro.";
+        MicText.Text = _micBest > -40 ? Tr("Passt, Clippy hört dich.", "Good, Clippy can hear you.")
+            : DateTime.UtcNow - _micSince < TimeSpan.FromSeconds(6) ? Tr("Sag mal was, dann muss sich der Balken bewegen.",
+                "Say something, then the bar has to move.")
+            : _micBest <= -90 ? Tr("Hier kommt gar nichts an. Ist das Mikro stumm geschaltet oder das falsche ausgewählt?",
+                "Nothing is coming in here. Is the mic muted or the wrong one selected?")
+            : Tr("Noch sehr leise. Red mal normal, sonst nimm oben ein anderes Mikro.",
+                "Still very quiet. Talk normally, otherwise choose another mic above.");
     }
 
     // ---------- Schritte ----------
@@ -353,33 +364,40 @@ public partial class RecordingSetupWindow : FluentWindow
     {
         BackButton.Visibility = _step > 0 && !Applied ? Visibility.Visible : Visibility.Hidden;
         CancelButton.Visibility = Applied ? Visibility.Collapsed : Visibility.Visible;
-        NextButton.Content = Applied ? "Fertig" : _step < LastStep ? "Weiter" : OwnRecorder.IsOn ? "Übernehmen" : "Aufnahme einschalten";
+        NextButton.Content = Applied ? Tr("Fertig", "Done") : _step < LastStep ? Tr("Weiter", "Next") : OwnRecorder.IsOn ? Tr("Übernehmen", "Apply") : Tr("Aufnahme einschalten",
+            "Turn on recording");
     }
 
     private void ShowSummary()
     {
-        DoneTitle.Text = "Alles richtig so?";
-        DoneHint.Text = OwnRecorder.IsOn ? "Filter und Lautstärken aus dem Mixer bleiben, wie sie sind."
-            : "Danach nimmt Clippy im Hintergrund auf und startet auch mit Windows. Du erkennst es am kleinen Symbol neben der Uhr. Es geht nichts ins Internet.";
+        DoneTitle.Text = Tr("Alles richtig so?", "Everything correct?");
+        DoneHint.Text = OwnRecorder.IsOn ? Tr("Filter und Lautstärken aus dem Mixer bleiben, wie sie sind.",
+            "Filters and volumes from the mixer stay as they are.")
+            : Tr("Danach nimmt Clippy im Hintergrund auf und startet auch mit Windows. Du erkennst es am kleinen Symbol neben der Uhr. Es geht nichts ins Internet.",
+                "After this, Clippy records in the background and also starts with Windows. You can tell by the small icon next to the clock. " +
+                "Nothing is sent to the internet.");
         SummaryGrid.Children.Clear();
         SummaryGrid.RowDefinitions.Clear();
         var config = Build();
         var (video, seconds) = (config.Video, config.Clip.Seconds);
         var (width, height) = video.OutputWidth > 0 ? (video.OutputWidth, video.OutputHeight) : video.BaseWidth > 0 ? (video.BaseWidth, video.BaseHeight) : Monitor(video.MonitorId);
-        Row("Aufnahme", video.Source switch
+        Row(Tr("Aufnahme", "Recording"), video.Source switch
         {
-            RecordingPicture.Game => "nur das Spiel",
-            RecordingPicture.Monitor => "der ganze Desktop",
-            _ => "das Spiel, sonst der Desktop",
+            RecordingPicture.Game => Tr("nur das Spiel", "only the game"),
+            RecordingPicture.Monitor => Tr("der ganze Desktop", "the whole desktop"),
+            _ => Tr("das Spiel, sonst der Desktop", "the game, otherwise the desktop"),
         });
-        Row("Bild", $"{width}×{height}, {video.Fps.ToString("0.##", German)} Bilder pro Sekunde");
-        Row("Qualität", _quality is { } quality ? ObsSetupPlan.PresetFor(quality).Label : "wie bisher");
-        Row("Tonspuren", string.Join(", ", config.Audio.Tracks.Select((t, i) => $"{i + 1} {t.Name}")));
-        Row("Clip-Taste", config.Hotkeys.Clip is { Key.Length: > 0 } key ? $"{key.Text}, speichert die letzten {RecordingPage.Words(seconds)}" : "keine, Clips gehen nur über das Symbol neben der Uhr");
-        Row("Clip-Ordner", config.Clip.Folder);
+        Row(Tr("Bild", "Video"), Tr($"{width}×{height}, {video.Fps.ToString("0.##", Translation.Culture)} Bilder pro Sekunde",
+            $"{width}×{height}, {video.Fps.ToString("0.##", Translation.Culture)} frames per second"));
+        Row(Tr("Qualität", "Quality"), _quality is { } quality ? ObsSetupPlan.PresetFor(quality).Label : Tr("wie bisher", "as before"));
+        Row(Tr("Tonspuren", "Audio tracks"), string.Join(", ", config.Audio.Tracks.Select((t, i) => $"{i + 1} {t.Name}")));
+        Row(Tr("Clip-Taste", "Clip hotkey"), config.Hotkeys.Clip is { Key.Length: > 0 } key ? Tr($"{key.Text}, speichert die letzten {RecordingPage.Words(seconds)}",
+            $"{key.Text}, saves the last {RecordingPage.Words(seconds)}") : Tr("keine, Clips gehen nur über das Symbol neben der Uhr",
+            "none, clips only work via the icon next to the clock"));
+        Row(Tr("Clip-Ordner", "Clip folder"), config.Clip.Folder);
         if (_stopObsAutostart && OwnRecorder.ObsStartsWithWindows)
         {
-            Row("OBS", "startet nicht mehr mit Windows");
+            Row("OBS", Tr("startet nicht mehr mit Windows", "no longer starts with Windows"));
         }
     }
 
@@ -451,7 +469,7 @@ public partial class RecordingSetupWindow : FluentWindow
         catch (Exception ex)
         {
             Log.Error("Aufnahme einrichten", ex);
-            ErrorText.Text = "Das hat nicht geklappt: " + ex.Message;
+            ErrorText.Text = Tr("Das hat nicht geklappt: ", "That didn't work: ") + ex.Message;
             ErrorText.Visibility = Visibility.Visible;
         }
         finally

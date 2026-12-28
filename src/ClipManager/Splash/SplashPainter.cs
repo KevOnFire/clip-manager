@@ -30,8 +30,6 @@ internal sealed class SplashPainter
     public static readonly double PaperclipLength = Length(PaperclipPoints);
     public static readonly Geometry Outline = PartOf(OutlinePoints, 0, double.MaxValue, close: true);
 
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     private readonly Dictionary<string, ImageSource> _sprites = new();
     private readonly Popper _popper;
     private DrawingContext _dc = null!;
@@ -211,7 +209,7 @@ internal sealed class SplashPainter
     }
 
     public FormattedText Text(string text, double size, Brush brush, FontWeight? weight = null, FontFamily? font = null) =>
-        new(text, German, FlowDirection.LeftToRight, new Typeface(font ?? Ui, FontStyles.Normal, weight ?? FontWeights.Normal, FontStretches.Normal), size, brush, PixelScale);
+        new(text, Translation.Culture, FlowDirection.LeftToRight, new Typeface(font ?? Ui, FontStyles.Normal, weight ?? FontWeights.Normal, FontStretches.Normal), size, brush, PixelScale);
 
     /// <summary>Text mit der Grundlinie auf <paramref name="y"/>. Gibt die Breite zurück.</summary>
     public double Write(string text, double x, double y, double size, Brush brush, FontWeight? weight = null, FontFamily? font = null, TextAlignment align = TextAlignment.Left)

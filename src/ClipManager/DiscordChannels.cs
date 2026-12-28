@@ -63,9 +63,10 @@ internal static class DiscordChannels
     public static async Task<bool> RemoveAsync(DiscordChannel channel)
     {
         if (!await Dialogs.ConfirmAsync(
-                $"{channel.Label} entfernen?",
-                "Clippy vergisst den Link zu diesem Channel. Schon gesendete Clips bleiben in Discord.",
-                "Entfernen"))
+                Tr($"{channel.Label} entfernen?", $"Remove {channel.Label}?"),
+                Tr("Clippy vergisst den Link zu diesem Channel. Schon gesendete Clips bleiben in Discord.",
+                    "Clippy forgets the link to this channel. Clips you've already sent stay in Discord."),
+                Tr("Entfernen", "Remove")))
         {
             return false;
         }

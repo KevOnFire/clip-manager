@@ -13,8 +13,9 @@ public static class ObsTask
 
     /// <summary>XML für schtasks /Create /XML. userId z.B. „PC\Kev“ oder die Kennung (SID).</summary>
     public static string Xml(string exe, string arguments, string workingDirectory, string userId, bool atLogon,
-        string description = "Startet OBS Studio mit Admin-Rechten (eingerichtet von Clippy).", int priority = 7)
+        string? description = null, int priority = 7)
     {
+        description ??= Tr("Startet OBS Studio mit Admin-Rechten (eingerichtet von Clippy).", "Starts OBS Studio with admin rights (set up by Clippy).");
         static string E(string s) => SecurityElement.Escape(s) ?? "";
         return $"""
             <?xml version="1.0" encoding="UTF-16"?>

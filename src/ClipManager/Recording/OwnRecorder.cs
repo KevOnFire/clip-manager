@@ -163,7 +163,7 @@ internal static class OwnRecorder
         catch (Exception ex)
         {
             Log.Error("OBS-Autostart ändern", ex);
-            return "Der Autostart von OBS ließ sich nicht ändern: " + ex.Message;
+            return Tr("Der Autostart von OBS ließ sich nicht ändern: ", "The autostart of OBS couldn't be changed: ") + ex.Message;
         }
     }
 }

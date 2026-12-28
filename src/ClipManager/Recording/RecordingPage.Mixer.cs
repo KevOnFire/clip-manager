@@ -90,7 +90,7 @@ public partial class RecordingPage
         var text = new TextBlock { FontSize = 13, Margin = new Thickness(0, 1, 0, 4) };
         text.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
         var fader = new MeterFader { Value = source.Decibel, Muted = source.Muted };
-        System.Windows.Automation.AutomationProperties.SetName(fader, "Lautstärke " + source.Name);
+        System.Windows.Automation.AutomationProperties.SetName(fader, Tr("Lautstärke ", "Volume ") + source.Name);
         fader.PreviewMouseLeftButtonDown += (_, _) => Select(source, null);
         fader.Moved += db =>
         {
@@ -114,8 +114,9 @@ public partial class RecordingPage
         void ShowMute()
         {
             mute.Icon = new SymbolIcon(source.Muted ? SymbolRegular.SpeakerMute24 : SymbolRegular.Speaker224) { FontSize = 17 };
-            mute.ToolTip = source.Muted ? "Ist stumm. Klick = wieder einschalten" : "Stumm schalten";
-            System.Windows.Automation.AutomationProperties.SetName(mute, $"{source.Name} {(source.Muted ? "wieder einschalten" : "stumm schalten")}");
+            mute.ToolTip = source.Muted ? Tr("Ist stumm. Klick = wieder einschalten", "Is muted. Click = turn back on") : Tr("Stumm schalten", "Mute");
+            System.Windows.Automation.AutomationProperties.SetName(mute, Tr($"{source.Name} {(source.Muted ? "wieder einschalten" : "stumm schalten")}",
+                $"{(source.Muted ? "Unmute" : "Mute")} {source.Name}"));
             if (source.Muted)
             {
                 (mute.Background, mute.BorderBrush) = (RedSoft, Red);
@@ -140,8 +141,10 @@ public partial class RecordingPage
         var on = source.Filters.Count(f => f.Enabled);
         var filters = new Button
         {
-            Content = source.Filters.Count > 0 ? $"Filter {source.Filters.Count}" : "Filter", HorizontalAlignment = HorizontalAlignment.Stretch, Height = 32, Padding = new Thickness(2, 0, 2, 0), FontSize = 13,
-            ToolTip = source.Filters.Count == 0 ? "Filter dazunehmen, zum Beispiel gegen Rauschen oder als Limiter" : string.Join("\n", source.Filters.Select(f => f.Name + (f.Enabled ? "" : " (aus)"))),
+            Content = source.Filters.Count > 0 ? Tr($"Filter {source.Filters.Count}", $"Filters {source.Filters.Count}") : "Filter", HorizontalAlignment = HorizontalAlignment.Stretch, Height = 32, Padding = new Thickness(2, 0, 2, 0), FontSize = 13,
+            ToolTip = source.Filters.Count == 0 ? Tr("Filter dazunehmen, zum Beispiel gegen Rauschen oder als Limiter",
+                "Add a filter, for example against noise or as a limiter") : string.Join("\n", source.Filters.Select(f => f.Name + (f.Enabled ? "" : Tr(" (aus)",
+                " (off)")))),
         };
         if (on > 0)
         {
@@ -181,7 +184,8 @@ public partial class RecordingPage
             button.SetResourceReference(ForegroundProperty, on ? "AccentButtonForeground" : "TextFillColorSecondaryBrush");
             button.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
             var name = Config.Audio.Tracks[track].Name;
-            button.ToolTip = $"Spur {track + 1}{(name.Length > 0 ? $" „{name}“" : "")}: {(on ? "ist drauf" : "ist nicht drauf")}";
+            button.ToolTip = Tr($"Spur {track + 1}{(name.Length > 0 ? $" „{name}“" : "")}: {(on ? "ist drauf" : "ist nicht drauf")}",
+                $"Track {track + 1}{(name.Length > 0 ? $" “{name}”" : "")}: {(on ? "included" : "not included")}");
             System.Windows.Automation.AutomationProperties.SetName(button, button.ToolTip.ToString());
         }
 
@@ -201,22 +205,23 @@ public partial class RecordingPage
         var button = new Button
         {
             Width = AddWidth, MinHeight = 90, Margin = new Thickness(0, 0, 10, 10), VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
-            ToolTip = "Mikro, PC-Ton oder ein Programm dazunehmen",
+            ToolTip = Tr("Mikro, PC-Ton oder ein Programm dazunehmen", "Add a mic, PC audio or a program"),
         };
-        button.Content = new TextBlock { Text = "+\nTonquelle", TextAlignment = TextAlignment.Center };
+        button.Content = new TextBlock { Text = Tr("+\nTonquelle", "+\nAudio"), TextAlignment = TextAlignment.Center };
         button.Click += async (_, _) => await AddSourceMenuAsync(button);
         return button;
     }
 
     private static string Explain(RecordingSource source) => source.ObsId switch
     {
-        RecordingSourceKind.Game => "Der Ton von dem Spiel, das gerade aufgenommen wird",
-        RecordingSourceKind.Program => $"Der Ton von {source.Program}",
-        RecordingSourceKind.Speakers => "Alles, was aus diesen Boxen oder Kopfhörern kommt",
+        RecordingSourceKind.Game => Tr("Der Ton von dem Spiel, das gerade aufgenommen wird", "The audio of the game being recorded"),
+        RecordingSourceKind.Program => Tr($"Der Ton von {source.Program}", $"The audio of {source.Program}"),
+        RecordingSourceKind.Speakers => Tr("Alles, was aus diesen Boxen oder Kopfhörern kommt",
+            "Everything that comes out of these speakers or headphones"),
         _ => source.Name,
     };
 
-    private static string Decibel(double db) => db <= -60 ? "−∞ dB" : string.Create(German, $"{db:0.0} dB").Replace("-", "−");
+    private static string Decibel(double db) => db <= -60 ? "−∞ dB" : string.Create(Translation.Culture, $"{db:0.0} dB").Replace("-", "−");
 
     private void SendVolume(RecordingSource source)
     {
@@ -302,9 +307,11 @@ public partial class RecordingPage
         SourceTitle.Text = _source.Name;
         SourceHint.Text = _source.ObsId switch
         {
-            RecordingSourceKind.Game => "Der Ton von dem Spiel, das gerade läuft. Welches das ist, findet Clippy selbst heraus.",
-            RecordingSourceKind.Microphone => "Mikro oder Eingang",
-            RecordingSourceKind.Speakers => "Alles, was aus den Boxen oder Kopfhörern kommt",
+            RecordingSourceKind.Game => Tr("Der Ton von dem Spiel, das gerade läuft. Welches das ist, findet Clippy selbst heraus.",
+                "The audio of the game that's currently running. Clippy finds out by itself which one that is."),
+            RecordingSourceKind.Microphone => Tr("Mikro oder Eingang", "Mic or input"),
+            RecordingSourceKind.Speakers => Tr("Alles, was aus den Boxen oder Kopfhörern kommt",
+                "Everything that comes out of the speakers or headphones"),
             _ => Explain(_source),
         };
         ShowFilters();
@@ -323,7 +330,8 @@ public partial class RecordingPage
             frame.SetResourceReference(Border.BorderBrushProperty, filter == _filter ? "AccentFillColorDefaultBrush" : "GlassEdgeBrush");
             frame.MouseLeftButtonDown += (_, _) => SelectFilter(filter);
 
-            var on = new ToggleSwitch { IsChecked = filter.Enabled, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter an oder aus" };
+            var on = new ToggleSwitch { IsChecked = filter.Enabled, VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("Filter an oder aus",
+                "Filter on or off") };
             System.Windows.Automation.AutomationProperties.SetName(on, filter.Name);
             on.Click += (_, _) =>
             {
@@ -331,12 +339,12 @@ public partial class RecordingPage
                 OwnRecorder.Save();
                 RefreshStrip(source);
             };
-            var remove = Small(SymbolRegular.Dismiss24, "Filter entfernen", () =>
+            var remove = Small(SymbolRegular.Dismiss24, Tr("Filter entfernen", "Remove filter"), () =>
             {
                 source.Filters.Remove(filter);
                 FiltersChanged(source.Filters.FirstOrDefault());
             });
-            var up = Small(SymbolRegular.ChevronUp24, "Weiter nach oben", () =>
+            var up = Small(SymbolRegular.ChevronUp24, Tr("Weiter nach oben", "Move up"), () =>
             {
                 var at = source.Filters.IndexOf(filter);
                 source.Filters.RemoveAt(at);
@@ -359,7 +367,8 @@ public partial class RecordingPage
 
         if (source.Filters.Count == 0)
         {
-            FilterPanel.Children.Add(Dim("Noch keiner. Filter machen den Ton besser, zum Beispiel Rauschen weg oder nie zu laut (Limiter)."));
+            FilterPanel.Children.Add(Dim(Tr("Noch keiner. Filter machen den Ton besser, zum Beispiel Rauschen weg oder nie zu laut (Limiter).",
+                "None yet. Filters improve the sound, for example removing noise or never getting too loud (limiter).")));
         }
 
         AddFilterButton.IsEnabled = _catalog is not null;
@@ -448,7 +457,7 @@ public partial class RecordingPage
             }
         };
         SourceRows.Children.Add(ObsForm.Row("Name", name));
-        MoreRows.Children.Add(ObsForm.Row("Lautstärke", Number(-60, 26, 1, "dB", Math.Max(-60, source.Decibel), v =>
+        MoreRows.Children.Add(ObsForm.Row(Tr("Lautstärke", "Volume"), Number(-60, 26, 1, "dB", Math.Max(-60, source.Decibel), v =>
         {
             source.Decibel = v <= -60 ? double.NegativeInfinity : v;
             var strip = _strips[source.Key];
@@ -456,13 +465,14 @@ public partial class RecordingPage
             strip.Text.Text = Decibel(source.Decibel);
             SendVolume(source);
         })));
-        MoreRows.Children.Add(ObsForm.Row("Verzögerung", Number(-950, 20000, 0, "ms", source.Sync, v =>
+        MoreRows.Children.Add(ObsForm.Row(Tr("Verzögerung", "Delay"), Number(-950, 20000, 0, "ms", source.Sync, v =>
         {
             source.Sync = (int)v;
             OwnRecorder.Save();
         })));
 
-        var balance = new Slider { Minimum = 0, Maximum = 100, Value = source.Balance * 100, TickFrequency = 50, IsSnapToTickEnabled = false, ToolTip = "Links und rechts, Doppelklick = Mitte" };
+        var balance = new Slider { Minimum = 0, Maximum = 100, Value = source.Balance * 100, TickFrequency = 50, IsSnapToTickEnabled = false, ToolTip = Tr("Links und rechts, Doppelklick = Mitte",
+            "Left and right, double-click = center") };
         System.Windows.Automation.AutomationProperties.SetName(balance, "Balance");
         balance.ValueChanged += (_, e) =>
         {
@@ -472,7 +482,7 @@ public partial class RecordingPage
         balance.MouseDoubleClick += (_, _) => balance.Value = 50;
         MoreRows.Children.Add(ObsForm.Row("Balance", balance));
 
-        var mono = new ToggleSwitch { IsChecked = source.Mono, Content = "Auf Mono mischen", Margin = new Thickness(0, 6, 0, 6) };
+        var mono = new ToggleSwitch { IsChecked = source.Mono, Content = Tr("Auf Mono mischen", "Mix down to mono"), Margin = new Thickness(0, 6, 0, 6) };
         mono.Click += (_, _) =>
         {
             source.Mono = mono.IsChecked == true;
@@ -539,14 +549,16 @@ public partial class RecordingPage
         var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         if (Config.Sources.All(s => s.ObsId != RecordingSourceKind.Game))
         {
-            Item(menu, "Das Spiel", () => AddSource("Spiel", RecordingSourceKind.Game, []));
+            Item(menu, Tr("Das Spiel", "The game"), () => AddSource(Tr("Spiel", "Game"), RecordingSourceKind.Game, []));
         }
 
-        Item(menu, "Mikro oder Eingang", () => AddSource("Mikro", RecordingSourceKind.Microphone, new JsonObject { ["device_id"] = "default" }));
-        Item(menu, "PC-Ton (Boxen oder Kopfhörer)", () => AddSource("PC-Ton", RecordingSourceKind.Speakers, new JsonObject { ["device_id"] = "default" }));
+        Item(menu, Tr("Mikro oder Eingang", "Mic or input"), () => AddSource(Tr("Mikro", "Mic"), RecordingSourceKind.Microphone, new JsonObject { ["device_id"] = "default" }));
+        Item(menu, Tr("PC-Ton (Boxen oder Kopfhörer)", "PC audio (speakers or headphones)"), () => AddSource(Tr("PC-Ton", "PC audio"), RecordingSourceKind.Speakers, new JsonObject { ["device_id"] = "default" }));
         menu.Items.Add(new Separator());
         var programs = await ProgramsAsync();
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = programs.Count > 0 ? "Ein Programm, das gerade läuft:" : "Programme erscheinen hier, sobald die Aufnahme läuft", IsEnabled = false });
+        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = programs.Count > 0 ? Tr("Ein Programm, das gerade läuft:",
+            "A program that's currently running:") : Tr("Programme erscheinen hier, sobald die Aufnahme läuft",
+            "Programs appear here as soon as the recording is running"), IsEnabled = false });
         foreach (var program in programs)
         {
             Item(menu, $"{program.Name} ({program.Exe})", () => AddSource(program.Name, RecordingSourceKind.Program, RecordingPresets.Program(new(program.Name, program.Exe, program.Class))));
@@ -588,7 +600,9 @@ public partial class RecordingPage
 
     private async void RemoveSource_Click(object sender, RoutedEventArgs e)
     {
-        if (_source is not { } source || !await Dialogs.ConfirmAsync("Quelle entfernen?", $"„{source.Name}“ ist dann in neuen Clips nicht mehr zu hören. Auch ihre Filter sind weg.", "Entfernen"))
+        if (_source is not { } source || !await Dialogs.ConfirmAsync(Tr("Quelle entfernen?", "Remove source?"), Tr($"„{source.Name}“ ist dann in neuen Clips nicht mehr zu hören. Auch ihre Filter sind weg.",
+            $"“{source.Name}” will no longer be heard in new clips. Its filters are gone too."), Tr("Entfernen",
+            "Remove")))
         {
             return;
         }
@@ -625,13 +639,14 @@ public partial class RecordingPage
         var tracks = Config.Audio.Tracks;
         var used = tracks.Select(t => t.Bitrate).Distinct().ToList();
         var current = used.Count == 1 ? used[0] : 0;
-        var choices = Bitrates.Append(current).Where(b => b > 0).Distinct().Order().Select(b => ($"{b} kbit/s{(b == 160 ? " (Standard, reicht fast immer)" : "")}", b)).ToList();
+        var choices = Bitrates.Append(current).Where(b => b > 0).Distinct().Order().Select(b => (Tr($"{b} kbit/s{(b == 160 ? " (Standard, reicht fast immer)" : "")}",
+            $"{b} kbit/s{(b == 160 ? " (default, almost always enough)" : "")}"), b)).ToList();
         if (current == 0)
         {
-            choices.Insert(0, ("Je Spur anders, wie in OBS", 0));
+            choices.Insert(0, (Tr("Je Spur anders, wie in OBS", "Different per track, like in OBS"), 0));
         }
 
-        TrackQuality.Children.Add(ObsForm.Row("Tonqualität", Combo(choices, current, b =>
+        TrackQuality.Children.Add(ObsForm.Row(Tr("Tonqualität", "Audio quality"), Combo(choices, current, b =>
         {
             foreach (var track in tracks.Where(_ => b > 0))
             {

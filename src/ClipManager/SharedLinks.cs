@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using ClipManager.Core;
@@ -11,7 +10,6 @@ namespace ClipManager;
 /// <summary>Hochgeladene Clips („Deine Links“): merken, kopieren, öffnen.</summary>
 internal static class SharedLinks
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private static readonly Lazy<ClipUploader> LazyUploader = new(() => new ClipUploader(DiscordSender.CreateClient()));
 
     public static ClipUploader Uploader => LazyUploader.Value;
@@ -62,12 +60,14 @@ internal static class SharedLinks
 
     /// <summary>„geht bis 31.12. um 13:45 Uhr“ oder „geht für immer“.</summary>
     public static string LifeText(SharedLink link) =>
-        link.Expires is { } end ? $"geht bis {end.ToLocalTime().ToString("dd.MM. 'um' HH:mm", German)} Uhr" : "geht für immer";
+        link.Expires?.ToLocalTime() is { } end
+            ? Tr($"geht bis {end.ToString("dd.MM. 'um' HH:mm", Translation.Culture)} Uhr", $"works until {end.ToString("MMM d, h:mm tt", Translation.Culture)}")
+            : Tr("geht für immer", "works forever");
 
     public static string SizeText(double bytes)
     {
         var mb = bytes / (1024 * 1024);
-        return mb.ToString(mb < 100 ? "0.0" : "0", German) + " MB";
+        return mb.ToString(mb < 100 ? "0.0" : "0", Translation.Culture) + " MB";
     }
 
     /// <summary>False, wenn ein anderes Programm die Zwischenablage gerade festhält.</summary>

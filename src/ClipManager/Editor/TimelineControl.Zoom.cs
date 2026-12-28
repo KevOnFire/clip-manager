@@ -197,7 +197,7 @@ public sealed partial class TimelineControl
         }
 
         var label = new FormattedText(
-            "Verfolgen",
+            Tr("Verfolgen", "Track"),
             CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
             Font,
@@ -436,7 +436,7 @@ public sealed partial class TimelineControl
 
             dc.DrawGeometry(selected ? ZoomSelectedBrush : ZoomDiamondBrush, ZoomDiamondPen, diamond);
             var label = new FormattedText(
-                key.Zoom.ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) + "×" + (key.HasPath ? " · Pfad" : string.Empty),
+                key.Zoom.ToString("0.0", Translation.Culture) + "×" + (key.HasPath ? Tr(" · Pfad", " · path") : string.Empty),
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
                 Font,
@@ -450,8 +450,10 @@ public sealed partial class TimelineControl
         {
             var hint = new FormattedText(
                 tl.Zooms.Count == 0
-                    ? "Noch kein Zoom. Rechtsklick in die Spur = Zoom an dieser Stelle (oder links „+ Zoom hier“)."
-                    : "Raute anklicken = einstellen · ziehen = Zeit ändern · Rechtsklick in die Spur = neuer Zoom",
+                    ? Tr("Noch kein Zoom. Rechtsklick in die Spur = Zoom an dieser Stelle (oder links „+ Zoom hier“).",
+                        "No zoom yet. Right-click the track = zoom at this point (or “+ Zoom here” on the left).")
+                    : Tr("Raute anklicken = einstellen · ziehen = Zeit ändern · Rechtsklick in die Spur = neuer Zoom",
+                        "Click a diamond = adjust · drag = change timing · right-click the track = new zoom"),
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
                 Font,
@@ -463,7 +465,7 @@ public sealed partial class TimelineControl
         else if (tl.Zooms.Count == 0)
         {
             var hint = new FormattedText(
-                "Noch kein Zoom. Rechtsklick in die Spur = Zoom an dieser Stelle.",
+                Tr("Noch kein Zoom. Rechtsklick in die Spur = Zoom an dieser Stelle.", "No zoom yet. Right-click the track = zoom at this point."),
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
                 Font,

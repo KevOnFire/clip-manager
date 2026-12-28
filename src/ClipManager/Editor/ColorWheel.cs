@@ -62,7 +62,7 @@ internal sealed class ColorWheel : StackPanel
         _wheelHost.MouseLeftButtonUp += (_, _) => _wheelHost.ReleaseMouseCapture();
         Children.Add(_wheelHost);
 
-        Children.Add(new TextBlock { Text = "Helligkeit", FontSize = 12, Margin = new Thickness(0, 10, 0, 2), Opacity = 0.8 });
+        Children.Add(new TextBlock { Text = Tr("Helligkeit", "Brightness"), FontSize = 12, Margin = new Thickness(0, 10, 0, 2), Opacity = 0.8 });
         _value = new Slider { Minimum = 0, Maximum = 1, Value = 1, IsMoveToPointEnabled = true, Focusable = false };
         _value.ValueChanged += (_, _) =>
         {

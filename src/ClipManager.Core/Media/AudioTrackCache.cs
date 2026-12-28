@@ -265,13 +265,13 @@ public static class Waveform
         using var reader = new BinaryReader(stream);
         if (new string(reader.ReadChars(4)) != "RIFF")
         {
-            throw new InvalidDataException("Keine WAV-Datei");
+            throw new InvalidDataException(Tr("Keine WAV-Datei", "Not a WAV file"));
         }
 
         reader.ReadInt32();
         if (new string(reader.ReadChars(4)) != "WAVE")
         {
-            throw new InvalidDataException("Keine WAV-Datei");
+            throw new InvalidDataException(Tr("Keine WAV-Datei", "Not a WAV file"));
         }
 
         short channels = 2, bits = 16;

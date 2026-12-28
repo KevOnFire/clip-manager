@@ -41,4 +41,9 @@
     <!-- Clippys Kopf mit rotem oder gelbem Punkt, für das Symbol neben der Uhr -->
     <EmbeddedResource Include="symbole\*.png" LogicalName="%(Filename)" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Tr("Deutsch", "English") überall ohne Vorsatz, siehe Translation.cs -->
+    <Using Include="ClipManager.Core" />
+    <Using Include="ClipManager.Core.Translation" Static="true" />
+  </ItemGroup>
 </Project>

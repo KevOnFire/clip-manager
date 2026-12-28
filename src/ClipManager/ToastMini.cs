@@ -55,6 +55,7 @@ public static class ToastMini
     {
         (config.Accent, config.Accent2) = AccentColors.ToastColors(AccentColors.Stops(App.Settings, App.WindowsAccent()));
         config.Ffmpeg = App.LocateFfmpeg()?.Ffmpeg ?? "";
+        config.Language = App.Settings.Language ?? "";
     }
 
     private static System.Windows.Threading.DispatcherTimer? _accentTimer;
@@ -247,17 +248,19 @@ public static class ToastMini
             return true;
         }, IntPtr.Zero);
 
-        var list = new List<ToastMonitor> { new(ToastConfig.MonitorGame, "Da, wo das Spiel läuft"), new(ToastConfig.MonitorPrimary, "Immer Hauptmonitor") };
+        var list = new List<ToastMonitor> { new(ToastConfig.MonitorGame, Tr("Da, wo das Spiel läuft", "Where the game is running")), new(ToastConfig.MonitorPrimary, Tr("Immer Hauptmonitor",
+            "Always main monitor")) };
         if (screens.Count > 1)
         {
             foreach (var s in screens.Where(s => !s.Primary))
             {
                 // Nummer wie in den Windows-Einstellungen (\\.\DISPLAY2 → 2)
                 var number = new string(s.Device.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
-                list.Add(new ToastMonitor(s.Device, $"Immer Monitor {number} ({s.Width}×{s.Height})"));
+                list.Add(new ToastMonitor(s.Device, Tr($"Immer Monitor {number} ({s.Width}×{s.Height})",
+                    $"Always monitor {number} ({s.Width}×{s.Height})")));
             }
 
-            list.Add(new ToastMonitor(ToastConfig.MonitorAll, "Auf allen Monitoren"));
+            list.Add(new ToastMonitor(ToastConfig.MonitorAll, Tr("Auf allen Monitoren", "On all monitors")));
         }
 
         return list;

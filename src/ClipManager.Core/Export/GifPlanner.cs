@@ -18,7 +18,8 @@ public sealed record GifAttempt(int Width, int Height, double Fps, int Colors = 
 {
     /// <summary>Kurz für die Oberfläche und das Log, z.B. "480×270 · 15 fps".</summary>
     public string Describe() =>
-        $"{Width}×{Height} · {Fps.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} fps" + (Colors < 256 ? $" · {Colors} Farben" : "");
+        $"{Width}×{Height} · {Fps.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} fps" + (Colors < 256 ? Tr($" · {Colors} Farben",
+            $" · {Colors} colors") : "");
 }
 
 /// <summary>

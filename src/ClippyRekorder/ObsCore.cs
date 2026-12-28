@@ -25,7 +25,8 @@ internal static unsafe class ObsCore
     {
         if (OperatingSystem.IsWindows() && !File.Exists(Path.Combine(Files.Program, "obs.dll")))
         {
-            throw new RecorderException("Der Aufnahme-Kern fehlt. Installier Clippy bitte neu.");
+            throw new RecorderException(Tr("Der Aufnahme-Kern fehlt. Installier Clippy bitte neu.",
+                "The recording core is missing. Please reinstall Clippy."));
         }
 
         // Doppelter Boden zu NoModuleFolder: Fragt ein Modul doch einmal im Internet nach, landet es im Nichts
@@ -46,7 +47,7 @@ internal static unsafe class ObsCore
         {
             if (!Obs.obs_startup(locale, Files.NoModuleFolder, 0))
             {
-                throw new RecorderException("Der Aufnahme-Kern startet nicht.");
+                throw new RecorderException(Tr("Der Aufnahme-Kern startet nicht.", "The recording core won't start."));
             }
 
             Obs.obs_add_data_path(data.Replace('\\', '/') + "/");
@@ -151,8 +152,9 @@ internal static unsafe class ObsCore
             if (code != 0)
             {
                 throw new RecorderException(code == -2
-                    ? "Die Grafikkarte kann das nicht aufnehmen. Ist der Grafiktreiber aktuell?"
-                    : $"Das Bild ließ sich nicht einrichten (OBS-Fehler {code}).");
+                    ? Tr("Die Grafikkarte kann das nicht aufnehmen. Ist der Grafiktreiber aktuell?",
+                        "The graphics card can't record this. Is the graphics driver up to date?")
+                    : Tr($"Das Bild ließ sich nicht einrichten (OBS-Fehler {code}).", $"The video couldn't be set up (OBS error {code})."));
             }
 
             Obs.obs_set_video_levels(settings.SdrWhite, settings.HdrPeak);
@@ -172,7 +174,7 @@ internal static unsafe class ObsCore
         };
         if (!Obs.obs_reset_audio2(ref info))
         {
-            throw new RecorderException("Der Ton ließ sich nicht einrichten.");
+            throw new RecorderException(Tr("Der Ton ließ sich nicht einrichten.", "The audio couldn't be set up."));
         }
     }
 

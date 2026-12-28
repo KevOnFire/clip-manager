@@ -88,7 +88,8 @@ public sealed class VstHost
         foreach (var (path, stamp) in todo)
         {
             i++;
-            progress?.Report($"Prüfe Plugins … {i}/{todo.Count}: {Path.GetFileNameWithoutExtension(path)}");
+            progress?.Report(Tr($"Prüfe Plugins … {i}/{todo.Count}: {Path.GetFileNameWithoutExtension(path)}",
+                $"Checking plugins … {i}/{todo.Count}: {Path.GetFileNameWithoutExtension(path)}"));
             try
             {
                 using (Library.Guard(path))
@@ -148,13 +149,13 @@ public sealed class VstHost
         error = null;
         if (Library.IsBlocked(effect.Path))
         {
-            error = "Gesperrt, weil Clippy damit abgestürzt ist.";
+            error = Tr("Gesperrt, weil Clippy damit abgestürzt ist.", "Blocked because it crashed Clippy.");
             return null;
         }
 
         if (!File.Exists(effect.Path) && !Directory.Exists(effect.Path))
         {
-            error = "Plugin ist auf diesem PC nicht (mehr) installiert.";
+            error = Tr("Plugin ist auf diesem PC nicht (mehr) installiert.", "The plugin isn't installed on this PC (anymore).");
             return null;
         }
 
@@ -172,7 +173,7 @@ public sealed class VstHost
                     ?? module.GetClasses().FirstOrDefault(c => c.IsEffect && c.Name == effect.Name);
                 if (info == null)
                 {
-                    error = "Plugin steckt nicht mehr in der Datei (anderes Update?).";
+                    error = Tr("Plugin steckt nicht mehr in der Datei (anderes Update?).", "The plugin is no longer in the file (different update?).");
                     return null;
                 }
 
@@ -180,7 +181,7 @@ public sealed class VstHost
                 if (plugin.InputChannelCount < 1 || plugin.OutputChannelCount < 1)
                 {
                     plugin.Dispose();
-                    error = "Plugin hat keinen Ton-Eingang (Instrument?).";
+                    error = Tr("Plugin hat keinen Ton-Eingang (Instrument?).", "The plugin has no audio input (an instrument?).");
                     return null;
                 }
 

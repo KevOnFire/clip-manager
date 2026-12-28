@@ -45,7 +45,7 @@ internal static class AppUpdater
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            LastError = "Keine Verbindung zu GitHub. Bist du online?";
+            LastError = Tr("Keine Verbindung zu GitHub. Bist du online?", "Can't reach GitHub. Are you online?");
             return Array.Empty<ReleaseInfo>();
         }
     }
@@ -74,7 +74,7 @@ internal static class AppUpdater
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            LastError = "Keine Verbindung zu GitHub. Bist du online?";
+            LastError = Tr("Keine Verbindung zu GitHub. Bist du online?", "Can't reach GitHub. Are you online?");
             return null;
         }
     }
@@ -127,7 +127,8 @@ internal static class AppUpdater
         switch (plan.Kind)
         {
             case BetaPlanKind.Waiting:
-                SetBetaStatus($"Die Beta von PR #{plan.Prs[0].Number} wird gerade noch gebaut. Schau in ein paar Minuten nochmal.");
+                SetBetaStatus(Tr($"Die Beta von PR #{plan.Prs[0].Number} wird gerade noch gebaut. Schau in ein paar Minuten nochmal.",
+                    $"The beta of PR #{plan.Prs[0].Number} is still being built. Check again in a few minutes."));
                 return null;
             case BetaPlanKind.NeedsBuild:
                 await RequestKombiAsync(plan, force: false, cancellationToken);
@@ -148,21 +149,22 @@ internal static class AppUpdater
         var numbers = string.Join(" + ", plan.Prs.Select(p => $"#{p.Number}"));
         if (GetToken() == null)
         {
-            SetBetaStatus("Für mehrere Betas zusammen braucht Clippy einmal einen Schlüssel von GitHub.", needsToken: true);
+            SetBetaStatus(Tr("Für mehrere Betas zusammen braucht Clippy einmal einen Schlüssel von GitHub.",
+                "To combine several betas, Clippy needs a key from GitHub once."), needsToken: true);
             return false;
         }
 
         var now = DateTimeOffset.Now;
         if (!force && !BetaChoice.ShouldRequest(plan.Signature, settings.KombiRequestSignature, settings.KombiRequestedAt, now, TimeSpan.FromMinutes(45)))
         {
-            SetBetaStatus($"GitHub baut deine Kombi (PR {numbers}) …", building: true);
+            SetBetaStatus(Tr($"GitHub baut deine Kombi (PR {numbers}) …", $"GitHub is building your combo (PR {numbers}) …"), building: true);
             return true;
         }
 
         var betas = Betas();
         if (!await betas.RequestKombiAsync(plan.Prs.Select(p => p.Number), cancellationToken))
         {
-            SetBetaStatus($"Kombi konnte nicht bestellt werden: {betas.LastError}");
+            SetBetaStatus(Tr($"Kombi konnte nicht bestellt werden: {betas.LastError}", $"The combo couldn't be ordered: {betas.LastError}"));
             return false;
         }
 
@@ -170,7 +172,7 @@ internal static class AppUpdater
         settings.KombiRequestedAt = now;
         App.SaveSettings();
         Core.Log.Info($"Kombi-Beta bestellt: {plan.Signature}");
-        SetBetaStatus($"GitHub baut deine Kombi (PR {numbers}) …", building: true);
+        SetBetaStatus(Tr($"GitHub baut deine Kombi (PR {numbers}) …", $"GitHub is building your combo (PR {numbers}) …"), building: true);
         return true;
     }
 
@@ -189,7 +191,8 @@ internal static class AppUpdater
         }
 
         // Nicht gleich wieder bestellen: erst wenn sich an einem PR etwas ändert
-        SetBetaStatus("GitHub konnte die Kombi nicht bauen (Tests oder Bauen fehlgeschlagen). Sag Claude Bescheid.");
+        SetBetaStatus(Tr("GitHub konnte die Kombi nicht bauen (Tests oder Bauen fehlgeschlagen). Sag Claude Bescheid.",
+            "GitHub couldn't build the combo (tests or build failed). Let Claude know."));
         return true;
     }
 
@@ -276,7 +279,7 @@ internal static class AppUpdater
                 var setupScript = Path.Combine(root, "update.cmd");
                 await File.WriteAllTextAsync(
                     setupScript,
-                    UpdateScript.BuildSetup(Environment.ProcessId, setupPath),
+                    UpdateScript.BuildSetup(Environment.ProcessId, setupPath, Path.GetFileName(Environment.ProcessPath) ?? "ClipManager.exe"),
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                     cancellationToken);
                 StartScript(setupScript);
@@ -297,7 +300,8 @@ internal static class AppUpdater
         var exeName = Path.GetFileName(Environment.ProcessPath) ?? "ClipManager.exe";
         if (!File.Exists(Path.Combine(staging, "ClipManager.exe")))
         {
-            throw new IOException("Das Update-Paket ist unvollständig (ClipManager.exe fehlt).");
+            throw new IOException(Tr("Das Update-Paket ist unvollständig (ClipManager.exe fehlt).",
+                "The update package is incomplete (ClipManager.exe is missing)."));
         }
 
         var script = Path.Combine(root, "update.cmd");
