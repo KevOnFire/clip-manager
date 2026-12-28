@@ -70,6 +70,6 @@ public static class UpdateScript
         });
     }
 
-    /// <summary>Schalter für den Installer: Fortschritt zeigen, sonst nichts fragen, Update-Modus (siehe installer/Clippy.iss).</summary>
-    public const string SetupArguments = "/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATE";
+    /// <summary>Schalter für den Installer: Fortschritt zeigen, sonst nichts fragen, Update-Modus, Sprache wie Clippy (siehe installer/Clippy.iss).</summary>
+    public static string SetupArguments => "/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATE /LANG=" + (Translation.English ? "en" : "de");
 }

@@ -98,7 +98,7 @@ public partial class EditorView
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             Log.Error($"Bild \"{file}\" konnte nicht übernommen werden", ex);
-            _ = Dialogs.ErrorAsync($"Das Bild konnte nicht geladen werden: {ex.Message}");
+            _ = Dialogs.ErrorAsync(Tr($"Das Bild konnte nicht geladen werden: {ex.Message}", $"The image couldn't be loaded: {ex.Message}"));
             return;
         }
 
@@ -119,7 +119,7 @@ public partial class EditorView
 
         if (file == null)
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Sound einfügen", Filter = OverlaySounds.DialogFilter };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = Tr("Sound einfügen", "Add sound"), Filter = OverlaySounds.DialogFilter };
             if (dialog.ShowDialog() != true)
             {
                 return;
@@ -148,7 +148,7 @@ public partial class EditorView
         {
             Log.Error($"Sound \"{file}\" konnte nicht eingefügt werden", ex);
             Mouse.OverrideCursor = null;
-            await Dialogs.ErrorAsync($"Der Sound konnte nicht geladen werden: {ex.Message}");
+            await Dialogs.ErrorAsync(Tr($"Der Sound konnte nicht geladen werden: {ex.Message}", $"The sound couldn't be loaded: {ex.Message}"));
             return;
         }
         finally
@@ -285,13 +285,15 @@ public partial class EditorView
         }
 
         SoundCardTitle.Text = item.Label;
-        SoundCardInfo.Text = $"Länge {TimeText.Format(TimeSpan.FromSeconds(item.SoundLength))}"
-            + (item.SoundOffset > 0.05 ? $" · ab {TimeText.Format(TimeSpan.FromSeconds(item.SoundOffset))}" : "");
+        SoundCardInfo.Text = Tr($"Länge {TimeText.Format(TimeSpan.FromSeconds(item.SoundLength))}",
+            $"Length {TimeText.Format(TimeSpan.FromSeconds(item.SoundLength))}")
+            + (item.SoundOffset > 0.05 ? Tr($" · ab {TimeText.Format(TimeSpan.FromSeconds(item.SoundOffset))}",
+                $" · from {TimeText.Format(TimeSpan.FromSeconds(item.SoundOffset))}") : "");
         if (item.SoundPath == null || !System.IO.File.Exists(item.SoundPath))
         {
             SoundCardPanel.Children.Add(new TextBlock
             {
-                Text = "Die Sound-Datei fehlt, der Sound ist stumm.",
+                Text = Tr("Die Sound-Datei fehlt, der Sound ist stumm.", "The sound file is missing, the sound is silent."),
                 Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x80)),
                 Margin = new Thickness(0, 0, 0, 8),
             });
@@ -299,28 +301,30 @@ public partial class EditorView
 
         static string Percent(double v) => $"{Math.Round(v * 100):0} %";
         static string Seconds(double v) => $"{v:0.0} s";
-        AddSoundSlider("Lautstärke", 0, OverlayItem.MaxSoundVolume, item.Volume, Percent, (o, v) => o.Volume = v, id);
-        AddSoundSlider("Einblenden", 0, OverlayItem.MaxSoundFade, item.FadeIn, Seconds, (o, v) => o.FadeIn = Math.Round(v, 1), id);
-        AddSoundSlider("Ausblenden", 0, OverlayItem.MaxSoundFade, item.FadeOut, Seconds, (o, v) => o.FadeOut = Math.Round(v, 1), id);
+        AddSoundSlider(Tr("Lautstärke", "Volume"), 0, OverlayItem.MaxSoundVolume, item.Volume, Percent, (o, v) => o.Volume = v, id);
+        AddSoundSlider(Tr("Einblenden", "Fade in"), 0, OverlayItem.MaxSoundFade, item.FadeIn, Seconds, (o, v) => o.FadeIn = Math.Round(v, 1), id);
+        AddSoundSlider(Tr("Ausblenden", "Fade out"), 0, OverlayItem.MaxSoundFade, item.FadeOut, Seconds, (o, v) => o.FadeOut = Math.Round(v, 1), id);
 
         var duck = new CheckBox
         {
-            Content = "Clip-Ton leiser, solange er läuft",
+            Content = Tr("Clip-Ton leiser, solange er läuft", "Lower clip audio while it plays"),
             IsChecked = item.DuckClip,
             Focusable = false,
             Margin = new Thickness(0, 6, 0, 0),
-            ToolTip = "Für Musik: die Tonspuren des Clips werden um 12 dB leiser, mit weichem Übergang",
+            ToolTip = Tr("Für Musik: die Tonspuren des Clips werden um 12 dB leiser, mit weichem Übergang",
+                "For music: the clip's audio tracks get 12 dB quieter, with a soft transition"),
         };
         duck.Click += (_, _) => _timeline?.UpdateOverlay(id, o => o.DuckClip = duck.IsChecked == true);
         SoundCardPanel.Children.Add(duck);
 
         var loop = new CheckBox
         {
-            Content = "Wiederholen",
+            Content = Tr("Wiederholen", "Repeat"),
             IsChecked = item.Loop,
             Focusable = false,
             Margin = new Thickness(0, 2, 0, 0),
-            ToolTip = "Am Ende von vorne anfangen. Dann kann der Balken länger sein als der Sound",
+            ToolTip = Tr("Am Ende von vorne anfangen. Dann kann der Balken länger sein als der Sound",
+                "Start over at the end. Then the bar can be longer than the sound"),
         };
         loop.Click += (_, _) =>
         {
@@ -331,23 +335,24 @@ public partial class EditorView
 
         var keepSpeed = new CheckBox
         {
-            Content = "Zeitlupe / Zeitraffer ignorieren",
+            Content = Tr("Zeitlupe / Zeitraffer ignorieren", "Ignore slow motion / time-lapse"),
             IsChecked = item.KeepSpeed,
             Focusable = false,
             Margin = new Thickness(0, 2, 0, 0),
-            ToolTip = "Der Sound läuft immer normal schnell, auch wenn der Clip an der Stelle langsamer oder schneller ist",
+            ToolTip = Tr("Der Sound läuft immer normal schnell, auch wenn der Clip an der Stelle langsamer oder schneller ist",
+                "The sound always plays at normal speed, even if the clip is slower or faster at that point"),
         };
         keepSpeed.Click += (_, _) => _timeline?.UpdateOverlay(id, o => o.KeepSpeed = keepSpeed.IsChecked == true);
         SoundCardPanel.Children.Add(keepSpeed);
 
         var listen = new Wpf.Ui.Controls.Button
         {
-            Content = "Anhören",
+            Content = Tr("Anhören", "Listen"),
             Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Play24, FontSize = 14 },
             Margin = new Thickness(0, 10, 0, 0),
             Padding = new Thickness(10, 4, 12, 4),
             Focusable = false,
-            ToolTip = "Ab dem Anfang des Sounds abspielen",
+            ToolTip = Tr("Ab dem Anfang des Sounds abspielen", "Play from the start of the sound"),
         };
         listen.Click += (_, _) =>
         {

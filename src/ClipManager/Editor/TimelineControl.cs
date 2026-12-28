@@ -1171,7 +1171,8 @@ public sealed partial class TimelineControl : FrameworkElement
         if (_drag == DragMode.None && SiblingAt(point) is { } sibling)
         {
             Cursor = Cursors.Hand;
-            var tip = $"Hier hast du auch geclippt: {sibling.Clip.Name} ({sibling.SavedAt:HH:mm:ss})\nKlick öffnet diesen Clip an derselben Stelle";
+            var tip = Tr($"Hier hast du auch geclippt: {sibling.Clip.Name} ({sibling.SavedAt:HH:mm:ss})\nKlick öffnet diesen Clip an derselben Stelle",
+                $"You also clipped here: {sibling.Clip.Name} ({sibling.SavedAt:HH:mm:ss})\nClick opens that clip at the same point");
             if (!Equals(ToolTip, tip))
             {
                 ToolTip = tip;
@@ -1894,7 +1895,7 @@ public sealed partial class TimelineControl : FrameworkElement
 
         if (right - left > 30)
         {
-            var names = tl.EffectsFor(range.Track, range.Id).Select(e => e.Enabled ? e.Name : e.Name + " (aus)").ToList();
+            var names = tl.EffectsFor(range.Track, range.Id).Select(e => e.Enabled ? e.Name : e.Name + Tr(" (aus)", " (off)")).ToList();
             var text = new FormattedText(
                 "FX" + (names.Count > 0 ? " · " + string.Join(", ", names) : string.Empty),
                 CultureInfo.InvariantCulture,

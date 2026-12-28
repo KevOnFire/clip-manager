@@ -85,6 +85,12 @@ $exe = Join-Path $appDir 'ClipManager.exe'
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clippy.lnk'
 $startmenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clippy.lnk'
 
+# 0) Auf Deutsch nur kurz ansehen, denn das Windows hier ist englisch und der Rest läuft deshalb auf Englisch
+$de = Start-Process $Setup -ArgumentList '/LANG=de' -PassThru
+Start-Sleep 6; Foto '0-deutsch'
+Get-Process | Where-Object { $_.ProcessName -like 'Clippy-Setup*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep 2
+
 # 1) Normale Installation, Seite für Seite mit Enter (= Standard-Knopf)
 Notiz "Installer: $Setup ($([math]::Round((Get-Item $Setup).Length / 1MB, 1)) MB)"
 $proc = Start-Process $Setup -PassThru
@@ -183,7 +189,7 @@ New-Item -ItemType Directory -Force $dataDir | Out-Null
 Set-Content (Join-Path $dataDir 'test.txt') 'bleibt' -Encoding utf8
 $un = Start-Process (Join-Path $appDir 'unins000.exe') -PassThru
 Start-Sleep 4; Foto '10-deinstallieren'
-Taste '' 'j'                     # Ja, entfernen (Standard-Knopf ist dort Nein)
+Taste '' 'y'                     # Ja, entfernen (Standard-Knopf ist dort Nein)
 Start-Sleep 4; Foto '11-daten-frage'
 Taste '' '{ENTER}'               # Nein, behalten (Standard)
 for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }

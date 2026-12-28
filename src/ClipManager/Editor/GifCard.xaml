@@ -2,6 +2,7 @@
     x:Class="ClipManager.Editor.GifCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Width="376"
     Focusable="False">
@@ -29,9 +30,9 @@
                     DockPanel.Dock="Right"
                     Icon="{ui:SymbolIcon Dismiss24}"
                     Style="{StaticResource SnapClose}"
-                    ToolTip="Schließen (Esc)" />
+                    ToolTip="{l:Tr 'Schließen (Esc)', 'Close (Esc)'}" />
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock FontSize="14" FontWeight="SemiBold" Text="GIF aus dieser Stelle" />
+                    <TextBlock FontSize="14" FontWeight="SemiBold" Text="{l:Tr 'GIF aus dieser Stelle', 'GIF from this section'}" />
                     <TextBlock x:Name="RangeInfo" Style="{StaticResource SnapInfo}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
             </DockPanel>
@@ -43,9 +44,9 @@
                         <ColumnDefinition Width="72" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock VerticalAlignment="Center" Text="Größe" />
+                    <TextBlock VerticalAlignment="Center" Text="{l:Tr 'Größe', 'Size'}" />
                     <Border Grid.Column="1" Style="{StaticResource SnapSegmentBox}">
-                        <UniformGrid x:Name="WidthOptions" Rows="1" ToolTip="Breite in Pixeln" />
+                        <UniformGrid x:Name="WidthOptions" Rows="1" ToolTip="{l:Tr 'Breite in Pixeln', 'Width in pixels'}" />
                     </Border>
                 </Grid>
                 <Grid Margin="0,0,0,8">
@@ -53,9 +54,9 @@
                         <ColumnDefinition Width="72" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock VerticalAlignment="Center" Text="Bilder/s" />
+                    <TextBlock VerticalAlignment="Center" Text="{l:Tr 'Bilder/s', 'Frames/s'}" />
                     <Border Grid.Column="1" Style="{StaticResource SnapSegmentBox}">
-                        <UniformGrid x:Name="FpsOptions" Rows="1" ToolTip="Mehr = flüssiger, aber größere Datei" />
+                        <UniformGrid x:Name="FpsOptions" Rows="1" ToolTip="{l:Tr 'Mehr = flüssiger, aber größere Datei', 'More = smoother, but a bigger file'}" />
                     </Border>
                 </Grid>
                 <Grid>
@@ -63,24 +64,24 @@
                         <ColumnDefinition Width="72" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock VerticalAlignment="Center" Text="Bereich" />
+                    <TextBlock VerticalAlignment="Center" Text="{l:Tr 'Bereich', 'Section'}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <ui:Button Click="StartEarlier_Click" Content="−" Style="{StaticResource SnapStep}" ToolTip="Anfang 0,5 s früher" />
+                        <ui:Button Click="StartEarlier_Click" Content="−" Style="{StaticResource SnapStep}" ToolTip="{l:Tr 'Anfang 0,5 s früher', 'Start 0.5 s earlier'}" />
                         <TextBlock x:Name="StartText" Style="{StaticResource SnapTime}" />
-                        <ui:Button Click="StartLater_Click" Content="+" Style="{StaticResource SnapStep}" ToolTip="Anfang 0,5 s später" />
-                        <TextBlock Margin="6,0" VerticalAlignment="Center" Foreground="#A5A5AD" Text="bis" />
-                        <ui:Button Click="EndEarlier_Click" Content="−" Style="{StaticResource SnapStep}" ToolTip="Ende 0,5 s früher" />
+                        <ui:Button Click="StartLater_Click" Content="+" Style="{StaticResource SnapStep}" ToolTip="{l:Tr 'Anfang 0,5 s später', 'Start 0.5 s later'}" />
+                        <TextBlock Margin="6,0" VerticalAlignment="Center" Foreground="#A5A5AD" Text="{l:Tr 'bis', 'to'}" />
+                        <ui:Button Click="EndEarlier_Click" Content="−" Style="{StaticResource SnapStep}" ToolTip="{l:Tr 'Ende 0,5 s früher', 'End 0.5 s earlier'}" />
                         <TextBlock x:Name="EndText" Style="{StaticResource SnapTime}" />
-                        <ui:Button Click="EndLater_Click" Content="+" Style="{StaticResource SnapStep}" ToolTip="Ende 0,5 s später" />
+                        <ui:Button Click="EndLater_Click" Content="+" Style="{StaticResource SnapStep}" ToolTip="{l:Tr 'Ende 0,5 s später', 'End 0.5 s later'}" />
                     </StackPanel>
                 </Grid>
-                <TextBlock Margin="72,4,0,8" Style="{StaticResource SnapInfo}" Text="oder den blauen Bereich im Filmstreifen ziehen" />
+                <TextBlock Margin="72,4,0,8" Style="{StaticResource SnapInfo}" Text="{l:Tr 'oder den blauen Bereich im Filmstreifen ziehen', 'or drag the blue section in the filmstrip'}" />
                 <TextBlock
                     x:Name="WarnText"
                     Margin="0,-2,0,8"
                     FontSize="12"
                     Foreground="#FFD27A"
-                    Text="Ganz schön lang für ein GIF: wird groß und ruckelt eher. 2–6 s sind ideal."
+                    Text="{l:Tr 'Ganz schön lang für ein GIF: wird groß und ruckelt eher. 2–6 s sind ideal.', 'Pretty long for a GIF: it gets big and tends to stutter. 2–6 s is ideal.'}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
 
@@ -126,11 +127,11 @@
                     Padding="8,0,0,0"
                     Click="Options_Click"
                     Focusable="False" />
-                <TextBlock Margin="0,8,0,10" Style="{StaticResource SnapInfo}" Text="Rausgeschnittenes fehlt, Zeitlupe, Objekte und Zoom sind drin, so wie im Video." />
+                <TextBlock Margin="0,8,0,10" Style="{StaticResource SnapInfo}" Text="{l:Tr 'Rausgeschnittenes fehlt, Zeitlupe, Objekte und Zoom sind drin, so wie im Video.', 'Cut-out parts are left out, slow motion, objects and zoom are included, just like in the video.'}" />
                 <ui:Button
                     x:Name="StartButton"
                     Click="Start_Click"
-                    Content="GIF machen"
+                    Content="{l:Tr 'GIF machen', 'Make GIF'}"
                     Style="{StaticResource SnapMain}" />
             </StackPanel>
 
@@ -151,7 +152,7 @@
                 <DockPanel>
                     <ui:Button
                         Click="Cancel_Click"
-                        Content="Abbrechen"
+                        Content="{l:Tr 'Abbrechen', 'Cancel'}"
                         DockPanel.Dock="Right"
                         Style="{StaticResource SnapButton}" />
                     <TextBlock
@@ -173,7 +174,7 @@
                     Cursor="Hand"
                     MouseLeftButtonDown="Drag_MouseLeftButtonDown"
                     MouseMove="Drag_MouseMove"
-                    ToolTip="In Discord oder einen Ordner ziehen">
+                    ToolTip="{l:Tr 'In Discord oder einen Ordner ziehen', 'Drag into Discord or a folder'}">
                     <Grid>
                         <Border CornerRadius="10">
                             <Border.Background>
@@ -212,7 +213,7 @@
                                         FontWeight="SemiBold"
                                         Foreground="White"
                                         TextTrimming="CharacterEllipsis" />
-                                    <TextBlock FontSize="12" Foreground="#E0FFFFFF" Text="Einfach in Discord ziehen" />
+                                    <TextBlock FontSize="12" Foreground="#E0FFFFFF" Text="{l:Tr 'Einfach in Discord ziehen', 'Just drag it into Discord'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -226,7 +227,7 @@
                 <TextBlock x:Name="DoneInfo" Margin="0,8" Style="{StaticResource SnapInfo}" />
                 <ui:Button
                     Click="Copy_Click"
-                    Content="Kopieren (in Discord Strg+V)"
+                    Content="{l:Tr 'Kopieren (in Discord Strg+V)', 'Copy (Ctrl+V in Discord)'}"
                     Icon="{ui:SymbolIcon Copy24}"
                     Style="{StaticResource SnapMain}" />
                 <Grid Margin="0,6,0,0">
@@ -238,14 +239,14 @@
                     <ui:Button
                         HorizontalAlignment="Stretch"
                         Click="SaveAs_Click"
-                        Content="Speichern unter …"
+                        Content="{l:Tr 'Speichern unter …', 'Save as …'}"
                         Icon="{ui:SymbolIcon Save24}"
                         Style="{StaticResource SnapButton}" />
                     <ui:Button
                         Grid.Column="2"
                         HorizontalAlignment="Stretch"
                         Click="Explorer_Click"
-                        Content="Im Explorer zeigen"
+                        Content="{l:Tr 'Im Explorer zeigen', 'Show in Explorer'}"
                         Icon="{ui:SymbolIcon Folder24}"
                         Style="{StaticResource SnapButton}" />
                 </Grid>
@@ -264,9 +265,9 @@
                         FontSize="12"
                         Foreground="{DynamicResource HyperlinkButtonForeground}"
                         MouseLeftButtonUp="Again_Click"
-                        Text="Nochmal anpassen"
+                        Text="{l:Tr 'Nochmal anpassen', 'Adjust again'}"
                         TextDecorations="Underline" />
-                    <TextBlock Style="{StaticResource SnapInfo}" Text="Liegt 2 Tage im Zwischenspeicher" />
+                    <TextBlock Style="{StaticResource SnapInfo}" Text="{l:Tr 'Liegt 2 Tage im Zwischenspeicher', 'Stays in the cache for 2 days'}" />
                 </DockPanel>
             </StackPanel>
         </StackPanel>

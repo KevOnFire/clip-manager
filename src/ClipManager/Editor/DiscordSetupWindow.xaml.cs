@@ -30,7 +30,7 @@ public partial class DiscordSetupWindow : FluentWindow
         _existing = existing;
         var limits = new List<LimitItem>
         {
-            new(DiscordChannel.NormalLimitMb, "Gar nicht oder Level 1 (max. 20 MB)"),
+            new(DiscordChannel.NormalLimitMb, Tr("Gar nicht oder Level 1 (max. 20 MB)", "None or level 1 (max. 20 MB)")),
             new(DiscordChannel.BoostLevel2LimitMb, "Level 2 (max. 50 MB)"),
             new(DiscordChannel.BoostLevel3LimitMb, "Level 3 (max. 100 MB)"),
         };
@@ -39,9 +39,9 @@ public partial class DiscordSetupWindow : FluentWindow
         LimitCombo.SelectedIndex = Math.Max(0, limits.FindIndex(l => l.Mb == existing?.LimitMb));
         if (existing != null)
         {
-            Title = Bar.Title = "Channel bearbeiten";
+            Title = Bar.Title = Tr("Channel bearbeiten", "Edit channel");
             HelpPanel.Visibility = Visibility.Collapsed;
-            LinkLabel.Text = "Neuer Link (nur wenn der alte nicht mehr geht)";
+            LinkLabel.Text = Tr("Neuer Link (nur wenn der alte nicht mehr geht)", "New link (only if the old one stopped working)");
             LinkBox.PlaceholderText = string.Empty;
             NameBox.Text = existing.Name;
             ServerBox.Text = existing.Server;
@@ -86,7 +86,8 @@ public partial class DiscordSetupWindow : FluentWindow
         }
         else if (clicked)
         {
-            ShowStatus("In der Zwischenablage ist kein Webhook-Link. Kopier ihn in Discord mit „Webhook-URL kopieren“.", Bad);
+            ShowStatus(Tr("In der Zwischenablage ist kein Webhook-Link. Kopier ihn in Discord mit „Webhook-URL kopieren“.",
+                "There's no webhook link in the clipboard. Copy it in Discord with “Copy Webhook URL”."), Bad);
         }
     }
 
@@ -110,7 +111,8 @@ public partial class DiscordSetupWindow : FluentWindow
         }
         else if (LinkBox.Text.Trim().Length > 0)
         {
-            ShowStatus("Das ist noch kein Webhook-Link. Er fängt mit https://discord.com/api/webhooks/ an.", Bad);
+            ShowStatus(Tr("Das ist noch kein Webhook-Link. Er fängt mit https://discord.com/api/webhooks/ an.",
+                "That's not a webhook link yet. It starts with https://discord.com/api/webhooks/."), Bad);
         }
         else
         {
@@ -132,11 +134,11 @@ public partial class DiscordSetupWindow : FluentWindow
 
         if (DiscordChannels.All.FirstOrDefault(c => c != _existing && DiscordChannels.WebhookOf(c)?.Url == webhook.Url) is { } same)
         {
-            ShowStatus($"Diesen Link hast du schon als {same.Label} eingerichtet.", Bad);
+            ShowStatus(Tr($"Diesen Link hast du schon als {same.Label} eingerichtet.", $"You've already set up this link as {same.Label}."), Bad);
             return;
         }
 
-        ShowStatus("Prüfe den Link …", (Brush)FindResource("TextFillColorSecondaryBrush"));
+        ShowStatus(Tr("Prüfe den Link …", "Checking the link …"), (Brush)FindResource("TextFillColorSecondaryBrush"));
         try
         {
             var info = await DiscordChannels.Sender.CheckAsync(webhook, _cts.Token);
@@ -147,7 +149,7 @@ public partial class DiscordSetupWindow : FluentWindow
 
             _webhook = webhook;
             _info = info;
-            ShowStatus("✓ Link funktioniert", Good);
+            ShowStatus(Tr("✓ Link funktioniert", "✓ Link works"), Good);
             DetailsPanel.Visibility = Visibility.Visible;
             HelpPanel.Visibility = Visibility.Collapsed;
             NameBox.Focus();

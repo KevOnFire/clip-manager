@@ -26,7 +26,8 @@ public static class OverlaySounds
 
     /// <summary>Filter für den Datei-Dialog.</summary>
     public static string DialogFilter =>
-        "Sounds und Videos|" + string.Join(';', AudioExtensions.Concat(VideoExtensions).Select(x => "*" + x)) + "|Alle Dateien|*.*";
+        Tr("Sounds und Videos|", "Sounds and videos|") + string.Join(';', AudioExtensions.Concat(VideoExtensions).Select(x => "*" + x)) + Tr("|Alle Dateien|*.*",
+            "|All files|*.*");
 
     public static IReadOnlyList<string> BuildArguments(string input, string output) => new[]
     {
@@ -61,8 +62,8 @@ public static class OverlaySounds
         {
             TryDelete(temp);
             var reason = result.StdErr.Contains("matches no streams", StringComparison.OrdinalIgnoreCase)
-                ? "Die Datei hat keinen Ton."
-                : "FFmpeg konnte die Datei nicht lesen.";
+                ? Tr("Die Datei hat keinen Ton.", "The file has no audio.")
+                : Tr("FFmpeg konnte die Datei nicht lesen.", "FFmpeg couldn't read the file.");
             Log.Error($"Sound \"{source}\" konnte nicht umgewandelt werden (Exit {result.ExitCode}): {result.StdErr.Trim()}");
             throw new InvalidDataException(reason);
         }
@@ -71,7 +72,7 @@ public static class OverlaySounds
         if (seconds <= 0.01)
         {
             TryDelete(temp);
-            throw new InvalidDataException("Die Datei hat keinen Ton.");
+            throw new InvalidDataException(Tr("Die Datei hat keinen Ton.", "The file has no audio."));
         }
 
         File.Move(temp, target, overwrite: true);

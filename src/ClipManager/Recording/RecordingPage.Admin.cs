@@ -13,11 +13,17 @@ public partial class RecordingPage
         AdminSwitch.IsChecked = on;
         AdminSwitch.IsEnabled = !_settingAdmin && (AdminSetup.IsPossible || on);
         AdminAgainButton.Visibility = on && !_settingAdmin && (!AdminSetup.IsReady || OwnRecorder.Status() is { IsRunning: true, IsAdmin: false }) ? Visibility.Visible : Visibility.Collapsed;
-        AdminHint.Text = _settingAdmin ? "Einen Moment …"
-            : !AdminSetup.IsPossible && !on ? "Geht auf diesem Windows-Konto nicht: Es hat keine Adminrechte, oder Programme haben sowieso schon alle Rechte."
-            : AdminAgainButton.Visibility == Visibility.Visible ? "Gerade nimmt Clippy ohne Adminrechte auf, meistens weil ein Update die Aufnahme erneuert hat. Bestätige es einmal, dann geht es wieder mit."
-            : "Nur nötig, wenn ein Spiel selbst als Administrator läuft, sonst bleibt sein Bild schwarz. Windows fragt beim Einschalten einmal nach. "
-                + "Solange das an ist, lässt die Aufnahme VST-Plugins an deinen Quellen (z.B. am Mikro) weg, sonst hätten die auch Adminrechte. Limiter und Co. gehen weiter.";
+        AdminHint.Text = _settingAdmin ? Tr("Einen Moment …", "One moment …")
+            : !AdminSetup.IsPossible && !on ? Tr("Geht auf diesem Windows-Konto nicht: Es hat keine Adminrechte, oder Programme haben sowieso schon alle Rechte.",
+                "Not possible with this Windows account: it has no admin rights, or programs already have all rights anyway.")
+            : AdminAgainButton.Visibility == Visibility.Visible ? Tr("Gerade nimmt Clippy ohne Adminrechte auf, meistens weil ein Update die Aufnahme erneuert hat. Bestätige es einmal, dann geht es wieder mit.",
+                "Clippy is currently recording without admin rights, usually because an update replaced the recording program. Confirm once, then " +
+                "it works with them again.")
+            : Tr("Nur nötig, wenn ein Spiel selbst als Administrator läuft, sonst bleibt sein Bild schwarz. Windows fragt beim Einschalten einmal nach. "
+                + "Solange das an ist, lässt die Aufnahme VST-Plugins an deinen Quellen (z.B. am Mikro) weg, sonst hätten die auch Adminrechte. Limiter und Co. gehen weiter.",
+                "Only needed if a game itself runs as administrator, otherwise its picture stays black. Windows asks once when you turn it on. " +
+                "While this is on, the recording leaves out VST plugins on your sources (e.g. on the mic), otherwise they'd have admin rights too. " +
+                "Limiter and the like keep working.");
     }
 
     private void Admin_Click(object sender, RoutedEventArgs e) => _ = SetAdminAsync(AdminSwitch.IsChecked == true, again: false);
@@ -49,7 +55,7 @@ public partial class RecordingPage
         ShowAdmin();
         if (problem is not null)
         {
-            await Dialogs.InfoAsync("Mit Adminrechten aufnehmen", problem);
+            await Dialogs.InfoAsync(Tr("Mit Adminrechten aufnehmen", "Record with admin rights"), problem);
         }
     }
 }

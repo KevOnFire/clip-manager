@@ -17,7 +17,7 @@ public partial class ExportWindow
     private (DiscordChannel Channel, DiscordWebhook Webhook, DiscordMessage Message)? _sent;
 
     private static string SendLabel(DiscordChannel? channel) =>
-        channel == null ? "Erst einen Channel hinzufügen" : $"An {channel.Label} senden";
+        channel == null ? Tr("Erst einen Channel hinzufügen", "Add a channel first") : Tr($"An {channel.Label} senden", $"Send to {channel.Label}");
 
     private void UpdateSendButton()
     {
@@ -68,7 +68,8 @@ public partial class ExportWindow
             (_outputPath, DoneTitle.Text, DoneText.Text, FileNameText.Text) = done;
             if (!fits && !_closing)
             {
-                ShowSendError($"Der Clip ist zu lang für {channel.Label} (max. {channel.ExportLimitMb} MB). Kürzer schneiden hilft.");
+                ShowSendError(Tr($"Der Clip ist zu lang für {channel.Label} (max. {channel.ExportLimitMb} MB). Kürzer schneiden hilft.",
+                    $"The clip is too long for {channel.Label} (max. {channel.ExportLimitMb} MB). Cutting it shorter helps."));
             }
         }
 
@@ -82,7 +83,8 @@ public partial class ExportWindow
     {
         if (DiscordChannels.WebhookOf(channel) is not { } webhook)
         {
-            ShowSendError($"Der Link zu {channel.Label} lässt sich nicht mehr lesen. Rechtsklick auf den Channel, „Bearbeiten“ und den Link neu eintragen.");
+            ShowSendError(Tr($"Der Link zu {channel.Label} lässt sich nicht mehr lesen. Rechtsklick auf den Channel, „Bearbeiten“ und den Link neu eintragen.",
+                $"The link to {channel.Label} can't be read anymore. Right-click the channel, “Edit”, and enter the link again."));
             return;
         }
 
@@ -91,7 +93,7 @@ public partial class ExportWindow
         SendErrorText.Visibility = Visibility.Collapsed;
         ProgressPanel.Visibility = Visibility.Visible;
         ProgressBarControl.Value = 0;
-        ProgressText.Text = $"Lade hoch in {channel.Label} …";
+        ProgressText.Text = Tr($"Lade hoch in {channel.Label} …", $"Uploading to {channel.Label} …");
         using var cts = new CancellationTokenSource();
         _cts = cts;
         var uploaded = false;
@@ -99,7 +101,9 @@ public partial class ExportWindow
         {
             uploaded = f >= 0.99;
             ProgressBarControl.Value = f;
-            ProgressText.Text = f < 0.99 ? $"Lade hoch in {channel.Label} … {Math.Round(f * 100)} %" : "Discord verarbeitet den Clip …";
+            ProgressText.Text = f < 0.99 ? Tr($"Lade hoch in {channel.Label} … {Math.Round(f * 100)} %",
+                $"Uploading to {channel.Label} … {Math.Round(f * 100)}%") : Tr("Discord verarbeitet den Clip …",
+                "Discord is processing the clip …");
         });
         try
         {
@@ -114,8 +118,9 @@ public partial class ExportWindow
         catch (OperationCanceledException)
         {
             ShowSendError(uploaded
-                ? "Abgebrochen, aber der Clip war schon hochgeladen. Schau kurz im Channel nach, ob er angekommen ist."
-                : "Abgebrochen.");
+                ? Tr("Abgebrochen, aber der Clip war schon hochgeladen. Schau kurz im Channel nach, ob er angekommen ist.",
+                    "Canceled, but the clip was already uploaded. Check the channel to see if it arrived.")
+                : Tr("Abgebrochen.", "Canceled."));
         }
         catch (DiscordException ex)
         {
@@ -124,7 +129,7 @@ public partial class ExportWindow
         catch (Exception ex)
         {
             Log.Error("Senden an Discord fehlgeschlagen", ex);
-            ShowSendError("Das Senden hat nicht geklappt.");
+            ShowSendError(Tr("Das Senden hat nicht geklappt.", "Sending didn't work."));
         }
         finally
         {
@@ -136,7 +141,7 @@ public partial class ExportWindow
     {
         ProgressPanel.Visibility = Visibility.Collapsed;
         DoneSend.Text = string.Empty;
-        SentTitle.Text = $"✓ Ist in {channel.Label}";
+        SentTitle.Text = Tr($"✓ Ist in {channel.Label}", $"✓ It's in {channel.Label}");
         SentOpenButton.Visibility = _sent?.Message.Link(channel.GuildId) != null ? Visibility.Visible : Visibility.Collapsed;
         SentDeleteButton.Visibility = Visibility.Visible;
         SentDeleteButton.IsEnabled = true;
@@ -187,7 +192,7 @@ public partial class ExportWindow
         {
             await DiscordChannels.Sender.DeleteAsync(sent.Webhook, sent.Message);
             _sent = null;
-            SentTitle.Text = $"Aus {sent.Channel.Label} gelöscht";
+            SentTitle.Text = Tr($"Aus {sent.Channel.Label} gelöscht", $"Deleted from {sent.Channel.Label}");
             SentDeleteButton.Visibility = SentOpenButton.Visibility = Visibility.Collapsed;
         }
         catch (DiscordException ex)

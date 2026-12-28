@@ -56,4 +56,9 @@
   <ItemGroup>
     <ProjectReference Include="..\ClipManager.Core\ClipManager.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Tr("Deutsch", "English") überall ohne Vorsatz, siehe Translation.cs -->
+    <Using Include="ClipManager.Core" />
+    <Using Include="ClipManager.Core.Translation" Static="true" />
+  </ItemGroup>
 </Project>

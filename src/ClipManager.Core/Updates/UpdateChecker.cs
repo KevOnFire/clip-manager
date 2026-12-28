@@ -104,7 +104,7 @@ public sealed class UpdateChecker
         }
         else
         {
-            LastError = apiError ?? LastError ?? "GitHub hat keine Versionen geliefert.";
+            LastError = apiError ?? LastError ?? Tr("GitHub hat keine Versionen geliefert.", "GitHub returned no versions.");
         }
 
         return releases;
@@ -153,7 +153,7 @@ public sealed class UpdateChecker
         }
         catch (HttpRequestException)
         {
-            LastError = "Keine Verbindung zu GitHub. Bist du online?";
+            LastError = Tr("Keine Verbindung zu GitHub. Bist du online?", "Can't reach GitHub. Are you online?");
             return null;
         }
     }
@@ -161,8 +161,9 @@ public sealed class UpdateChecker
     public static string DescribeStatus(HttpStatusCode status) => status switch
     {
         HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests =>
-            "GitHub lässt gerade keine Abfragen zu (zu viele von deinem Internet-Anschluss). In einer Stunde klappt's wieder.",
-        _ => $"GitHub antwortet nicht richtig (Fehler {(int)status}).",
+            Tr("GitHub lässt gerade keine Abfragen zu (zu viele von deinem Internet-Anschluss). In einer Stunde klappt's wieder.",
+                "GitHub isn't allowing any requests right now (too many from your internet connection). It'll work again in an hour."),
+        _ => Tr($"GitHub antwortet nicht richtig (Fehler {(int)status}).", $"GitHub isn't responding properly (error {(int)status})."),
     };
 
     /// <summary>

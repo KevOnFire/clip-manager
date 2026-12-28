@@ -89,7 +89,7 @@ public static class AiTracking
         }
 
         var classic = await GrayFrameReader.TrackAsync(ffmpeg, file, start, maxSeconds, sourceWidth, sourceHeight, box, progress, cancellationToken).ConfigureAwait(false);
-        return new TrackRun(classic, TrackerKind.Classic, "Prozessor");
+        return new TrackRun(classic, TrackerKind.Classic, Tr("Prozessor", "Processor"));
     }
 
     private static InferenceSession VitSession(string path, out string device)
@@ -109,7 +109,7 @@ public static class AiTracking
         }
     }
 
-    private static string VitDevice { get; set; } = "Prozessor";
+    private static string VitDevice { get; set; } = Tr("Prozessor", "Processor");
 
     private static Sam2Sessions SamSessions(string folder)
     {

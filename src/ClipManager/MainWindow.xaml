@@ -2,6 +2,7 @@
     x:Class="ClipManager.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="Clippy"
     Icon="pack://application:,,,/Assets/clippy.ico"
@@ -106,14 +107,14 @@
                             x:Name="LibraryNav"
                             Click="LibraryNav_Click"
                             Style="{StaticResource GlassIconButton}"
-                            ToolTip="Bibliothek">
+                            ToolTip="{l:Tr 'Bibliothek', 'Library'}">
                             <ui:SymbolIcon FontSize="18" Symbol="VideoClip24" />
                         </Button>
                         <Button
                             x:Name="SettingsNav"
                             Click="SettingsNav_Click"
                             Style="{StaticResource GlassIconButtonActive}"
-                            ToolTip="Einstellungen">
+                            ToolTip="{l:Tr 'Einstellungen', 'Settings'}">
                             <ui:SymbolIcon FontSize="18" Symbol="Settings24" />
                         </Button>
                     </StackPanel>
@@ -179,7 +180,7 @@
                                 VerticalAlignment="Center"
                                 Appearance="Success"
                                 Click="UpdateButton_Click"
-                                Content="Update verfügbar"
+                                Content="{l:Tr 'Update verfügbar', 'Update available'}"
                                 FontSize="12"
                                 Icon="{ui:SymbolIcon ArrowDownload20}"
                                 Visibility="Collapsed" />
@@ -209,7 +210,7 @@
                                 VerticalAlignment="Center"
                                 FontWeight="SemiBold"
                                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                Text="Einstellungen" />
+                                Text="{l:Tr 'Einstellungen', 'Settings'}" />
                         </StackPanel>
                     </Border>
                 </DockPanel>

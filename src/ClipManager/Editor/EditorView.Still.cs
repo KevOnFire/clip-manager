@@ -82,7 +82,8 @@ public partial class EditorView
 
         if (App.LocateFfmpeg() is not { } ffmpeg)
         {
-            await Dialogs.ErrorAsync("FFmpeg wurde nicht gefunden. Ohne FFmpeg geht kein Bild (siehe Einstellungen).");
+            await Dialogs.ErrorAsync(Tr("FFmpeg wurde nicht gefunden. Ohne FFmpeg geht kein Bild (siehe Einstellungen).",
+                "FFmpeg was not found. Images don't work without FFmpeg (see Settings)."));
             return;
         }
 
@@ -99,7 +100,7 @@ public partial class EditorView
             FlashVideo();
         }
 
-        StillCard.ShowBusy($"{width}×{height} · Bild {frame}");
+        StillCard.ShowBusy(Tr($"{width}×{height} · Bild {frame}", $"{width}×{height} · Frame {frame}"));
         ShowStillCard();
 
         string? layerFolder = null;
@@ -116,7 +117,7 @@ public partial class EditorView
             var request = new StillRequest(
                 ffmpeg.Ffmpeg,
                 _clip.Path,
-                ExportCommand.OutputPath(App.ExportTempFolder, _clip.Path, $"Bild {frame}", ".png"),
+                ExportCommand.OutputPath(App.ExportTempFolder, _clip.Path, Tr($"Bild {frame}", $"Frame {frame}"), ".png"),
                 position,
                 _fps,
                 width,
@@ -134,7 +135,7 @@ public partial class EditorView
 
             if (!result.Success || result.OutputPath is not { } png)
             {
-                StillCard.ShowProblem("Das Bild ließ sich nicht holen", Shorten(result.Error), usable: false);
+                StillCard.ShowProblem(Tr("Das Bild ließ sich nicht holen", "Couldn't get the image"), Shorten(result.Error), usable: false);
                 return;
             }
 
@@ -153,18 +154,20 @@ public partial class EditorView
 
             if (save)
             {
-                StillCard.ShowDone("Bild ist fertig", "", StillInfo(shot), image);
+                StillCard.ShowDone(Tr("Bild ist fertig", "Image is ready"), "", StillInfo(shot), image);
                 await SaveStillAsync(null);
             }
             else if (await ClipboardFiles.SetImageAsync(png))
             {
-                StillCard.ShowDone("Bild kopiert", "In Discord einfach Strg+V – oder das Bild links reinziehen.", StillInfo(shot), image);
+                StillCard.ShowDone(Tr("Bild kopiert", "Image copied"), Tr("In Discord einfach Strg+V – oder das Bild links reinziehen.",
+                    "Just press Ctrl+V in Discord – or drag the image on the left in."), StillInfo(shot), image);
             }
             else
             {
-                StillCard.ShowDone("Bild ist fertig", "", StillInfo(shot), image);
+                StillCard.ShowDone(Tr("Bild ist fertig", "Image is ready"), "", StillInfo(shot), image);
                 StillCard.ShowProblem(
-                    "Kopieren ging nicht", "Ein anderes Programm blockiert die Zwischenablage. Nochmal Strg+C drücken oder das Bild links reinziehen.", usable: true);
+                    Tr("Kopieren ging nicht", "Copying didn't work"), Tr("Ein anderes Programm blockiert die Zwischenablage. Nochmal Strg+C drücken oder das Bild links reinziehen.",
+                        "Another program is blocking the clipboard. Press Ctrl+C again or drag the image on the left in."), usable: true);
             }
         }
         catch (OperationCanceledException)
@@ -174,7 +177,7 @@ public partial class EditorView
         catch (Exception ex)
         {
             Log.Error($"Standbild bei {position} ist fehlgeschlagen", ex);
-            StillCard.ShowProblem("Das Bild ließ sich nicht holen", Shorten(ex.Message), usable: false);
+            StillCard.ShowProblem(Tr("Das Bild ließ sich nicht holen", "Couldn't get the image"), Shorten(ex.Message), usable: false);
         }
         finally
         {
@@ -232,7 +235,8 @@ public partial class EditorView
             // Größe ist nur Zugabe
         }
 
-        return $"{shot.Size} · {(jpg ? "JPG" : "PNG")}{size} · Bild {shot.Frame}";
+        return Tr($"{shot.Size} · {(jpg ? "JPG" : "PNG")}{size} · Bild {shot.Frame}",
+            $"{shot.Size} · {(jpg ? "JPG" : "PNG")}{size} · Frame {shot.Frame}");
     }
 
     private void SetStillFormat(bool jpg)
@@ -298,7 +302,7 @@ public partial class EditorView
         else
         {
             var automatic = target == null;
-            target ??= ExportCommand.OutputPath(App.ExportFolder, _clip.Path, $"Bild {shot.Frame}", extension);
+            target ??= ExportCommand.OutputPath(App.ExportFolder, _clip.Path, Tr($"Bild {shot.Frame}", $"Frame {shot.Frame}"), extension);
             error = await Task.Run(() => new StillExporter(App.ProcessRunner).SaveAsync(ffmpeg.Ffmpeg, shot.Png, target, CancellationToken.None));
             if (error == null && automatic)
             {
@@ -313,11 +317,12 @@ public partial class EditorView
 
         if (error == null)
         {
-            StillCard.ShowDone("Bild gespeichert", $"Liegt jetzt in {SnapshotTexts.Folder(Path.GetDirectoryName(target) ?? "")}", StillInfo(shot), null);
+            StillCard.ShowDone(Tr("Bild gespeichert", "Image saved"), Tr($"Liegt jetzt in {SnapshotTexts.Folder(Path.GetDirectoryName(target) ?? "")}",
+                $"Now in {SnapshotTexts.Folder(Path.GetDirectoryName(target) ?? "")}"), StillInfo(shot), null);
         }
         else
         {
-            StillCard.ShowProblem("Speichern ging nicht", Shorten(error), usable: true);
+            StillCard.ShowProblem(Tr("Speichern ging nicht", "Saving didn't work"), Shorten(error), usable: true);
         }
 
         RestartStillTimer();
@@ -334,10 +339,10 @@ public partial class EditorView
         _stillTimer.Stop();
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Bild speichern",
+            Title = Tr("Bild speichern", "Save image"),
             FileName = Path.GetFileNameWithoutExtension(shot.Png),
             InitialDirectory = Directory.Exists(App.ExportFolder) ? App.ExportFolder : Path.GetDirectoryName(_clip.Path),
-            Filter = "PNG-Bild|*.png|JPG-Bild|*.jpg",
+            Filter = Tr("PNG-Bild|*.png|JPG-Bild|*.jpg", "PNG image|*.png|JPG image|*.jpg"),
             FilterIndex = StillAsJpg ? 2 : 1,
             DefaultExt = App.Settings.Snapshots.StillExtension,
             AddExtension = true,
@@ -477,10 +482,10 @@ public partial class EditorView
         e.Handled = true;
         var menu = BuildMenu(
             VideoArea,
-            ("Bild kopieren", SymbolRegular.Camera24, () => _ = TakeStillAsync(save: false)),
-            ("Bild speichern", SymbolRegular.Save24, () => _ = TakeStillAsync(save: true)),
-            IsFullscreen || GifBusy ? default : ("GIF von dieser Stelle …", SymbolRegular.Gif24, () => OpenGif()));
-        ((System.Windows.Controls.MenuItem)menu.Items[0]!).InputGestureText = "Strg+C";
+            (Tr("Bild kopieren", "Copy image"), SymbolRegular.Camera24, () => _ = TakeStillAsync(save: false)),
+            (Tr("Bild speichern", "Save image"), SymbolRegular.Save24, () => _ = TakeStillAsync(save: true)),
+            IsFullscreen || GifBusy ? default : (Tr("GIF von dieser Stelle …", "GIF from this point …"), SymbolRegular.Gif24, () => OpenGif()));
+        ((System.Windows.Controls.MenuItem)menu.Items[0]!).InputGestureText = Tr("Strg+C", "Ctrl+C");
         menu.IsOpen = true;
     }
 
@@ -527,7 +532,7 @@ public partial class EditorView
 
     private static string Shorten(string? text)
     {
-        text = string.IsNullOrWhiteSpace(text) ? "Unbekannter Fehler" : text.Trim();
+        text = string.IsNullOrWhiteSpace(text) ? Tr("Unbekannter Fehler", "Unknown error") : text.Trim();
         return text.Length > 160 ? text[..160] + " …" : text;
     }
 }

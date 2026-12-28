@@ -40,7 +40,8 @@ internal static class VstGuard
             Log.Write($"VST-Plugin {name} bleibt aus, die Aufnahme ist damit abgestürzt");
             if (Told.Add(path))
             {
-                TrayLink.Send("problem", text: $"Das VST-Plugin „{name}“ hat die Aufnahme abstürzen lassen und bleibt deshalb aus. Der Rest läuft weiter.");
+                TrayLink.Send("problem", text: Tr($"Das VST-Plugin „{name}“ hat die Aufnahme abstürzen lassen und bleibt deshalb aus. Der Rest läuft weiter.",
+                    $"The VST plugin “{name}” crashed the recording and therefore stays off. Everything else keeps running."));
             }
 
             return false;

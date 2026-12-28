@@ -67,15 +67,18 @@ public static partial class ToastDesigns
 
     public static IReadOnlyList<ToastDesign> All { get; } =
     [
-        new("neon", "Neon-Glas", "Dunkles Glas mit leuchtendem Rand, wie deine Bibliothek.", 350, 82, true, true, false, 90, 50, 1.4, 0.35, 60, Neon),
-        new("bild", "Vorschaubild", "Zeigt gleich ein Bild aus dem neuen Clip.", 380, 116, true, true, false, 160, 70, double.MaxValue, 0, 60, Picture),
-        new("lade", "Seiten-Lasche", "Eine Lasche klebt am Rand und schiebt sich raus.", 250, 64, true, false, true, 0, 0, 0.45, 0.35, 60, Tab),
-        new("klappe", "Filmklappe", "Klappt zu, und Clippy ploppt auf der Tafel auf.", 150, 156, false, false, false, 0, 0, 1.45, 0.3, 60, Clapper),
-        new("blende", "Blende mit Haken", "Der Aufnahme-Punkt leuchtet, die Kamera-Blende geht zu und wieder auf, und dann steht da ein Haken.", 132, 132, false, false, false, 0, 0, 1.1, 0.25, 60, IrisCheck),
-        new("blendeclippy", "Blende mit Clippy", "Die Kamera-Blende geht zu und wieder auf, und Clippy springt über den Rand raus.", 140, 150, false, false, false, 0, 0, 1.65, 0.25, 60, IrisWolf),
-        new("glitch", "Glitch", "Logo und Text zucken digital ins Bild.", 300, 88, true, false, false, 60, 0, 0.55, 0.3, 30, Glitch),
-        new("klammer", "Büroklammer", "Clippys Klammer biegt sich zur Ablage auf, dann fällt der Download-Pfeil rein.", 104, 116, false, false, false, 0, 0, 2.1, 0.4, 60, Paperclip),
-        new("miniwolf", "Mini-Wolf", "Der Clippy-Kopf ploppt kurz auf und nickt.", 116, 116, false, false, false, 20, 20, 1.2, 0.25, 60, MiniWolf),
+        new("neon", Tr("Neon-Glas", "Neon glass"), Tr("Dunkles Glas mit leuchtendem Rand, wie deine Bibliothek.", "Dark glass with a glowing edge, like your library."), 350, 82, true, true, false, 90, 50, 1.4, 0.35, 60, Neon),
+        new("bild", Tr("Vorschaubild", "Thumbnail"), Tr("Zeigt gleich ein Bild aus dem neuen Clip.", "Shows a picture from the new clip right away."), 380, 116, true, true, false, 160, 70, double.MaxValue, 0, 60, Picture),
+        new("lade", Tr("Seiten-Lasche", "Side tab"), Tr("Eine Lasche klebt am Rand und schiebt sich raus.", "A tab sticks to the edge and slides out."), 250, 64, true, false, true, 0, 0, 0.45, 0.35, 60, Tab),
+        new("klappe", Tr("Filmklappe", "Clapperboard"), Tr("Klappt zu, und Clippy ploppt auf der Tafel auf.", "Snaps shut, and Clippy pops up on the slate."), 150, 156, false, false, false, 0, 0, 1.45, 0.3, 60, Clapper),
+        new("blende", Tr("Blende mit Haken", "Shutter with check mark"), Tr("Der Aufnahme-Punkt leuchtet, die Kamera-Blende geht zu und wieder auf, und dann steht da ein Haken.",
+            "The recording dot lights up, the camera shutter closes and opens again, and then there's a check mark."), 132, 132, false, false, false, 0, 0, 1.1, 0.25, 60, IrisCheck),
+        new("blendeclippy", Tr("Blende mit Clippy", "Shutter with Clippy"), Tr("Die Kamera-Blende geht zu und wieder auf, und Clippy springt über den Rand raus.",
+            "The camera shutter closes and opens again, and Clippy jumps out over the edge."), 140, 150, false, false, false, 0, 0, 1.65, 0.25, 60, IrisWolf),
+        new("glitch", "Glitch", Tr("Logo und Text zucken digital ins Bild.", "Logo and text twitch into view digitally."), 300, 88, true, false, false, 60, 0, 0.55, 0.3, 30, Glitch),
+        new("klammer", Tr("Büroklammer", "Paper clip"), Tr("Clippys Klammer biegt sich zur Ablage auf, dann fällt der Download-Pfeil rein.",
+            "Clippy's paper clip bends into a tray, then the download arrow drops in."), 104, 116, false, false, false, 0, 0, 2.1, 0.4, 60, Paperclip),
+        new("miniwolf", Tr("Mini-Wolf", "Mini wolf"), Tr("Der Clippy-Kopf ploppt kurz auf und nickt.", "Clippy's head pops up briefly and nods."), 116, 116, false, false, false, 20, 20, 1.2, 0.25, 60, MiniWolf),
     ];
 
     /// <summary>Eingebautes Design oder eigenes GIF. Unbekannt (z.B. aus einer neueren Version, GIF gelöscht) = das erste.</summary>

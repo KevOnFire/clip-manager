@@ -96,7 +96,7 @@ public partial class EditorView
     private (string, SymbolRegular, Action) GifMenuItem(TimeSpan start, TimeSpan end) =>
         GifBusy || _timeline is not { } timeline || end <= timeline.In || start >= timeline.Out
             ? default
-            : ($"Als GIF … ({TimeText.Format(end - start)})", SymbolRegular.Gif24, () => OpenGif(new TimeRange(start, end)));
+            : (Tr($"Als GIF … ({TimeText.Format(end - start)})", $"As GIF … ({TimeText.Format(end - start)})"), SymbolRegular.Gif24, () => OpenGif(new TimeRange(start, end)));
 
     /// <summary>Karte öffnen: für den aufgezogenen Bereich oder kurz vor bis kurz nach dem Abspielkopf.</summary>
     private void OpenGif(TimeRange? selection = null)
@@ -326,13 +326,15 @@ public partial class EditorView
         GifPanel.SetLimit(limit);
         if (kept.Count == 0 || seconds <= 0)
         {
-            GifPanel.SetBlocked("Nichts zu sehen", "Diese Stelle ist rausgeschnitten. Zieh den blauen Bereich woanders hin.");
+            GifPanel.SetBlocked(Tr("Nichts zu sehen", "Nothing to see"), Tr("Diese Stelle ist rausgeschnitten. Zieh den blauen Bereich woanders hin.",
+                "This part is cut out. Drag the blue section somewhere else."));
             return;
         }
 
         if (seconds > ClipSelection.MaxSeconds + 0.05)
         {
-            GifPanel.SetBlocked("Zu lang", $"Hier wären es {SnapshotTexts.Length(seconds)}, höchstens {ClipSelection.MaxSeconds:0} s gehen. Nimm eine kürzere Stelle.");
+            GifPanel.SetBlocked(Tr("Zu lang", "Too long"), Tr($"Hier wären es {SnapshotTexts.Length(seconds)}, höchstens {ClipSelection.MaxSeconds:0} s gehen. Nimm eine kürzere Stelle.",
+                $"This would be {SnapshotTexts.Length(seconds)}, the maximum is {ClipSelection.MaxSeconds:0} s. Pick a shorter section."));
             return;
         }
 
@@ -362,7 +364,8 @@ public partial class EditorView
 
         if (App.LocateFfmpeg() is not { } ffmpeg)
         {
-            await Dialogs.ErrorAsync("FFmpeg wurde nicht gefunden. Ohne FFmpeg geht kein GIF (siehe Einstellungen).");
+            await Dialogs.ErrorAsync(Tr("FFmpeg wurde nicht gefunden. Ohne FFmpeg geht kein GIF (siehe Einstellungen).",
+                "FFmpeg was not found. GIFs don't work without FFmpeg (see Settings)."));
             return;
         }
 
@@ -424,7 +427,8 @@ public partial class EditorView
             if (result.OutputPath is not { } file || result.Attempt is not { } size)
             {
                 AdjustGifAfter(cts);
-                await Dialogs.ErrorAsync($"Das GIF hat nicht geklappt.\n\n{Shorten(result.Error)}");
+                await Dialogs.ErrorAsync(Tr($"Das GIF hat nicht geklappt.\n\n{Shorten(result.Error)}",
+                    $"The GIF didn't work.\n\n{Shorten(result.Error)}"));
                 return;
             }
 
@@ -438,7 +442,9 @@ public partial class EditorView
             var fits = result.Bytes <= limit * 1024 * 1024;
             GifPanel.ShowDone(
                 file,
-                $"{SnapshotTexts.Dimensions(size)} · {SnapshotTexts.Length(seconds)} · {SnapshotTexts.Size(result.Bytes)} · {(fits ? "passt für Discord" : "zu groß für Discord")}",
+                Tr($"{SnapshotTexts.Dimensions(size)} · {SnapshotTexts.Length(seconds)} · {SnapshotTexts.Size(result.Bytes)} · {(fits ? "passt für Discord" : "zu groß für Discord")}",
+                    $"{SnapshotTexts.Dimensions(size)} · {SnapshotTexts.Length(seconds)} · {SnapshotTexts.Size(result.Bytes)} · " +
+                    $"{(fits ? "fits Discord" : "too big for Discord")}"),
                 frames);
         }
         catch (OperationCanceledException)
@@ -451,7 +457,7 @@ public partial class EditorView
             AdjustGifAfter(cts);
             if (!_closed)
             {
-                await Dialogs.ErrorAsync($"Das GIF hat nicht geklappt.\n\n{Shorten(ex.Message)}");
+                await Dialogs.ErrorAsync(Tr($"Das GIF hat nicht geklappt.\n\n{Shorten(ex.Message)}", $"The GIF didn't work.\n\n{Shorten(ex.Message)}"));
             }
         }
         finally
@@ -485,8 +491,9 @@ public partial class EditorView
         var frames = GifPlanner.FrameCount(seconds, progress.Size.Fps, App.Settings.Snapshots.GifBoomerang);
         GifPanel.SetProgress(
             progress.Fraction,
-            progress.Attempt > 1 ? "War noch zu groß, mache es kleiner …" : "Mache GIF …",
-            $"Bild {Math.Round(progress.Fraction * frames):0} von {frames} · {SnapshotTexts.Dimensions(progress.Size)}");
+            progress.Attempt > 1 ? Tr("War noch zu groß, mache es kleiner …", "It was still too big, making it smaller …") : Tr("Mache GIF …", "Making GIF …"),
+            Tr($"Bild {Math.Round(progress.Fraction * frames):0} von {frames} · {SnapshotTexts.Dimensions(progress.Size)}",
+                $"Frame {Math.Round(progress.Fraction * frames):0} of {frames} · {SnapshotTexts.Dimensions(progress.Size)}"));
     }
 
     // ---------- Fertiges GIF ----------
@@ -504,7 +511,8 @@ public partial class EditorView
             return file;
         }
 
-        GifPanel.ShowNote("Das GIF liegt nicht mehr im Zwischenspeicher. Mach es über „Nochmal anpassen“ einfach neu.", problem: true);
+        GifPanel.ShowNote(Tr("Das GIF liegt nicht mehr im Zwischenspeicher. Mach es über „Nochmal anpassen“ einfach neu.",
+            "The GIF is no longer in the cache. Just make it again with “Adjust again”."), problem: true);
         return null;
     }
 
@@ -517,11 +525,12 @@ public partial class EditorView
 
         if (await ClipboardFiles.SetFileAsync(file))
         {
-            GifPanel.ShowNote("Kopiert. In Discord einfach Strg+V drücken.");
+            GifPanel.ShowNote(Tr("Kopiert. In Discord einfach Strg+V drücken.", "Copied. Just press Ctrl+V in Discord."));
         }
         else
         {
-            GifPanel.ShowNote("Kopieren ging nicht, ein anderes Programm blockiert die Zwischenablage. Nochmal drücken oder das GIF reinziehen.", problem: true);
+            GifPanel.ShowNote(Tr("Kopieren ging nicht, ein anderes Programm blockiert die Zwischenablage. Nochmal drücken oder das GIF reinziehen.",
+                "Copying didn't work, another program is blocking the clipboard. Press again or drag the GIF in."), problem: true);
         }
     }
 
@@ -536,7 +545,7 @@ public partial class EditorView
         var extension = Path.GetExtension(file);
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "GIF speichern",
+            Title = Tr("GIF speichern", "Save GIF"),
             FileName = Path.GetFileNameWithoutExtension(_clip.Path) + extension,
             InitialDirectory = Directory.Exists(App.ExportFolder) ? App.ExportFolder : Path.GetDirectoryName(_clip.Path),
             Filter = $"{extension.TrimStart('.').ToUpperInvariant()}|*{extension}",
@@ -551,12 +560,13 @@ public partial class EditorView
         try
         {
             await Task.Run(() => File.Copy(file, dialog.FileName, overwrite: true));
-            GifPanel.ShowNote($"Gespeichert in {SnapshotTexts.Folder(Path.GetDirectoryName(dialog.FileName) ?? "")}.");
+            GifPanel.ShowNote(Tr($"Gespeichert in {SnapshotTexts.Folder(Path.GetDirectoryName(dialog.FileName) ?? "")}.",
+                $"Saved to {SnapshotTexts.Folder(Path.GetDirectoryName(dialog.FileName) ?? "")}."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error($"GIF konnte nicht nach \"{dialog.FileName}\" gespeichert werden", ex);
-            GifPanel.ShowNote($"Speichern ging nicht: {Shorten(ex.Message)}", problem: true);
+            GifPanel.ShowNote(Tr($"Speichern ging nicht: {Shorten(ex.Message)}", $"Saving didn't work: {Shorten(ex.Message)}"), problem: true);
         }
     }
 

@@ -15,6 +15,9 @@ internal static class Files
     /// <summary>Schreibt Clippy, die Aufnahme liest nur.</summary>
     public static string Settings { get; } = Path.Combine(Shared, "aufnahme.json");
 
+    /// <summary>Schreibt Clippy fürs Tray-Programm. Hier zählt nur die gewählte Sprache.</summary>
+    public static string ToastSettings { get; } = Path.Combine(Shared, "einblendung.txt");
+
     /// <summary>Schreibt die Aufnahme, Clippy und das Tray-Programm lesen nur.</summary>
     public static string Status { get; } = Path.Combine(Shared, "aufnahme-stand.txt");
 

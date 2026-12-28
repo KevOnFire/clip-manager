@@ -39,7 +39,7 @@ public partial class SplashSettingsCard : UserControl
         }
 
         var dice = new SymbolIcon { Symbol = SymbolRegular.ArrowShuffle24, FontSize = 34, Height = 84, HorizontalAlignment = HorizontalAlignment.Center };
-        AddTile(SplashDesigns.Random, "Zufällig", "Bei jedem Start ein anderer.", dice);
+        AddTile(SplashDesigns.Random, Tr("Zufällig", "Random"), Tr("Bei jedem Start ein anderer.", "A different one every time."), dice);
         foreach (var preset in SplashDesigns.Presets)
         {
             PresetList.Children.Add(PresetButton(preset));
@@ -139,7 +139,8 @@ public partial class SplashSettingsCard : UserControl
 
         ColorPanel.Visibility = Settings.IsRandom ? Visibility.Collapsed : Visibility.Visible;
         HintText.Text = Settings.IsRandom
-            ? "Bei jedem Start kommt ein anderer. Jeder behält seine eigenen Farben: Zum Ändern kurz den gewünschten anklicken, danach wieder „Zufällig“."
+            ? Tr("Bei jedem Start kommt ein anderer. Jeder behält seine eigenen Farben: Zum Ändern kurz den gewünschten anklicken, danach wieder „Zufällig“.",
+                "A different one appears at every start. Each keeps its own colors: to change them, click the one you want, then “Random” again.")
             : _shown.Hint;
     }
 
@@ -147,7 +148,7 @@ public partial class SplashSettingsCard : UserControl
     private void ShowColors()
     {
         var colors = Settings.ColorsFor(_shown);
-        ColorTitle.Text = $"Farben von „{_shown.Name}“";
+        ColorTitle.Text = Tr($"Farben von „{_shown.Name}“", $"Colors of “{_shown.Name}”");
         ColorList.Children.Clear();
         for (var i = 0; i < colors.Count; i++)
         {
@@ -156,7 +157,8 @@ public partial class SplashSettingsCard : UserControl
 
         if (colors.Count < SplashSettings.MaxColors)
         {
-            var add = new Button { Height = 40, Margin = new Thickness(2, 0, 8, 8), Content = "+ Farbe", Style = (Style)FindResource("ChipButtonAdd"), ToolTip = "Weitere Farbe unten anhängen" };
+            var add = new Button { Height = 40, Margin = new Thickness(2, 0, 8, 8), Content = Tr("+ Farbe", "+ Color"), Style = (Style)FindResource("ChipButtonAdd"), ToolTip = Tr("Weitere Farbe unten anhängen",
+                "Add another color at the bottom") };
             add.Click += (_, _) =>
             {
                 var current = Settings.ColorsFor(_shown);
@@ -170,7 +172,8 @@ public partial class SplashSettingsCard : UserControl
 
         if (Settings.HasOwnColors(_shown))
         {
-            var reset = new Button { Height = 40, Margin = new Thickness(2, 0, 8, 8), Content = "Standardfarben", Style = (Style)FindResource("ChipButton"), ToolTip = "Eigene Farben für diesen Startbildschirm verwerfen" };
+            var reset = new Button { Height = 40, Margin = new Thickness(2, 0, 8, 8), Content = Tr("Standardfarben", "Default colors"), Style = (Style)FindResource("ChipButton"), ToolTip = Tr("Eigene Farben für diesen Startbildschirm verwerfen",
+                "Discard custom colors for this splash screen") };
             reset.Click += (_, _) =>
             {
                 Settings.ResetColors(_shown);
@@ -193,7 +196,7 @@ public partial class SplashSettingsCard : UserControl
             Height = 40,
             Margin = new Thickness(0, 0, 8, 8),
             Cursor = Cursors.Hand,
-            ToolTip = $"{hex}\nKlicken: ändern · Ziehen: verschieben",
+            ToolTip = Tr($"{hex}\nKlicken: ändern · Ziehen: verschieben", $"{hex}\nClick: change · Drag: move"),
             Template = SwatchTemplate(hex),
         };
         swatch.Click += (_, _) => EditColor(ColorList.Children.IndexOf(swatch));
@@ -209,12 +212,12 @@ public partial class SplashSettingsCard : UserControl
         {
             menu.Items.Clear();
             var index = ColorList.Children.IndexOf(swatch);
-            Item("Nach links", SymbolRegular.ArrowLeft24, index > 0, () => MoveColor(index, index - 1));
-            Item("Nach rechts", SymbolRegular.ArrowRight24, index < count - 1, () => MoveColor(index, index + 1));
-            Item("Farbe entfernen", SymbolRegular.Delete24, count > SplashSettings.MinColors, () => RemoveColor(index));
+            Item(Tr("Nach links", "To the left"), SymbolRegular.ArrowLeft24, index > 0, () => MoveColor(index, index - 1));
+            Item(Tr("Nach rechts", "To the right"), SymbolRegular.ArrowRight24, index < count - 1, () => MoveColor(index, index + 1));
+            Item(Tr("Farbe entfernen", "Remove color"), SymbolRegular.Delete24, count > SplashSettings.MinColors, () => RemoveColor(index));
         };
         // Ein leeres Menü öffnet WPF nicht
-        Item("Farbe entfernen", SymbolRegular.Delete24, true, () => { });
+        Item(Tr("Farbe entfernen", "Remove color"), SymbolRegular.Delete24, true, () => { });
         swatch.ContextMenu = menu;
         return swatch;
     }
@@ -419,7 +422,10 @@ public partial class SplashSettingsCard : UserControl
         {
             var design = Settings.IsRandom ? SplashDesigns.Pick(Settings, Random.Shared) : _shown;
             _onScreen = SplashHost.Start(design.Id, Settings.ColorsFor(design).ToList(), AppUpdater.CurrentVersionText);
-            foreach (var (text, percent) in new[] { ("Einstellungen laden …", 12), ("FFmpeg suchen …", 40), ("Grafikkarte prüfen …", 55), ("Clips einlesen …", 75), ("Fertig", 100) })
+            foreach (var (text, percent) in new[] { (Tr("Einstellungen laden …", "Loading settings …"), 12), (Tr("FFmpeg suchen …", "Looking for FFmpeg …"), 40), (Tr("Grafikkarte prüfen …",
+                "Checking graphics card …"), 55), (Tr("Clips einlesen …",
+                "Reading clips …"), 75), (Tr("Fertig",
+                "Done"), 100) })
             {
                 _onScreen.SetStep(text, percent);
                 await Task.Delay(420);

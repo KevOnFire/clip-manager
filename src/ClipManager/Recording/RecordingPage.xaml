@@ -2,6 +2,7 @@
     x:Class="ClipManager.Recording.RecordingPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:recording="clr-namespace:ClipManager.Recording"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}">
@@ -91,7 +92,7 @@
         <UniformGrid Margin="0,0,-10,2" Columns="2">
             <RadioButton
                 x:Name="OwnTile"
-                AutomationProperties.Name="Clippy selbst"
+                AutomationProperties.Name="{l:Tr 'Clippy selbst', 'Clippy itself'}"
                 GroupName="Wer"
                 PreviewMouseLeftButtonDown="OwnTile_Pressed"
                 PreviewKeyDown="Mode_KeyDown"
@@ -99,14 +100,14 @@
                 <DockPanel>
                     <ui:SymbolIcon Margin="0,2,14,0" VerticalAlignment="Top" FontSize="26" Symbol="VideoClip24" />
                     <StackPanel>
-                        <TextBlock Style="{StaticResource TileTitle}" Text="Clippy selbst" />
-                        <TextBlock x:Name="OwnTileHint" Style="{StaticResource TileHint}" Text="OBS muss nicht laufen. Kleines Symbol neben der Uhr, sonst nichts." />
+                        <TextBlock Style="{StaticResource TileTitle}" Text="{l:Tr 'Clippy selbst', 'Clippy itself'}" />
+                        <TextBlock x:Name="OwnTileHint" Style="{StaticResource TileHint}" Text="{l:Tr 'OBS muss nicht laufen. Kleines Symbol neben der Uhr, sonst nichts.', 'OBS doesn\'t have to run. A small icon next to the clock, nothing else.'}" />
                     </StackPanel>
                 </DockPanel>
             </RadioButton>
             <RadioButton
                 x:Name="ObsTile"
-                AutomationProperties.Name="Mit OBS"
+                AutomationProperties.Name="{l:Tr 'Mit OBS', 'With OBS'}"
                 GroupName="Wer"
                 PreviewMouseLeftButtonDown="ObsTile_Pressed"
                 PreviewKeyDown="Mode_KeyDown"
@@ -114,8 +115,8 @@
                 <DockPanel>
                     <ui:SymbolIcon Margin="0,2,14,0" VerticalAlignment="Top" FontSize="26" Symbol="Record24" />
                     <StackPanel>
-                        <TextBlock Style="{StaticResource TileTitle}" Text="Mit OBS" />
-                        <TextBlock Style="{StaticResource TileHint}" Text="OBS läuft im Hintergrund, so wie bisher." />
+                        <TextBlock Style="{StaticResource TileTitle}" Text="{l:Tr 'Mit OBS', 'With OBS'}" />
+                        <TextBlock Style="{StaticResource TileHint}" Text="{l:Tr 'OBS läuft im Hintergrund, so wie bisher.', 'OBS runs in the background, just like before.'}" />
                     </StackPanel>
                 </DockPanel>
             </RadioButton>
@@ -139,7 +140,7 @@
                         Margin="12,0,0,0"
                         VerticalAlignment="Center"
                         Click="Retry_Click"
-                        Content="Nochmal versuchen"
+                        Content="{l:Tr 'Nochmal versuchen', 'Try again'}"
                         DockPanel.Dock="Right" />
                     <TextBlock x:Name="ProblemText" VerticalAlignment="Center" Foreground="#FFFFD9A0" TextWrapping="Wrap" />
                 </DockPanel>
@@ -162,14 +163,14 @@
                         </StackPanel>
                     </Grid>
                     <StackPanel VerticalAlignment="Center" DockPanel.Dock="Right" Orientation="Horizontal">
-                        <ui:Button x:Name="ClipButton" Margin="14,0,8,0" Appearance="Primary" Click="Clip_Click" Content="Clip speichern" />
-                        <ui:Button x:Name="PauseButton" MinWidth="84" Click="Pause_Click" Content="Pause" />
+                        <ui:Button x:Name="ClipButton" Margin="14,0,8,0" Appearance="Primary" Click="Clip_Click" Content="{l:Tr 'Clip speichern', 'Save clip'}" />
+                        <ui:Button x:Name="PauseButton" MinWidth="84" Click="Pause_Click" Content="{l:Tr 'Pause', 'Pause'}" />
                         <ui:Button
                             Margin="8,0,0,0"
                             Click="Setup_Click"
-                            Content="Einrichten …"
+                            Content="{l:Tr 'Einrichten …', 'Set up …'}"
                             Icon="{ui:SymbolIcon Wand24}"
-                            ToolTip="Bild, Ton, Spuren und Clip-Taste nochmal Schritt für Schritt durchgehen" />
+                            ToolTip="{l:Tr 'Bild, Ton, Spuren und Clip-Taste nochmal Schritt für Schritt durchgehen', 'Go through video, audio, tracks and clip hotkey step by step again'}" />
                     </StackPanel>
                     <StackPanel VerticalAlignment="Center">
                         <DockPanel>
@@ -183,11 +184,11 @@
             </Border>
 
             <WrapPanel x:Name="Tabs" Margin="0,4,0,6">
-                <RadioButton x:Uid="SoundTab" Checked="Tab_Checked" Content="Ton" IsChecked="True" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Speaker224}" />
-                <RadioButton x:Uid="PictureTab" Checked="Tab_Checked" Content="Bild und Qualität" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Video24}" />
+                <RadioButton x:Uid="SoundTab" Checked="Tab_Checked" Content="{l:Tr 'Ton', 'Audio'}" IsChecked="True" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Speaker224}" />
+                <RadioButton x:Uid="PictureTab" Checked="Tab_Checked" Content="{l:Tr 'Bild und Qualität', 'Video and quality'}" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Video24}" />
                 <RadioButton x:Uid="ClipTab" Checked="Tab_Checked" Content="Clip" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Cut24}" />
-                <RadioButton x:Uid="GamesTab" Checked="Tab_Checked" Content="Spiele" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Games24}" />
-                <RadioButton x:Uid="StartTab" Checked="Tab_Checked" Content="Start und Leistung" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.TopSpeed24}" />
+                <RadioButton x:Uid="GamesTab" Checked="Tab_Checked" Content="{l:Tr 'Spiele', 'Games'}" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.Games24}" />
+                <RadioButton x:Uid="StartTab" Checked="Tab_Checked" Content="{l:Tr 'Start und Leistung', 'Startup and performance'}" Style="{StaticResource PageTab}" Tag="{x:Static ui:SymbolRegular.TopSpeed24}" />
             </WrapPanel>
 
             <!-- Ton -->
@@ -200,12 +201,12 @@
                                 Margin="14,0,0,0"
                                 VerticalAlignment="Top"
                                 Click="Import_Click"
-                                Content="Aus OBS übernehmen …"
+                                Content="{l:Tr 'Aus OBS übernehmen …', 'Import from OBS …'}"
                                 DockPanel.Dock="Right"
                                 Icon="{ui:SymbolIcon ArrowDownload24}" />
                             <StackPanel>
-                                <TextBlock Style="{StaticResource CardTitle}" Text="Mixer" />
-                                <TextBlock Style="{StaticResource Hint}" Text="Wenn du redest, muss sich das Mikro bewegen. Regler ziehen = Lautstärke, Zahlen = auf welche Spuren es kommt." />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Mixer', 'Mixer'}" />
+                                <TextBlock Style="{StaticResource Hint}" Text="{l:Tr 'Wenn du redest, muss sich das Mikro bewegen. Regler ziehen = Lautstärke, Zahlen = auf welche Spuren es kommt.', 'When you talk, the mic has to move. Drag the slider = volume, numbers = which tracks it goes on.'}" />
                             </StackPanel>
                         </DockPanel>
                         <WrapPanel x:Name="MixerPanel" Margin="0,0,-10,-10" SizeChanged="Mixer_SizeChanged" />
@@ -222,11 +223,11 @@
                                 Padding="0"
                                 VerticalAlignment="Top"
                                 Appearance="Transparent"
-                                AutomationProperties.Name="Quelle entfernen"
+                                AutomationProperties.Name="{l:Tr 'Quelle entfernen', 'Remove source'}"
                                 Click="RemoveSource_Click"
                                 DockPanel.Dock="Right"
                                 Icon="{ui:SymbolIcon Delete24}"
-                                ToolTip="Quelle entfernen" />
+                                ToolTip="{l:Tr 'Quelle entfernen', 'Remove source'}" />
                             <StackPanel>
                                 <TextBlock x:Name="SourceTitle" Style="{StaticResource CardTitle}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock x:Name="SourceHint" Style="{StaticResource Hint}" FontSize="13" />
@@ -236,8 +237,8 @@
                         <Border x:Name="FilterFrame" Padding="12,10,12,12" Background="{StaticResource GlassDarkBrush}" BorderBrush="{StaticResource GlassEdgeBrush}" BorderThickness="1.5" CornerRadius="11">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <ui:Button x:Name="AddFilterButton" Padding="10,5" Click="AddFilter_Click" Content="Dazunehmen" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Add24}" />
-                                    <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="Filter" />
+                                    <ui:Button x:Name="AddFilterButton" Padding="10,5" Click="AddFilter_Click" Content="{l:Tr 'Dazunehmen', 'Add'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Add24}" />
+                                    <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{l:Tr 'Filter', 'Filters'}" />
                                 </DockPanel>
                                 <StackPanel x:Name="FilterPanel" />
                                 <StackPanel x:Name="FilterDetail" Margin="0,8,0,0">
@@ -248,7 +249,7 @@
                                         Margin="0,4,0,0"
                                         Style="{StaticResource Hint}"
                                         FontSize="13"
-                                        Text="Alles, was du in OBS an diesem Plugin eingestellt hast, gilt auch hier. Sein eigenes Fenster lässt sich nur in OBS öffnen: dort umstellen und dann „Aus OBS übernehmen“."
+                                        Text="{l:Tr 'Alles, was du in OBS an diesem Plugin eingestellt hast, gilt auch hier. Sein eigenes Fenster lässt sich nur in OBS öffnen: dort umstellen und dann „Aus OBS übernehmen“.', 'Everything you\'ve set for this plugin in OBS applies here too. Its own window can only be opened in OBS: change it there and then use “Import from OBS”.'}"
                                         Visibility="Collapsed" />
                                 </StackPanel>
                             </StackPanel>
@@ -256,7 +257,7 @@
 
                         <StackPanel x:Name="SourceRows" Margin="0,10,0,0" />
                         <recording:ObsForm x:Name="SourceForm" />
-                        <Expander x:Name="MoreExpander" Margin="0,8,0,0" Expanded="More_Expanded" Header="Mehr (Verzögerung, Balance …)">
+                        <Expander x:Name="MoreExpander" Margin="0,8,0,0" Expanded="More_Expanded" Header="{l:Tr 'Mehr (Verzögerung, Balance …)', 'More (delay, balance …)'}">
                             <StackPanel Margin="4,4,4,2">
                                 <StackPanel x:Name="MoreRows" />
                                 <recording:ObsForm x:Name="MoreForm" />
@@ -266,8 +267,8 @@
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="Tonspuren" />
-                        <TextBlock Style="{StaticResource Hint}" Text="Jede Spur ist im Clip eine eigene Tonaufnahme. Im Editor kannst du sie einzeln leiser machen oder stummschalten. Klick an, was auf welche Spur soll: Leuchtet es, ist es drauf." />
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Tonspuren', 'Audio tracks'}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="{l:Tr 'Jede Spur ist im Clip eine eigene Tonaufnahme. Im Editor kannst du sie einzeln leiser machen oder stummschalten. Klick an, was auf welche Spur soll: Leuchtet es, ist es drauf.', 'Each track is a separate audio recording in the clip. In the editor you can turn them down or mute them individually. Click what should go on which track: if it\'s lit, it\'s included.'}" />
                         <ContentControl x:Name="Tracks" Focusable="False" IsTabStop="False" />
                         <StackPanel x:Name="TrackQuality" MaxWidth="560" Margin="0,8,0,0" HorizontalAlignment="Left" />
                     </StackPanel>
@@ -278,10 +279,10 @@
             <recording:SideBySide x:Name="PictureTab" Threshold="1100" Visibility="Collapsed">
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="Qualität" />
-                        <TextBlock Style="{StaticResource Hint}" Text="Fertige Stufen. Wer mehr will, klappt unten alles auf." />
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Qualität', 'Quality'}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="{l:Tr 'Fertige Stufen. Wer mehr will, klappt unten alles auf.', 'Ready-made levels. If you want more, expand everything below.'}" />
                         <UniformGrid x:Name="QualityTiles" Margin="0,0,-10,0" Rows="1" />
-                        <Expander x:Name="EncoderExpander" Margin="0,8,0,0" Expanded="Encoder_Expanded" Header="Alles einstellen wie in OBS">
+                        <Expander x:Name="EncoderExpander" Margin="0,8,0,0" Expanded="Encoder_Expanded" Header="{l:Tr 'Alles einstellen wie in OBS', 'Adjust everything like in OBS'}">
                             <StackPanel Margin="4,6,4,2">
                                 <StackPanel x:Name="EncoderRows" />
                                 <recording:ObsForm x:Name="EncoderForm" />
@@ -291,7 +292,7 @@
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Margin="0,0,0,8" Style="{StaticResource CardTitle}" Text="Bild" />
+                        <TextBlock Margin="0,0,0,8" Style="{StaticResource CardTitle}" Text="{l:Tr 'Bild', 'Image'}" />
                         <StackPanel x:Name="PictureRows" />
                     </StackPanel>
                 </Border>
@@ -307,10 +308,10 @@
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <ui:ToggleSwitch x:Name="NameSwitch" Click="Name_Click" Content="Clips nach dem Spiel benennen" />
-                        <TextBlock Style="{StaticResource SwitchHint}" Text="„Valorant 2026-12-27 20-15-03“ statt „Replay 2026-12-27 20-15-03“." />
-                        <ui:ToggleSwitch x:Name="ToastSwitch" Click="Toast_Click" Content="Einblendung zeigen, wenn ein Clip gespeichert ist" />
-                        <TextBlock Margin="52,0,0,0" Style="{StaticResource SwitchHint}" Text="Kommt vom selben kleinen Programm neben der Uhr. Aussehen und die anderen Einblendungen findest du unter „Einblendung“." />
+                        <ui:ToggleSwitch x:Name="NameSwitch" Click="Name_Click" Content="{l:Tr 'Clips nach dem Spiel benennen', 'Name clips after the game'}" />
+                        <TextBlock Style="{StaticResource SwitchHint}" Text="{l:Tr '„Valorant 2026-12-27 20-15-03“ statt „Replay 2026-12-27 20-15-03“.', '“Valorant 2026-12-27 20-15-03” instead of “Replay 2026-12-27 20-15-03”.'}" />
+                        <ui:ToggleSwitch x:Name="ToastSwitch" Click="Toast_Click" Content="{l:Tr 'Einblendung zeigen, wenn ein Clip gespeichert ist', 'Show a pop-up when a clip is saved'}" />
+                        <TextBlock Margin="52,0,0,0" Style="{StaticResource SwitchHint}" Text="{l:Tr 'Kommt vom selben kleinen Programm neben der Uhr. Aussehen und die anderen Einblendungen findest du unter „Einblendung“.', 'Comes from the same small program next to the clock. You\'ll find its look and the other pop-ups under “Pop-ups”.'}" />
                     </StackPanel>
                 </Border>
             </recording:SideBySide>
@@ -319,20 +320,20 @@
             <recording:SideBySide x:Name="GamesTab" Threshold="1100" Visibility="Collapsed">
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Margin="0,0,0,10" Style="{StaticResource CardTitle}" Text="Was soll aufs Bild?" />
+                        <TextBlock Margin="0,0,0,10" Style="{StaticResource CardTitle}" Text="{l:Tr 'Was soll aufs Bild?', 'What should be in the picture?'}" />
                         <UniformGrid x:Name="PictureTiles" Margin="0,0,-10,0" Rows="1" />
                         <StackPanel x:Name="OnlyGamePanel" Margin="0,8,0,0">
-                            <ui:ToggleSwitch x:Name="OnlyGameSwitch" Click="OnlyGame_Click" Content="Nur aufnehmen, solange ein Spiel läuft" />
-                            <TextBlock Margin="52,0,0,0" Style="{StaticResource SwitchHint}" Text="Aus = der Desktop wird immer aufgenommen, auch wenn du gar nicht spielst. Im Task-Manager stehen dann ohne Spiel oft hohe Prozente: Die Grafikkarte taktet herunter und ist dadurch schneller „voll“, wirklich mehr Arbeit ist es nicht." />
+                            <ui:ToggleSwitch x:Name="OnlyGameSwitch" Click="OnlyGame_Click" Content="{l:Tr 'Nur aufnehmen, solange ein Spiel läuft', 'Only record while a game is running'}" />
+                            <TextBlock Margin="52,0,0,0" Style="{StaticResource SwitchHint}" Text="{l:Tr 'Aus = der Desktop wird immer aufgenommen, auch wenn du gar nicht spielst. Im Task-Manager stehen dann ohne Spiel oft hohe Prozente: Die Grafikkarte taktet herunter und ist dadurch schneller „voll“, wirklich mehr Arbeit ist es nicht.', 'Off = the desktop is always recorded, even when you\'re not playing. Task Manager then often shows high percentages without a game: the graphics card clocks down and is “full” sooner, it isn\'t really more work.'}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="Spiele erkennen" />
-                        <TextBlock Style="{StaticResource Hint}" Text="Clippy schaut, welches Fenster vorne ist: Alles aus Steam, Epic, GOG, Riot und Xbox zählt sofort als Spiel. Browser, Discord und Videoplayer zählen nie." />
-                        <ui:ToggleSwitch x:Name="UnknownSwitch" Click="Unknown_Click" Content="Unbekannte Programme im Vollbild auch nehmen" />
-                        <TextBlock Style="{StaticResource SwitchHint}" Text="Für Spiele, die in keinem Launcher stecken." />
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Spiele erkennen', 'Recognize games'}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="{l:Tr 'Clippy schaut, welches Fenster vorne ist: Alles aus Steam, Epic, GOG, Riot und Xbox zählt sofort als Spiel. Browser, Discord und Videoplayer zählen nie.', 'Clippy looks at which window is in front: everything from Steam, Epic, GOG, Riot and Xbox counts as a game right away. Browsers, Discord and video players never do.'}" />
+                        <ui:ToggleSwitch x:Name="UnknownSwitch" Click="Unknown_Click" Content="{l:Tr 'Unbekannte Programme im Vollbild auch nehmen', 'Also use unknown full-screen programs'}" />
+                        <TextBlock Style="{StaticResource SwitchHint}" Text="{l:Tr 'Für Spiele, die in keinem Launcher stecken.', 'For games that aren\'t in any launcher.'}" />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -340,22 +341,22 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Das ist immer ein Spiel" FontWeight="SemiBold" />
+                                <TextBlock Text="{l:Tr 'Das ist immer ein Spiel', 'This is always a game'}" FontWeight="SemiBold" />
                                 <StackPanel x:Name="AlwaysPanel" Margin="0,8,0,0" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Das ist nie ein Spiel" FontWeight="SemiBold" />
+                                <TextBlock Text="{l:Tr 'Das ist nie ein Spiel', 'This is never a game'}" FontWeight="SemiBold" />
                                 <StackPanel x:Name="NeverPanel" Margin="0,8,0,0" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}">
-                    <Expander x:Name="GameExpander" Expanded="Game_Expanded" Header="Feineinstellungen wie in OBS">
+                    <Expander x:Name="GameExpander" Expanded="Game_Expanded" Header="{l:Tr 'Feineinstellungen wie in OBS', 'Fine-tuning like in OBS'}">
                         <StackPanel Margin="4,6,4,2">
-                            <TextBlock x:Name="GameFormTitle" Margin="0,0,0,4" FontWeight="SemiBold" Text="Spielaufnahme" />
+                            <TextBlock x:Name="GameFormTitle" Margin="0,0,0,4" FontWeight="SemiBold" Text="{l:Tr 'Spielaufnahme', 'Game capture'}" />
                             <recording:ObsForm x:Name="GameForm" />
-                            <TextBlock x:Name="MonitorFormTitle" Margin="0,14,0,4" FontWeight="SemiBold" Text="Desktop-Aufnahme" />
+                            <TextBlock x:Name="MonitorFormTitle" Margin="0,14,0,4" FontWeight="SemiBold" Text="{l:Tr 'Desktop-Aufnahme', 'Desktop capture'}" />
                             <recording:ObsForm x:Name="MonitorForm" />
                         </StackPanel>
                     </Expander>
@@ -366,25 +367,25 @@
             <recording:SideBySide x:Name="StartTab" Threshold="1100" Visibility="Collapsed">
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Margin="0,0,0,10" Style="{StaticResource CardTitle}" Text="Start und Leistung" />
-                        <ui:ToggleSwitch x:Name="AutostartSwitch" Click="Autostart_Click" Content="Mit Windows starten" />
-                        <TextBlock Style="{StaticResource SwitchHint}" Text="Nur das kleine Symbol neben der Uhr. Clippy selbst bleibt zu." />
-                        <ui:ToggleSwitch x:Name="ObsPauseSwitch" Click="ObsPause_Click" Content="Pause machen, solange OBS läuft" />
-                        <TextBlock Style="{StaticResource SwitchHint}" Text="Sonst wollen beide gleichzeitig ans Spiel, und einer von beiden bekommt kein Bild." />
-                        <ui:ToggleSwitch x:Name="SaveGpuSwitch" Click="SaveGpu_Click" Content="Grafikkarte schonen" />
-                        <TextBlock Style="{StaticResource SwitchHint}" Text="Lässt beim Aufnehmen die teuren Extras weg (Vorausschau, zweiter Durchgang). Den Unterschied sieht man im Clip kaum. Aus = genau wie in „Bild und Qualität“ eingestellt." />
-                        <ui:ToggleSwitch x:Name="AdminSwitch" Click="Admin_Click" Content="Mit Adminrechten aufnehmen" />
+                        <TextBlock Margin="0,0,0,10" Style="{StaticResource CardTitle}" Text="{l:Tr 'Start und Leistung', 'Startup and performance'}" />
+                        <ui:ToggleSwitch x:Name="AutostartSwitch" Click="Autostart_Click" Content="{l:Tr 'Mit Windows starten', 'Start with Windows'}" />
+                        <TextBlock Style="{StaticResource SwitchHint}" Text="{l:Tr 'Nur das kleine Symbol neben der Uhr. Clippy selbst bleibt zu.', 'Only the small icon next to the clock. Clippy itself stays closed.'}" />
+                        <ui:ToggleSwitch x:Name="ObsPauseSwitch" Click="ObsPause_Click" Content="{l:Tr 'Pause machen, solange OBS läuft', 'Pause while OBS is running'}" />
+                        <TextBlock Style="{StaticResource SwitchHint}" Text="{l:Tr 'Sonst wollen beide gleichzeitig ans Spiel, und einer von beiden bekommt kein Bild.', 'Otherwise both try to grab the game at the same time, and one of them gets no picture.'}" />
+                        <ui:ToggleSwitch x:Name="SaveGpuSwitch" Click="SaveGpu_Click" Content="{l:Tr 'Grafikkarte schonen', 'Go easy on the graphics card'}" />
+                        <TextBlock Style="{StaticResource SwitchHint}" Text="{l:Tr 'Lässt beim Aufnehmen die teuren Extras weg (Vorausschau, zweiter Durchgang). Den Unterschied sieht man im Clip kaum. Aus = genau wie in „Bild und Qualität“ eingestellt.', 'Skips the expensive extras while recording (look-ahead, second pass). You can hardly see the difference in the clip. Off = exactly as set under “Video and quality”.'}" />
+                        <ui:ToggleSwitch x:Name="AdminSwitch" Click="Admin_Click" Content="{l:Tr 'Mit Adminrechten aufnehmen', 'Record with admin rights'}" />
                         <TextBlock x:Name="AdminHint" Style="{StaticResource SwitchHint}" />
-                        <ui:Button x:Name="AdminAgainButton" Margin="52,-6,0,14" Appearance="Primary" Click="AdminAgain_Click" Content="Einmal bestätigen" Icon="{ui:SymbolIcon Shield24}" Visibility="Collapsed" />
+                        <ui:Button x:Name="AdminAgainButton" Margin="52,-6,0,14" Appearance="Primary" Click="AdminAgain_Click" Content="{l:Tr 'Einmal bestätigen', 'Confirm once'}" Icon="{ui:SymbolIcon Shield24}" Visibility="Collapsed" />
                         <StackPanel x:Name="StartRows" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="Gut zu wissen" />
-                        <TextBlock Margin="0,4,0,0" Style="{StaticResource Hint}" Text="Nimmst du nur Spiele auf, ruht die Aufnahme ohne Spiel fast ganz. Es geht nichts ins Internet." />
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Gut zu wissen', 'Good to know'}" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource Hint}" Text="{l:Tr 'Nimmst du nur Spiele auf, ruht die Aufnahme ohne Spiel fast ganz. Es geht nichts ins Internet.', 'If you only record games, the recording is almost completely idle without a game. Nothing is sent to the internet.'}" />
                         <TextBlock Margin="0,8,0,0" Style="{StaticResource Hint}">
-                            <Run Text="Das Aufnahme-Programm benutzt den Kern von OBS Studio und steht deshalb unter der freien Lizenz GPL 2. " /><Hyperlink Click="License_Click"><Run Text="Lizenz und Quellcode" /></Hyperlink>
+                            <Run Text="{l:Tr 'Das Aufnahme-Programm benutzt den Kern von OBS Studio und steht deshalb unter der freien Lizenz GPL 2. ', 'The recording program uses the core of OBS Studio and is therefore under the free GPL 2 license. '}" /><Hyperlink Click="License_Click"><Run Text="{l:Tr 'Lizenz und Quellcode', 'License and source code'}" /></Hyperlink>
                         </TextBlock>
                     </StackPanel>
                 </Border>

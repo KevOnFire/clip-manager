@@ -21,6 +21,23 @@ public sealed class SettingsStore
     public string FilePath { get; }
 
     /// <summary>
+    /// Nur die gewählte Sprache lesen, ohne sonst etwas anzufassen: Die muss schon feststehen, bevor die Einstellungen geladen werden.
+    /// Null = wie Windows, auch wenn die Datei fehlt oder kaputt ist.
+    /// </summary>
+    public static string? ReadLanguage(string filePath)
+    {
+        try
+        {
+            return File.Exists(filePath) && JsonNode.Parse(File.ReadAllText(filePath)) is JsonObject json
+                && json[nameof(AppSettings.Language)] is JsonValue value && value.TryGetValue<string>(out var language) ? language : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Sicherung vor dem Wechsel auf eine ältere Version. Ältere Versionen kennen neue Einstellungen nicht
     /// und lassen sie beim Speichern weg; die nächste neuere Version holt sie hieraus zurück.
     /// </summary>

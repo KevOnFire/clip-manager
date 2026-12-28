@@ -37,9 +37,12 @@ public sealed class FeedbackSender(HttpClient http, string endpoint = FeedbackSe
     public const int MaxImages = 3;
     public const int MaxImageBytes = 1_200_000;
 
-    private const string NoConnection = "Keine Verbindung. Prüf dein Internet und versuch es nochmal, dein Text bleibt stehen.";
-    private const string Aborted = "Die Verbindung ist beim Senden abgebrochen. Vielleicht ist es trotzdem angekommen. Dein Text steht noch da.";
-    private const string NotReady = "Feedback ist gerade nicht erreichbar. Dein Text steht noch da, versuch es bitte später nochmal.";
+    private static string NoConnection => Tr("Keine Verbindung. Prüf dein Internet und versuch es nochmal, dein Text bleibt stehen.",
+        "No connection. Check your internet and try again, your text stays here.");
+    private static string Aborted => Tr("Die Verbindung ist beim Senden abgebrochen. Vielleicht ist es trotzdem angekommen. Dein Text steht noch da.",
+        "The connection dropped while sending. It may have arrived anyway. Your text is still here.");
+    private static string NotReady => Tr("Feedback ist gerade nicht erreichbar. Dein Text steht noch da, versuch es bitte später nochmal.",
+        "Feedback can't be reached right now. Your text is still here, please try again later.");
 
     public bool IsReady => endpoint.Length > 0;
 
@@ -89,9 +92,11 @@ public sealed class FeedbackSender(HttpClient http, string endpoint = FeedbackSe
 
     private static string Explain(HttpStatusCode status) => status switch
     {
-        HttpStatusCode.TooManyRequests => "Gerade geht nichts mehr durch, das ist der Schutz gegen Spam. Dein Text steht noch da, versuch es später nochmal.",
-        HttpStatusCode.RequestEntityTooLarge => "Das ist zusammen zu groß. Nimm ein Bild raus und versuch es nochmal.",
-        HttpStatusCode.BadRequest => "Das wurde nicht angenommen. Versuch es mal ohne Bilder.",
+        HttpStatusCode.TooManyRequests => Tr("Gerade geht nichts mehr durch, das ist der Schutz gegen Spam. Dein Text steht noch da, versuch es später nochmal.",
+            "Nothing gets through right now, that's the spam protection. Your text is still here, try again later."),
+        HttpStatusCode.RequestEntityTooLarge => Tr("Das ist zusammen zu groß. Nimm ein Bild raus und versuch es nochmal.",
+            "That's too big altogether. Remove an image and try again."),
+        HttpStatusCode.BadRequest => Tr("Das wurde nicht angenommen. Versuch es mal ohne Bilder.", "That wasn't accepted. Try it without images."),
         _ => NotReady,
     };
 

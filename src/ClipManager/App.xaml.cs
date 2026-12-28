@@ -12,6 +12,15 @@ namespace ClipManager;
 
 public partial class App : Application
 {
+    /// <summary>Clippy startet sich selbst neu: dahinter steht die Nummer des alten Prozesses, auf den gewartet wird.</summary>
+    private const string RestartArgument = "--neustart";
+
+    public App()
+    {
+        // Vor allem anderen: Stile, Listen und Fenster holen sich ihre Texte nur einmal
+        Translation.Use(SettingsStore.ReadLanguage(SettingsPath));
+    }
+
     public static SettingsStore SettingsStore { get; private set; } = null!;
 
     public static LibraryDb Db { get; private set; } = null!;
@@ -78,9 +87,19 @@ public partial class App : Application
     public static bool RunsFromTempFolder =>
         AppDirectory.StartsWith(Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Standard-Exportordner, falls in den Einstellungen keiner gewählt ist.</summary>
-    public static string DefaultExportFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clip Manager Exporte");
+    /// <summary>
+    /// Standard-Exportordner, falls in den Einstellungen keiner gewählt ist. Gibt es den deutschen schon, bleibt es dabei, sonst
+    /// tauchten alte Exporte nach dem Umstellen der Sprache in der Bibliothek auf.
+    /// </summary>
+    public static string DefaultExportFolder
+    {
+        get
+        {
+            var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            var german = Path.Combine(videos, "Clip Manager Exporte");
+            return !Translation.English || Directory.Exists(german) ? german : Path.Combine(videos, "Clippy Exports");
+        }
+    }
 
     public static string ExportFolder =>
         string.IsNullOrWhiteSpace(Settings.ExportFolder) ? DefaultExportFolder : Settings.ExportFolder;
@@ -300,6 +319,8 @@ public partial class App : Application
             return;
         }
 
+        WaitForOldProcess(e.Args);
+
         // Läuft Clippy schon? Dann das offene Fenster nach vorne holen statt ein zweites zu öffnen.
         if (!SingleInstance.TryStart(() => SingleInstance.BringToFront(MainWindow is ClipManager.MainWindow { IsLoaded: true } main ? main : null)))
         {
@@ -319,9 +340,47 @@ public partial class App : Application
     private static string DataFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipManager");
 
+    private static string SettingsPath => Path.Combine(DataFolder, "settings.json");
+
+    /// <summary>Zu und gleich wieder auf, z.B. nach dem Ändern der Sprache. Die Aufnahme startet dabei auch neu.</summary>
+    public static void Restart()
+    {
+        if (Environment.ProcessPath is not { } exe)
+        {
+            return;
+        }
+
+        ToastMini.Stop();
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, [RestartArgument, Environment.ProcessId.ToString()])
+        {
+            UseShellExecute = false,
+            WorkingDirectory = AppDirectory,
+        });
+        Current.Shutdown();
+    }
+
+    private static void WaitForOldProcess(string[] args)
+    {
+        var at = Array.IndexOf(args, RestartArgument);
+        if (at < 0 || at + 1 >= args.Length || !int.TryParse(args[at + 1], out var id))
+        {
+            return;
+        }
+
+        try
+        {
+            using var old = System.Diagnostics.Process.GetProcessById(id);
+            old.WaitForExit(10_000);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Schon zu
+        }
+    }
+
     private static void LoadSettings()
     {
-        SettingsStore = new SettingsStore(Path.Combine(DataFolder, "settings.json"));
+        SettingsStore = new SettingsStore(SettingsPath);
         try
         {
             Settings = SettingsStore.Load();
@@ -375,7 +434,7 @@ public partial class App : Application
 
         try
         {
-            await Step("Einstellungen laden …", 12);
+            await Step(Tr("Einstellungen laden …", "Loading settings …"), 12);
             Settings ??= SettingsStore.Load();
             if (Settings.NewClipsSince == null)
             {
@@ -386,7 +445,7 @@ public partial class App : Application
             (Db, var damagedLibrary) = LibraryDb.OpenOrStartOver(Path.Combine(DataFolder, "library.db"), DateTime.Now);
             var damagedRecording = RecordingConfig.PutAsideIfDamaged(RecordingConfig.DefaultPath, DateTime.Now);
 
-            await Step("Zwischenspeicher vorbereiten …", 25);
+            await Step(Tr("Zwischenspeicher vorbereiten …", "Preparing cache …"), 25);
             DefaultCacheRoot = localDir;
             ApplyCacheRoot();
             await Task.Run(() => AudioTracks.Cleanup());
@@ -394,19 +453,19 @@ public partial class App : Application
             await Task.Run(SyncObsScripts);
             ToastMini.OnStartup();
 
-            await Step("FFmpeg suchen …", 40);
+            await Step(Tr("FFmpeg suchen …", "Looking for FFmpeg …"), 40);
             var ffmpeg = LocateFfmpeg();
             Log.Info(ffmpeg == null ? "FFmpeg nicht gefunden" : $"FFmpeg: {ffmpeg.Ffmpeg}, ffprobe: {ffmpeg.Ffprobe ?? "fehlt"}");
 
             // Grafikkarten-Test läuft im Hintergrund weiter; höchstens kurz darauf warten.
-            await Step("Grafikkarte prüfen …", 55);
+            await Step(Tr("Grafikkarte prüfen …", "Checking graphics card …"), 55);
             await Task.WhenAny(GetFfmpegStatusAsync(), Task.Delay(1500));
 
-            await Step("Clips einlesen …", 75);
+            await Step(Tr("Clips einlesen …", "Reading clips …"), 75);
             var window = new MainWindow();
             await Task.WhenAny(window.FirstLoad, Task.Delay(5000));
 
-            await Step("Fertig", 100);
+            await Step(Tr("Fertig", "Done"), 100);
 
             // Animation zu Ende spielen lassen, dann verschwindet sie über dem Hauptfenster.
             if (splash != null)
@@ -425,7 +484,7 @@ public partial class App : Application
             Log.Error("Fehler beim Start", ex);
             splash?.Close();
             MessageBox.Show(
-                $"Clippy konnte nicht starten:\n\n{ex.Message}",
+                Tr($"Clippy konnte nicht starten:\n\n{ex.Message}", $"Clippy couldn't start:\n\n{ex.Message}"),
                 "Clippy",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -438,16 +497,20 @@ public partial class App : Application
     {
         if (library is not null)
         {
-            await Dialogs.InfoAsync("Bibliothek war kaputt",
-                "Deine Clips sind alle noch da. Favoriten, Schnitte, eigene Namen und Kategorien konnte Clippy aber nicht mehr lesen und fängt damit neu an.\n\n" +
-                $"Die alte Datei ist nicht gelöscht:\n{library}");
+            await Dialogs.InfoAsync(Tr("Bibliothek war kaputt", "Library was damaged"),
+                Tr("Deine Clips sind alle noch da. Favoriten, Schnitte, eigene Namen und Kategorien konnte Clippy aber nicht mehr lesen und fängt damit neu an.\n\n" +
+                    $"Die alte Datei ist nicht gelöscht:\n{library}",
+                    "All your clips are still there. But Clippy couldn't read your favorites, cuts, custom names and categories anymore and starts over with those.\n\n" +
+                    $"The old file wasn't deleted:\n{library}"));
         }
 
         if (recording is not null)
         {
-            await Dialogs.InfoAsync("Aufnahme-Einstellungen waren kaputt",
-                "Bitte richte die Aufnahme unter Einstellungen → Aufnahme neu ein, sonst fehlen dir vielleicht Clips oder Tonspuren.\n\n" +
-                $"Die alte Datei ist nicht gelöscht:\n{recording}");
+            await Dialogs.InfoAsync(Tr("Aufnahme-Einstellungen waren kaputt", "Recording settings were damaged"),
+                Tr("Bitte richte die Aufnahme unter Einstellungen → Aufnahme neu ein, sonst fehlen dir vielleicht Clips oder Tonspuren.\n\n" +
+                    $"Die alte Datei ist nicht gelöscht:\n{recording}",
+                    "Please set up recording again under Settings → Recording, otherwise you might be missing clips or audio tracks.\n\n" +
+                    $"The old file wasn't deleted:\n{recording}"));
         }
     }
 
@@ -486,7 +549,7 @@ public partial class App : Application
     {
         Log.Error("Unbehandelter Fehler", e.Exception);
         MessageBox.Show(
-            $"Da ist etwas schiefgelaufen:\n\n{e.Exception.Message}",
+            Tr($"Da ist etwas schiefgelaufen:\n\n{e.Exception.Message}", $"Something went wrong:\n\n{e.Exception.Message}"),
             "Clippy",
             MessageBoxButton.OK,
             MessageBoxImage.Error);

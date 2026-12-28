@@ -2,6 +2,7 @@
     x:Class="ClipManager.Editor.DiscordPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <StackPanel>
         <!-- Kleine Channel-Knöpfe, werden im Code gefüllt -->
@@ -11,12 +12,12 @@
             Margin="0,0,0,8"
             FontSize="12"
             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-            Text="Einmal einen Channel hinzufügen, dann geht das Senden mit einem Klick."
+            Text="{l:Tr 'Einmal einen Channel hinzufügen, dann geht das Senden mit einem Klick.', 'Add a channel once, then sending takes one click.'}"
             TextWrapping="Wrap" />
         <ui:TextBox
             x:Name="MessageBox"
             Margin="0,2,0,0"
             MaxLength="2000"
-            PlaceholderText="Nachricht dazu (kannst du leer lassen)" />
+            PlaceholderText="{l:Tr 'Nachricht dazu (kannst du leer lassen)', 'Add a message (optional)'}" />
     </StackPanel>
 </UserControl>

@@ -116,12 +116,14 @@ public partial class GifCard : UserControl
         var (start, end) = (TimeText.Format(range.Start), TimeText.Format(range.End));
         StartText.Text = start;
         EndText.Text = end;
-        RangeInfo.Text = $"{start} – {end} · {SnapshotTexts.Length(seconds)} · ohne Ton";
+        RangeInfo.Text = Tr($"{start} – {end} · {SnapshotTexts.Length(seconds)} · ohne Ton",
+            $"{start} – {end} · {SnapshotTexts.Length(seconds)} · no audio");
         WarnText.Visibility = seconds > ClipSelection.WarnSeconds && seconds <= ClipSelection.MaxSeconds ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Bis zu dieser Größe zeigt Discord das GIF an (Text am Haken).</summary>
-    public void SetLimit(double limitMb) => FitCheck.Content = $"Immer passend für Discord machen (bis {limitMb:0.#} MB)";
+    public void SetLimit(double limitMb) => FitCheck.Content = Tr($"Immer passend für Discord machen (bis {limitMb:0.#} MB)",
+        $"Always make it fit Discord (up to {limitMb:0.#} MB)");
 
     /// <summary>Voraussichtliche Größe zeigen. <paramref name="limitMb"/> = bis hierhin zeigt Discord das GIF.</summary>
     public void SetEstimate(GifEstimate estimate, double limitMb, bool withoutNitro)
@@ -130,20 +132,24 @@ public partial class GifCard : UserControl
         SizeText.Text = $"≈ {SnapshotTexts.Size(estimate.Bytes)}";
         (FitText.Text, FitText.Foreground) = estimate.Fit switch
         {
-            GifFit.TooBig => ("Zu groß", Bad),
-            GifFit.Tight => ("Knapp, passt", Tight),
-            _ => ("Passt für Discord", Good),
+            GifFit.TooBig => (Tr("Zu groß", "Too big"), Bad),
+            GifFit.Tight => (Tr("Knapp, passt", "Tight, but fits"), Tight),
+            _ => (Tr("Passt für Discord", "Fits Discord"), Good),
         };
         FitBar.Background = FitText.Foreground;
         SetBar(FitFill, FitRest, estimate.Share);
-        FitDetail.Text = $"{SnapshotTexts.Dimensions(estimate.Size)} · Discord{(withoutNitro ? " ohne Nitro" : "")}: bis {limit}";
+        FitDetail.Text = Tr($"{SnapshotTexts.Dimensions(estimate.Size)} · Discord{(withoutNitro ? " ohne Nitro" : "")}: bis {limit}",
+            $"{SnapshotTexts.Dimensions(estimate.Size)} · Discord{(withoutNitro ? " without Nitro" : "")}: up to {limit}");
         if (estimate.Fit == GifFit.TooBig)
         {
-            ShowHint($"Zu groß für Discord ({limit}). Hilft: {(SelectedWidth is 0 or > 480 ? "kleiner (480), " : "")}weniger Bilder/s oder kürzer.", TooBigColor);
+            ShowHint(Tr($"Zu groß für Discord ({limit}). Hilft: {(SelectedWidth is 0 or > 480 ? "kleiner (480), " : "")}weniger Bilder/s oder kürzer.",
+                $"Too big for Discord ({limit}). What helps: {(SelectedWidth is 0 or > 480 ? "smaller (480), " : "")}fewer frames/s or shorter."), TooBigColor);
         }
         else if (estimate.Shrunk)
         {
-            ShowHint($"Wäre zu groß für {limit}. Clippy macht es von selbst kleiner: etwa {estimate.Size.Width} px, {SnapshotTexts.Fps(estimate.Size.Fps)}.", ShrinkColor);
+            ShowHint(Tr($"Wäre zu groß für {limit}. Clippy macht es von selbst kleiner: etwa {estimate.Size.Width} px, {SnapshotTexts.Fps(estimate.Size.Fps)}.",
+                $"Would be too big for {limit}. Clippy makes it smaller by itself: about {estimate.Size.Width} px, " +
+                $"{SnapshotTexts.Fps(estimate.Size.Fps)}."), ShrinkColor);
         }
         else
         {

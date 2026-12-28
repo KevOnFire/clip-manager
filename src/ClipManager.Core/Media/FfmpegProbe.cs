@@ -44,7 +44,7 @@ public sealed class FfmpegProbe
     {
         if (paths == null)
         {
-            return FfmpegStatus.NotFound("FFmpeg wurde nicht gefunden.");
+            return FfmpegStatus.NotFound(Tr("FFmpeg wurde nicht gefunden.", "FFmpeg was not found."));
         }
 
         string? version;
@@ -55,7 +55,8 @@ public sealed class FfmpegProbe
             version = ParseVersion(versionResult.StdOut);
             if (versionResult.ExitCode != 0 || version == null)
             {
-                return FfmpegStatus.NotFound("FFmpeg startet, liefert aber keine gültige Version.");
+                return FfmpegStatus.NotFound(Tr("FFmpeg startet, liefert aber keine gültige Version.",
+                    "FFmpeg starts but doesn't return a valid version."));
             }
 
             var encoderResult = await _runner.RunAsync(paths.Ffmpeg, new[] { "-hide_banner", "-encoders" }, QuickTimeout, cancellationToken);
@@ -63,7 +64,7 @@ public sealed class FfmpegProbe
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return FfmpegStatus.NotFound($"FFmpeg konnte nicht gestartet werden: {ex.Message}");
+            return FfmpegStatus.NotFound(Tr($"FFmpeg konnte nicht gestartet werden: {ex.Message}", $"FFmpeg could not be started: {ex.Message}"));
         }
 
         var nvidia = await TestEncoderAsync(paths.Ffmpeg, encoders, NvidiaEncoder, cancellationToken);

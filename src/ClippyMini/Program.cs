@@ -61,6 +61,7 @@ internal static unsafe class Program
     {
         try
         {
+            Translation.Use(ToastConfig.Load(ToastConfig.DefaultPath).Language);
             return args.Contains("--beenden") ? StopRunning() : Run(args.Contains("--einmal"));
         }
         catch (Exception ex)
@@ -311,7 +312,7 @@ internal static unsafe class Program
             KillTimer(_window, TimerMic);
         }
 
-        var game = signal.Event == ToastSignal.Test && signal.Game.Length == 0 ? "Dein Spiel" : signal.Game;
+        var game = signal.Event == ToastSignal.Test && signal.Game.Length == 0 ? Tr("Dein Spiel", "Your game") : signal.Game;
         Play(config, config.SubLine(game, DateTime.Now), signal.Title, signal.Path);
     }
 
@@ -373,7 +374,7 @@ internal static unsafe class Program
         }
 
         Next.Clear();
-        Play(config.ForStart(), signal.Game.Length > 0 ? signal.Game : "Dein Spiel", signal.Title);
+        Play(config.ForStart(), signal.Game.Length > 0 ? signal.Game : Tr("Dein Spiel", "Your game"), signal.Title);
     }
 
     // ---------- Eigene Aufnahme ----------
@@ -415,7 +416,7 @@ internal static unsafe class Program
             SetTimer(_window, TimerRecorder, wait, IntPtr.Zero);
             if (Recorder.IsBroken)
             {
-                Balloon("Die Aufnahme läuft nicht", Recorder.State.Error);
+                Balloon(Tr("Die Aufnahme läuft nicht", "Not recording"), Recorder.State.Error);
             }
         }
 
@@ -434,7 +435,7 @@ internal static unsafe class Program
                 TrayMenu.Current?.Refresh();
                 break;
             case ToastSignal.Problem:
-                Balloon("Die Aufnahme läuft nicht", signal.Text);
+                Balloon(Tr("Die Aufnahme läuft nicht", "Not recording"), signal.Text);
                 break;
             case ToastSignal.ClipError:
                 ClipFailed(signal.Text);
@@ -448,13 +449,13 @@ internal static unsafe class Program
         var config = ToastConfig.Load(ToastConfig.DefaultPath);
         if (config is { Enabled: true, Paused: false } && !ToastGifs.IsGifId(config.Design))
         {
-            (config.Text, config.Color) = ("Kein Clip", "#E5484D");
+            (config.Text, config.Color) = (Tr("Kein Clip", "No clip"), "#E5484D");
             Next.Clear();
             Play(config, reason, "");
         }
         else
         {
-            Balloon("Kein Clip gespeichert", reason);
+            Balloon(Tr("Kein Clip gespeichert", "No clip saved"), reason);
         }
     }
 
@@ -781,21 +782,21 @@ internal static unsafe class Program
         var items = new List<TrayItem>();
         if (Recorder.Wanted)
         {
-            items.Add(new TrayItem(CmdClip, TrayIconKind.Clip, "Clip speichern", Enabled: recording, Main: true));
+            items.Add(new TrayItem(CmdClip, TrayIconKind.Clip, Tr("Clip speichern", "Save clip"), Enabled: recording, Main: true));
             items.Add(state == "paused"
-                ? new TrayItem(CmdPause, TrayIconKind.Resume, "Aufnahme fortsetzen")
-                : new TrayItem(CmdPause, TrayIconKind.Pause, "Aufnahme pausieren"));
+                ? new TrayItem(CmdPause, TrayIconKind.Resume, Tr("Aufnahme fortsetzen", "Resume recording"))
+                : new TrayItem(CmdPause, TrayIconKind.Pause, Tr("Aufnahme pausieren", "Pause recording")));
         }
 
-        items.Add(new TrayItem(CmdOpen, TrayIconKind.Open, "Clippy öffnen"));
+        items.Add(new TrayItem(CmdOpen, TrayIconKind.Open, Tr("Clippy öffnen", "Open Clippy")));
         items.Add(new TrayItem(0));
-        items.Add(new TrayItem(CmdTest, TrayIconKind.Test, "Einblendung testen"));
-        items.Add(new TrayItem(CmdShow, TrayIconKind.Toast, "Einblendungen zeigen", On: !config.Paused));
-        items.Add(new TrayItem(CmdAutostart, TrayIconKind.Power, "Mit Windows starten", On: config.Autostart));
+        items.Add(new TrayItem(CmdTest, TrayIconKind.Test, Tr("Einblendung testen", "Test pop-up")));
+        items.Add(new TrayItem(CmdShow, TrayIconKind.Toast, Tr("Einblendungen zeigen", "Show pop-ups"), On: !config.Paused));
+        items.Add(new TrayItem(CmdAutostart, TrayIconKind.Power, Tr("Mit Windows starten", "Start with Windows"), On: config.Autostart));
         items.Add(new TrayItem(0));
-        items.Add(new TrayItem(CmdQuit, TrayIconKind.Quit, Recorder.Wanted ? "Beenden (auch die Aufnahme)" : "Beenden"));
+        items.Add(new TrayItem(CmdQuit, TrayIconKind.Quit, Recorder.Wanted ? Tr("Beenden (auch die Aufnahme)", "Quit (also stops recording)") : Tr("Beenden", "Quit")));
         var dot = !Recorder.Wanted ? 0xFF4CC38Au : recording ? 0xFFFF4D52u : state is "paused" or "obs" or "failed" ? 0xFFF5B83Du : 0xFF8F8A96u;
-        return (items, Recorder.Wanted ? Recorder.Describe() : "Wartet auf Clips aus OBS", dot);
+        return (items, Recorder.Wanted ? Recorder.Describe() : Tr("Wartet auf Clips aus OBS", "Waiting for clips from OBS"), dot);
     }
 
     private static void RunCommand(int command)

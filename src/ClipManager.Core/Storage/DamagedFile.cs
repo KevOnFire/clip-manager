@@ -12,7 +12,7 @@ public static class DamagedFile
     public static string PutAside(string path, DateTime now, params string[] sidecars)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        var stem = $"{Path.GetFileNameWithoutExtension(path)} (kaputt {now:yyyy-MM-dd HH.mm.ss}";
+        var stem = $"{Path.GetFileNameWithoutExtension(path)} ({Tr("kaputt", "damaged")} {now:yyyy-MM-dd HH.mm.ss}";
         string NameFor(int number) => Path.Combine(folder, stem + (number == 1 ? ")" : $", {number})") + Path.GetExtension(path));
 
         var number = 1;

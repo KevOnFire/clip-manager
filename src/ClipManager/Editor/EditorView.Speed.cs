@@ -8,7 +8,8 @@ public partial class EditorView
     /// <summary>Neue Tempo-Stelle von start bis end (aus einem Menü nach dem Aufziehen eines Bereichs).</summary>
     private async Task NewSpeedAsync(TimeSpan start, TimeSpan end)
     {
-        var choice = await SpeedDialog.ShowAsync($"Tempo ändern – {TimeText.Format(end - start)} ausgewählt", end - start, null);
+        var choice = await SpeedDialog.ShowAsync(Tr($"Tempo ändern – {TimeText.Format(end - start)} ausgewählt",
+            $"Change speed – {TimeText.Format(end - start)} selected"), end - start, null);
         if (choice.Apply)
         {
             _timeline?.SetSpeedRange(start, end, choice.Speed, choice.RampIn, choice.RampOut, choice.Smooth);
@@ -23,7 +24,7 @@ public partial class EditorView
             return;
         }
 
-        var choice = await SpeedDialog.ShowAsync("Tempo ändern", current.Range.Duration, current);
+        var choice = await SpeedDialog.ShowAsync(Tr("Tempo ändern", "Change speed"), current.Range.Duration, current);
         if (choice.Reset)
         {
             _timeline?.RemoveSpeedAt(time);
@@ -42,11 +43,11 @@ public partial class EditorView
             return;
         }
 
-        var name = current.IsSlow ? "Zeitlupe" : "Zeitraffer";
+        var name = current.IsSlow ? Tr("Zeitlupe", "Slow motion") : Tr("Zeitraffer", "Time-lapse");
         ShowMenu(
-            ($"{name} ändern ({SpeedRange.Format(current.Speed)}) …", Wpf.Ui.Controls.SymbolRegular.TopSpeed24, () => _ = EditSpeedAsync(time)),
-            ($"{name} löschen", Wpf.Ui.Controls.SymbolRegular.Delete24, () => _timeline?.RemoveSpeedAt(time)),
-            ("Ab hier abspielen", Wpf.Ui.Controls.SymbolRegular.Play24, () =>
+            (Tr($"{name} ändern ({SpeedRange.Format(current.Speed)}) …", $"Change {name.ToLowerInvariant()} ({SpeedRange.Format(current.Speed)}) …"), Wpf.Ui.Controls.SymbolRegular.TopSpeed24, () => _ = EditSpeedAsync(time)),
+            (Tr($"{name} löschen", $"Delete {name.ToLowerInvariant()}"), Wpf.Ui.Controls.SymbolRegular.Delete24, () => _timeline?.RemoveSpeedAt(time)),
+            (Tr("Ab hier abspielen", "Play from here"), Wpf.Ui.Controls.SymbolRegular.Play24, () =>
             {
                 Seek(current.Range.Start);
                 SetPlaying(true);
@@ -55,5 +56,5 @@ public partial class EditorView
 
     /// <summary>Menüeintrag "Tempo ändern …" für einen aufgezogenen Bereich.</summary>
     private (string, Wpf.Ui.Controls.SymbolRegular, Action) SpeedMenuItem(TimeSpan start, TimeSpan end) =>
-        ($"Zeitlupe / Zeitraffer ({TimeText.Format(end - start)}) …", Wpf.Ui.Controls.SymbolRegular.TopSpeed24, () => _ = NewSpeedAsync(start, end));
+        (Tr($"Zeitlupe / Zeitraffer ({TimeText.Format(end - start)}) …", $"Slow motion / time-lapse ({TimeText.Format(end - start)}) …"), Wpf.Ui.Controls.SymbolRegular.TopSpeed24, () => _ = NewSpeedAsync(start, end));
 }

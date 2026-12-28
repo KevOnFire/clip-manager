@@ -90,7 +90,7 @@ internal sealed class Engine
         WriteStatus(starting: true);
         try
         {
-            ObsCore.Start("de-DE");
+            ObsCore.Start(Language.ObsLocale);
             ObsCore.SetAudio(_settings);
             _size = VideoSize.For(_settings, Screen.SizeOf(_settings.Monitor), EncoderChoice.IsH264(_settings.Encoder));
             ObsCore.SetVideo(_size, _settings, IdleFps, 1);
@@ -264,7 +264,7 @@ internal sealed class Engine
         {
             Log.Write("Die Aufnahme ist stehen geblieben");
             StopBuffer();
-            Retry("Die Aufnahme wurde unterbrochen, sie startet gleich neu.");
+            Retry(Tr("Die Aufnahme wurde unterbrochen, sie startet gleich neu.", "The recording was interrupted, it will restart in a moment."));
         }
 
         if (IsWanted && _buffer is null && Environment.TickCount64 >= _retryAt)
@@ -287,7 +287,7 @@ internal sealed class Engine
         {
             if (_settings.ClipFolder.Length == 0)
             {
-                throw new RecorderException("Es ist kein Clip-Ordner eingestellt.");
+                throw new RecorderException(Tr("Es ist kein Clip-Ordner eingestellt.", "No clip folder is set."));
             }
 
             Directory.CreateDirectory(_settings.ClipFolder);
@@ -365,8 +365,9 @@ internal sealed class Engine
 
         if (_buffer is not { IsActive: true })
         {
-            ClipFailed(_paused ? "Die Aufnahme ist pausiert." : _obsRuns ? "OBS läuft gerade, solange ruht die Aufnahme hier."
-                : _error.Length > 0 ? _error : "Es läuft gerade kein Spiel.");
+            ClipFailed(_paused ? Tr("Die Aufnahme ist pausiert.", "The recording is paused.") : _obsRuns ? Tr("OBS läuft gerade, solange ruht die Aufnahme hier.",
+                "OBS is running, so recording rests here meanwhile.")
+                : _error.Length > 0 ? _error : Tr("Es läuft gerade kein Spiel.", "No game is running right now."));
             return;
         }
 
@@ -394,7 +395,8 @@ internal sealed class Engine
                     Clips.TryDelete(path);
                 }
 
-                ClipFailed("Die Datei ließ sich nicht schreiben. Ist der Datenträger voll oder der Ordner gesperrt?");
+                ClipFailed(Tr("Die Datei ließ sich nicht schreiben. Ist der Datenträger voll oder der Ordner gesperrt?",
+                    "The file couldn't be written. Is the drive full or the folder locked?"));
                 return;
             }
 
@@ -474,7 +476,7 @@ internal sealed class Engine
         {
             _save = null;
             _buffer?.ForceStop();
-            ClipFailed("Das Speichern hat zu lange gedauert. Die Aufnahme startet neu.");
+            ClipFailed(Tr("Das Speichern hat zu lange gedauert. Die Aufnahme startet neu.", "Saving took too long. The recording is restarting."));
         }
 
         if (_rebuild && now >= _retryAt)
@@ -600,8 +602,8 @@ internal sealed class Engine
     private unsafe void RegisterHotkeys()
     {
         _current = this;
-        _clipKey = Obs.obs_hotkey_register_frontend("clippy_clip", "Clip speichern", &OnHotkey, ClipHotkey);
-        _pauseKey = Obs.obs_hotkey_register_frontend("clippy_pause", "Aufnahme pausieren", &OnHotkey, PauseHotkey);
+        _clipKey = Obs.obs_hotkey_register_frontend("clippy_clip", Tr("Clip speichern", "Save clip"), &OnHotkey, ClipHotkey);
+        _pauseKey = Obs.obs_hotkey_register_frontend("clippy_pause", Tr("Aufnahme pausieren", "Pause recording"), &OnHotkey, PauseHotkey);
         BindHotkeys();
     }
 
@@ -694,8 +696,9 @@ internal sealed class Engine
 
         // Eigene Meldungen sind schon verständlich, die von Windows und OBS stehen nur im Protokoll
         _error = ex is RecorderException ? ex.Message
-            : ex is IOException or UnauthorizedAccessException ? "Der Clip-Ordner ist gerade nicht erreichbar oder gesperrt."
-            : "Da ist etwas schiefgegangen. Genaueres steht im Protokoll.";
+            : ex is IOException or UnauthorizedAccessException ? Tr("Der Clip-Ordner ist gerade nicht erreichbar oder gesperrt.",
+                "The clip folder can't be reached or is locked right now.")
+            : Tr("Da ist etwas schiefgegangen. Genaueres steht im Protokoll.", "Something went wrong. Details are in the log.");
     }
 
     private void WriteStatus(bool starting = false)

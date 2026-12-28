@@ -128,7 +128,7 @@ public static class ToastGifs
         var k = Math.Min(Math.Min(MaxWidth / gif.Width, MaxHeight / gif.Height), Math.Max(1, MinSide / side));
         // Sehr schmale Streifen nicht unsichtbar dünn werden lassen
         var (w, h) = (Math.Max(8, Math.Round(gif.Width * k)), Math.Max(8, Math.Round(gif.Height * k)));
-        return new ToastDesign(gif.Id, gif.Name, "Dein eigenes GIF.", w, h, false, false, false, 0, 0, FadeIn, FadeOut, 60,
+        return new ToastDesign(gif.Id, gif.Name, Tr("Dein eigenes GIF.", "Your own GIF."), w, h, false, false, false, 0, 0, FadeIn, FadeOut, 60,
             (c, t, d, s) => Draw(c, t, d, s, w, h, gif.Transparent)) { Gif = gif };
     }
 
