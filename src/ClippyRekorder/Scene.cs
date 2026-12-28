@@ -4,7 +4,7 @@ using ClippyRekorder.Native;
 namespace ClippyRekorder;
 
 /// <summary>
-/// Das Bild: die Spielaufnahme, darunter auf Wunsch der Bildschirm. Zu sehen ist immer nur eins davon. Dazu der Ton des Spiels, aber nur,
+/// Das Bild: die Spielaufnahme, darunter auf Wunsch der Bildschirm, zur Not darüber das Fenster des Spiels. Zu sehen ist immer nur eins davon. Dazu der Ton des Spiels, aber nur,
 /// wenn er im Mixer steht: Wer ihn in OBS nicht aufnimmt, soll ihn auch hier nicht plötzlich im Clip haben.
 /// </summary>
 internal sealed class Scene : IDisposable
@@ -20,13 +20,26 @@ internal sealed class Scene : IDisposable
     private bool _monitorShown, _wantsSound;
     private string _window = "";
 
+    private readonly VideoSize _size;
+    private readonly JsonObject _monitorOptions = [];
+    private readonly MonitorGuard? _monitorGuard;
+    private readonly GameGuard _gameGuard = new();
+    private readonly Peek _monitorPeek = new(), _gamePeek = new(), _windowPeek = new();
+
+    /// <summary>Das Fenster des Spiels, 0 = wird nicht gebraucht, siehe <see cref="GameGuard"/>.</summary>
+    private nint _gameWindow, _gameWindowItem;
+    private bool _gameWindowSeen;
+
     public Scene(Settings settings, VideoSize size)
     {
+        _size = size;
         _scene = Obs.obs_scene_create("Clippy");
         if (settings.Picture != Picture.Game)
         {
             var options = (JsonObject)settings.MonitorSettings.DeepClone();
             options["monitor_id"] = settings.Monitor.Length > 0 ? settings.Monitor : Screen.PrimaryId();
+            _monitorOptions = options;
+            _monitorGuard = new MonitorGuard(options["method"] is JsonValue m && m.TryGetValue(out int method) ? method : 0);
             _monitor = Create(Platform.MonitorCapture, Tr("Bildschirm", "Screen"), options);
             _monitorItem = Add(_monitor, size);
             _monitorShown = true;
@@ -156,6 +169,9 @@ internal sealed class Scene : IDisposable
         }
 
         _window = window;
+        _gameGuard.Forget();
+        _gamePeek.Forget();
+        DropGameWindow();
         if (Game != 0)
         {
             Update(Game, GameOptions(settings));
@@ -181,6 +197,100 @@ internal sealed class Scene : IDisposable
             }
 
             return hooked;
+        }
+    }
+
+    /// <summary>
+    /// Etwa jede Sekunde: Kommt überhaupt etwas an? Schwarze Clips merkt man sonst erst hinterher.
+    /// </summary>
+    /// <param name="recording">Es wird gerade aufgenommen.</param>
+    public void CheckPicture(Settings settings, bool recording, long now)
+    {
+        if (Game != 0 && _window.Length > 0 && OperatingSystem.IsWindows())
+        {
+            CheckGame(settings, now);
+        }
+
+        if (_monitorGuard is null || !_monitorShown || !recording)
+        {
+            _monitorPeek.Forget();
+            return;
+        }
+
+        var black = _monitorPeek.IsBlack(_monitor);
+        var tried = _monitorGuard.IsTrying;
+        if (_monitorGuard.Look(black, now))
+        {
+            Log.Write($"Der Bildschirm ist schwarz, Versuch mit {(_monitorGuard.Method == MonitorGuard.Wgc ? "Windows Graphics Capture" : "DXGI")}");
+            _monitorOptions["method"] = _monitorGuard.Method;
+            Update(_monitor, _monitorOptions);
+            _monitorPeek.Forget();
+        }
+        else if (tried && !_monitorGuard.IsTrying)
+        {
+            Log.Write("Bild vom Bildschirm ist wieder da");
+        }
+    }
+
+    private void CheckGame(Settings settings, long now)
+    {
+        var hooked = IsGameHooked;
+
+        // Ist der Bildschirm da, springt er schon ein, solange die Spielaufnahme nicht am Spiel hängt
+        if (!hooked && !GameOnly)
+        {
+            if (_gameWindow != 0)
+            {
+                _gameGuard.Forget();
+                DropGameWindow();
+            }
+
+            return;
+        }
+
+        if (!_gameGuard.Look(hooked, hooked ? _gamePeek.IsBlack(Game) : null, now))
+        {
+            return;
+        }
+
+        if (!_gameGuard.UsesWindow)
+        {
+            Log.Write("Die Spielaufnahme hat jetzt ein Bild");
+            DropGameWindow();
+            return;
+        }
+
+        Log.Write(hooked ? "Die Spielaufnahme liefert nur Schwarz, stattdessen kommt das Fenster des Spiels"
+            : "Die Spielaufnahme kommt nicht an das Spiel (Adminrechte oder Anti-Cheat), stattdessen kommt sein Fenster");
+        _gameWindow = Create(Platform.WindowCapture, "Spiel (Fenster)", new JsonObject
+        {
+            ["window"] = _window, ["priority"] = 2, ["method"] = 2, ["client_area"] = true, ["cursor"] = true,
+        });
+        _gameWindowItem = Add(_gameWindow, _size);
+
+        // Hing sie schon einmal am Spiel, hat sie danach auch den Ton losgelassen
+        Update(Game, GameOptions(settings));
+    }
+
+    private void DropGameWindow()
+    {
+        if (_gameWindow != 0)
+        {
+            _windowPeek.Forget();
+            Obs.obs_sceneitem_remove(_gameWindowItem);
+            Obs.obs_source_release(_gameWindow);
+            (_gameWindow, _gameWindowItem, _gameWindowSeen) = (0, 0, false);
+        }
+    }
+
+    /// <summary>Statt der Spielaufnahme kommt das Bild vom Fenster des Spiels, und es ist auch wirklich eins da.</summary>
+    public bool HasGameWindow
+    {
+        get
+        {
+            // War einmal etwas zu sehen, darf es zwischendurch auch schwarz werden (Ladebildschirm)
+            _gameWindowSeen |= _gameWindow != 0 && !_gameWindowSeen && _windowPeek.IsBlack(_gameWindow) == false;
+            return _gameWindowSeen && Obs.obs_source_get_width(_gameWindow) > 0;
         }
     }
 
@@ -215,6 +325,10 @@ internal sealed class Scene : IDisposable
     public void Dispose()
     {
         Obs.obs_set_output_source(0, 0);
+        DropGameWindow();
+        _monitorPeek.Dispose();
+        _gamePeek.Dispose();
+        _windowPeek.Dispose();
         foreach (var item in new[] { _gameItem, _monitorItem })
         {
             if (item != 0)
@@ -249,6 +363,8 @@ internal static class Platform
 
     /// <summary>Unter Linux gibt es keine Spielaufnahme, dort steht ein Fensterfoto dafür.</summary>
     public static string GameCapture => OperatingSystem.IsWindows() ? "game_capture" : "xcomposite_input";
+
+    public static string WindowCapture => OperatingSystem.IsWindows() ? "window_capture" : "xcomposite_input";
 
     public static string ProgramSound => OperatingSystem.IsWindows() ? "wasapi_process_output_capture" : "pulse_output_capture";
 }

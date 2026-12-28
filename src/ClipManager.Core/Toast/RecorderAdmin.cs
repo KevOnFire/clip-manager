@@ -14,6 +14,15 @@ public static class RecorderAdmin
     /// <summary>Prüfsumme über den Quelltext der Aufnahme, schreibt der Build. So ist nur nach echten Änderungen eine neue Kopie nötig.</summary>
     public const string StampFile = "stand.txt";
 
+    /// <summary>Alle Dateien der Aufnahme mit Prüfsummen, oben steht „build=“ und die Nummer. Schreibt der Build.</summary>
+    public const string ListFile = "dateien.txt";
+
+    /// <summary>GitHubs Bescheinigung, dass die Liste aus Clippys Build stammt. Prüfen tut sie die Kopie selbst.</summary>
+    public const string ProofFile = "herkunft.json";
+
+    /// <summary>Darin sagt das Mini-Programm der Kopie, wo die neue Aufnahme liegt.</summary>
+    public static string SourceFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipManager", "aufnahme-quelle.txt");
+
     public const string ExeName = "ClippyRekorder.exe";
 
     public const string TaskFolder = "Clippy";
@@ -41,6 +50,32 @@ public static class RecorderAdmin
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Die Kopie ist zu alt, kann sich die neue Aufnahme beim Start aber selbst holen, ohne dass Windows nachfragt. Das können Kopien, die
+    /// eine Dateiliste haben, und sie nehmen nur bescheinigte und nie ältere Versionen.
+    /// </summary>
+    public static bool CanRenew(string recorderFolder) => CanRenew(recorderFolder, Folder);
+
+    public static bool CanRenew(string recorderFolder, string adminFolder)
+    {
+        try
+        {
+            return File.Exists(Path.Combine(adminFolder, ExeName)) && File.Exists(Path.Combine(recorderFolder, ProofFile))
+                && BuildOf(adminFolder) is { } old && BuildOf(recorderFolder) is { } fresh && fresh >= old;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static int? BuildOf(string folder)
+    {
+        var file = Path.Combine(folder, ListFile);
+        return File.Exists(file) && File.ReadLines(file).FirstOrDefault() is { } line && line.StartsWith("build=", StringComparison.Ordinal)
+            && int.TryParse(line[6..], out var build) ? build : null;
     }
 
     private static string Stamp(string folder)

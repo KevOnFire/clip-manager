@@ -13,6 +13,9 @@ on:
 
 permissions:
   contents: write
+  # Für die Bescheinigung der Aufnahme (siehe .github/actions/bauen)
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -191,6 +194,40 @@ jobs:
           name: Einblendung-Bilder
           path: einblendung-bilder/
           retention-days: 14
+
+  # Übernimmt die Kopie der Aufnahme mit Adminrechten eine neue Version ohne Nachfrage, und eine veränderte nicht? Geht nur hier, weil es
+  # dafür die echte Bescheinigung von GitHub braucht.
+  erneuern-test:
+    needs: build
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Hat sich an der Aufnahme was geändert?
+        id: changed
+        shell: bash
+        run: |
+          files=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --jq '.[].filename')
+          if echo "$files" | grep -qE '^(src/ClippyRekorder/|src/ClippyMini/|src/ClipManager.Core/Toast/|src/ClipManager/Recording/AdminSetup|\.github/)'; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.changed.outputs.run == 'true'
+
+      - uses: actions/download-artifact@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          name: ClipManager-win-x64
+          path: publish
+
+      - name: Erneuern testen
+        if: steps.changed.outputs.run == 'true'
+        shell: pwsh
+        timeout-minutes: 8
+        run: pwsh -File src/ClippyRekorder/erneuern-testen.ps1 -Programm publish
 
   # Kombi-Beta: mehrere PRs zusammen in einer Version. Clippy startet das über die GitHub-API
   # (workflow_dispatch mit prs = "63 64"), wenn man in den Einstellungen mehrere Betas anhakt.

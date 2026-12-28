@@ -529,6 +529,7 @@ internal sealed class Engine
                 ConnectSound(_scene);
             }
 
+            _scene.CheckPicture(_settings, _buffer is { IsActive: true }, now);
             _scene.ShowMonitor(!(_games.IsHooked && _scene.Game != 0) && (_buffer is not null || !NeedsGame || _games.IsHooked));
         }
 

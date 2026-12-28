@@ -222,6 +222,23 @@ Pruefe (Warte { (Rekorder) -and (Rekorder).Id -ne $alt -and (Stand 'pid') -eq (R
 Pruefe (Warte { (Stand 'recorder') -eq 'paused' } 15) 'Und die Pause bleibt dabei'
 [void] (Frage @{ cmd = 'pause'; on = $false })
 
+# ---------- 5b) Spielaufnahme kommt nicht an das Spiel ----------
+# Mit SDLs Software-Ausgabe zeichnet ffplay ohne Direct3D. Für die Spielaufnahme sieht das aus wie ein Spiel mit Adminrechten: Sie bekommt nie ein Bild
+$env:SDL_RENDER_DRIVER = 'software'
+$spiel = Start-Process "$steam/common/testspiel_ordner/spiel.exe" -PassThru -ArgumentList "-x 1280 -y 720 $testbild"
+$env:SDL_RENDER_DRIVER = $null
+Start-Sleep 2; NachVorne $spiel
+Pruefe (Warte { (Stand 'recorder') -eq 'capturing' } 40) 'Ohne Bild von der Spielaufnahme wird das Fenster des Spiels aufgenommen'
+Pruefe ((Get-Content $protokoll -Raw) -match 'stattdessen kommt sein Fenster') 'Und das steht im Protokoll'
+Start-Sleep 13
+$vorher = @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count
+[void] (Frage @{ cmd = 'clip' })
+Pruefe (Warte { @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count -gt $vorher } 15) 'Clip davon gespeichert'
+Start-Sleep 1
+$datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($datei) { PruefeClip $datei 'Fenster des Spiels' 10; Remove-Item $datei }
+$spiel.Kill()
+
 # ---------- 6) Ganzer Bildschirm, kleineres Bild ----------
 Einstellungen 'monitor' 8 -6 30 480
 [void] (Frage @{ cmd = 'reload' })
@@ -246,6 +263,17 @@ Start-Sleep 1
 $datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
 if ($datei) { PruefeClip $datei 'Bildschirm mit Spiel' 8 }
 $spiel.Kill()
+Start-Sleep 2
+$schwarz = Start-Process "$Out/browser/firefox.exe" -PassThru -ArgumentList '-fs -an -f lavfi -i color=black:size=1280x720:rate=30'
+Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm ist schwarz, Versuch mit Windows Graphics Capture' } 25) 'Schwarzer Bildschirm wird bemerkt'
+$schwarz.Kill()
+Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Bild vom Bildschirm ist wieder da' } 15) 'Und das Bild kommt wieder'
+Start-Sleep 10
+$vorher = @(Get-ChildItem $clips -Filter 'Replay*.mp4').Count
+[void] (Frage @{ cmd = 'clip' })
+[void] (Warte { @(Get-ChildItem $clips -Filter 'Replay*.mp4').Count -gt $vorher } 15); Start-Sleep 1
+$datei = Get-ChildItem $clips -Filter 'Replay*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($datei) { PruefeClip $datei 'Nach dem Umschalten' 8 }
 Einstellungen 'monitor' 8 -6 30 480 -nurspiel $true
 [void] (Frage @{ cmd = 'reload' })
 Pruefe (Warte { (Stand 'recorder') -eq 'idle' } 30) 'Auf Wunsch ruht auch der Bildschirm, solange kein Spiel läuft'

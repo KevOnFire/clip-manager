@@ -12,6 +12,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\ClippyRekorder\GameName.cs" Link="GameName.cs" />
+    <Compile Include="..\..\src\ClippyRekorder\PictureGuard.cs" Link="PictureGuard.cs" />
+    <Compile Include="..\..\src\ClippyRekorder\Origin.cs" Link="Origin.cs" />
+    <Compile Include="..\..\src\ClippyRekorder\FileList.cs" Link="FileList.cs" />
+    <Compile Include="..\..\src\ClippyRekorder\Renewal.cs" Link="Renewal.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>

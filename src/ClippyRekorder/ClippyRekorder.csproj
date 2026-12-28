@@ -40,7 +40,7 @@
   </ItemGroup>
   <!--
     stand.txt: Prüfsumme über alles, woraus die Aufnahme besteht (ohne Versionsnummer). Wer mit Adminrechten aufnimmt, muss eine neue Kopie
-    nur bestätigen, wenn sich hier wirklich etwas geändert hat.
+    nur übernehmen, wenn sich hier wirklich etwas geändert hat.
   -->
   <Target Name="StandSchreiben" AfterTargets="Publish">
     <ItemGroup>

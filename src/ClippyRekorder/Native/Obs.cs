@@ -230,6 +230,76 @@ internal static unsafe partial class Obs
     [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool obs_sceneitem_set_visible(nint item, [MarshalAs(UnmanagedType.U1)] bool visible);
 
+    // ---------- Bild ansehen (Peek), alles nur zwischen enter und leave ----------
+
+    /// <summary>GS_BGRA</summary>
+    public const int FormatBgra = 5;
+
+    [LibraryImport(Lib)]
+    public static partial void obs_enter_graphics();
+
+    [LibraryImport(Lib)]
+    public static partial void obs_leave_graphics();
+
+    [LibraryImport(Lib)]
+    public static partial uint obs_source_get_width(nint source);
+
+    [LibraryImport(Lib)]
+    public static partial uint obs_source_get_height(nint source);
+
+    [LibraryImport(Lib)]
+    public static partial void obs_source_video_render(nint source);
+
+    [LibraryImport(Lib)]
+    public static partial nint gs_texrender_create(int format, int depth);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_texrender_destroy(nint render);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_texrender_reset(nint render);
+
+    [LibraryImport(Lib)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool gs_texrender_begin(nint render, uint width, uint height);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_texrender_end(nint render);
+
+    [LibraryImport(Lib)]
+    public static partial nint gs_texrender_get_texture(nint render);
+
+    [LibraryImport(Lib)]
+    public static partial nint gs_stagesurface_create(uint width, uint height, int format);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_stagesurface_destroy(nint surface);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_stage_texture(nint surface, nint texture);
+
+    [LibraryImport(Lib)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool gs_stagesurface_map(nint surface, out byte* data, out uint line);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_stagesurface_unmap(nint surface);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_clear(uint what, float* color, float depth, byte stencil);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_ortho(float left, float right, float top, float bottom, float near, float far);
+
+    [LibraryImport(Lib)]
+    public static partial void gs_blend_state_push();
+
+    [LibraryImport(Lib)]
+    public static partial void gs_blend_state_pop();
+
+    [LibraryImport(Lib)]
+    public static partial void gs_blend_function(int source, int target);
+
     // ---------- Pegel ----------
 
     [LibraryImport(Lib)]

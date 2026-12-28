@@ -1,0 +1,70 @@
+using ClippyRekorder;
+
+namespace ClippyRekorder.Tests;
+
+public class PictureGuardTests
+{
+    [Fact]
+    public void Monitor_SwitchesWhenBlackAndStaysOnceThereIsAPicture()
+    {
+        var guard = new MonitorGuard(0);
+        Assert.False(guard.Look(false, 0));
+        Assert.False(guard.Look(true, 1000));
+        Assert.False(guard.Look(true, 4000));
+        Assert.True(guard.Look(true, 5000));
+        Assert.Equal(MonitorGuard.Wgc, guard.Method);
+        Assert.True(guard.IsTrying);
+        Assert.False(guard.Look(null, 6000));
+        Assert.False(guard.Look(false, 7000));
+        Assert.False(guard.IsTrying);
+        Assert.Equal(MonitorGuard.Wgc, guard.Method);
+    }
+
+    [Fact]
+    public void Monitor_ShortBlackDoesNothing()
+    {
+        var guard = new MonitorGuard(MonitorGuard.Dxgi);
+        for (var t = 0; t < 60000; t += 1000)
+        {
+            Assert.False(guard.Look(t % 4000 != 0, t));
+        }
+    }
+
+    [Fact]
+    public void Monitor_ReallyBlackScreenSwitchesLessAndLess()
+    {
+        var guard = new MonitorGuard(MonitorGuard.Dxgi);
+        var switches = Enumerable.Range(0, 3600).Count(s => guard.Look(true, s * 1000L));
+        Assert.InRange(switches, 4, 24);
+    }
+
+    [Fact]
+    public void Game_TakesWindowWhenNotHooked()
+    {
+        var guard = new GameGuard();
+        for (var t = 0; t < 10000; t += 1000)
+        {
+            Assert.False(guard.Look(false, null, t));
+        }
+
+        Assert.True(guard.Look(false, null, 10000));
+        Assert.True(guard.UsesWindow);
+
+        // Hängt sie später doch noch am Spiel, zählt sie erst mit einem Bild
+        Assert.False(guard.Look(true, true, 11000));
+        Assert.False(guard.Look(true, false, 12000));
+        Assert.True(guard.Look(true, false, 14000));
+        Assert.False(guard.UsesWindow);
+    }
+
+    [Fact]
+    public void Game_TakesWindowWhenHookedButBlack()
+    {
+        var guard = new GameGuard();
+        Assert.False(guard.Look(true, null, 0));
+        Assert.False(guard.Look(true, true, 1000));
+        Assert.True(guard.Look(true, true, 5000));
+        guard.Forget();
+        Assert.False(guard.UsesWindow);
+    }
+}

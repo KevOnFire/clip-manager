@@ -84,6 +84,26 @@ runs:
         if (Test-Path publish/rekorder/ClippyRekorder.dll) { throw "ClippyRekorder wurde nicht als Native AOT gebaut" }
         ./src/ClippyRekorder/obs-kern-holen.ps1 -Ziel publish/rekorder
         Get-Item publish/rekorder/ClippyRekorder.exe | Select-Object Name, Length
+        ./src/ClippyRekorder/dateien-auflisten.ps1 -Ordner publish/rekorder -Build ([int]$env:GITHUB_RUN_NUMBER)
+
+    # GitHub bescheinigt, dass diese Dateien aus diesem Ablauf stammen. Nur damit nimmt die Kopie mit Adminrechten sie nach einem Update
+    # ohne Nachfrage an (src/ClippyRekorder/Origin.cs). PRs aus Forks bekommen keine Bescheinigung. Klappt es mal nicht, wird trotzdem
+    # gebaut, dann muss man einmal bestätigen.
+    - name: Herkunft der Aufnahme bescheinigen
+      id: herkunft
+      if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      continue-on-error: true
+      uses: actions/attest-build-provenance@v3
+      with:
+        subject-path: publish/rekorder/dateien.txt
+        show-summary: false
+
+    - name: Bescheinigung dazulegen
+      if: steps.herkunft.outcome == 'success'
+      shell: pwsh
+      env:
+        BUNDLE: ${{ steps.herkunft.outputs.bundle-path }}
+      run: Copy-Item $env:BUNDLE publish/rekorder/herkunft.json
 
     - name: FFmpeg dazulegen
       shell: pwsh

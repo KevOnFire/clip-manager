@@ -43,6 +43,30 @@ public sealed class RecorderAdminTests : IDisposable
     public void Copy_WithoutAnyStampNeverCounts() =>
         Assert.False(RecorderAdmin.IsReady(Make("selbst gebaut", null), Make("auch ohne", null)));
 
+    [Theory]
+    [InlineData("build=5", "build=6", true, true)]
+    [InlineData("build=5", "build=5", true, true)]
+    [InlineData("build=5", "build=4", true, false)]
+    [InlineData("build=5", "build=6", false, false)]
+    [InlineData(null, "build=6", true, false)]
+    [InlineData("build=5", "quatsch", true, false)]
+    public void Copy_RenewsItselfOnlyToProvenNewerVersion(string? old, string fresh, bool proven, bool expected)
+    {
+        var (app, copy) = (Make("app", "B"), Make("kopie", "A"));
+        File.WriteAllText(Path.Combine(app, RecorderAdmin.ListFile), fresh + "\n");
+        if (old is not null)
+        {
+            File.WriteAllText(Path.Combine(copy, RecorderAdmin.ListFile), old + "\n");
+        }
+
+        if (proven)
+        {
+            File.WriteAllText(Path.Combine(app, RecorderAdmin.ProofFile), "{}");
+        }
+
+        Assert.Equal(expected, RecorderAdmin.CanRenew(app, copy));
+    }
+
     [Fact]
     public void Task_IsPerUserAndRecognised()
     {
