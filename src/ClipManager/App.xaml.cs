@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using ClipManager.Core;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
+using ClipManager.Core.Recording;
 using ClipManager.Core.Settings;
 using ClipManager.Core.Splash;
 
@@ -382,7 +383,8 @@ public partial class App : Application
                 Settings.NewClipsSince = DateTime.UtcNow;
                 SaveSettings();
             }
-            Db = new LibraryDb(Path.Combine(DataFolder, "library.db"));
+            (Db, var damagedLibrary) = LibraryDb.OpenOrStartOver(Path.Combine(DataFolder, "library.db"), DateTime.Now);
+            var damagedRecording = RecordingConfig.PutAsideIfDamaged(RecordingConfig.DefaultPath, DateTime.Now);
 
             await Step("Zwischenspeicher vorbereiten …", 25);
             DefaultCacheRoot = localDir;
@@ -416,6 +418,7 @@ public partial class App : Application
             window.Show();
             window.Activate();
             splash?.BeginExit();
+            await TellDamagedAsync(damagedLibrary, damagedRecording);
         }
         catch (Exception ex)
         {
@@ -427,6 +430,24 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown();
+        }
+    }
+
+    /// <summary>Kaputte Dateien nicht verschweigen, sonst sucht man seine Favoriten und weiß nicht, warum sie weg sind.</summary>
+    private static async Task TellDamagedAsync(string? library, string? recording)
+    {
+        if (library is not null)
+        {
+            await Dialogs.InfoAsync("Bibliothek war kaputt",
+                "Deine Clips sind alle noch da. Favoriten, Schnitte, eigene Namen und Kategorien konnte Clippy aber nicht mehr lesen und fängt damit neu an.\n\n" +
+                $"Die alte Datei ist nicht gelöscht:\n{library}");
+        }
+
+        if (recording is not null)
+        {
+            await Dialogs.InfoAsync("Aufnahme-Einstellungen waren kaputt",
+                "Bitte richte die Aufnahme unter Einstellungen → Aufnahme neu ein, sonst fehlen dir vielleicht Clips oder Tonspuren.\n\n" +
+                $"Die alte Datei ist nicht gelöscht:\n{recording}");
         }
     }
 
