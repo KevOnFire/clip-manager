@@ -81,6 +81,7 @@ public sealed record RecordingSetup
         }
 
         (config.Clip.Seconds, config.Clip.Folder, config.Hotkeys.Clip) = (Seconds, Folder, Hotkey);
+        config.Hotkeys.KeepApart();
 
         if (config.Audio.Tracks.Count == 0)
         {

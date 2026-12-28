@@ -90,6 +90,7 @@ public partial class RecordingSetupWindow : FluentWindow
             ? RecordingSetup.MediaSources(_before, _mediaApps).Select(s => s.Name) : _mediaApps.Select(a => a.Name));
 
         HotkeyBox.Hotkey = start.Hotkey;
+        HotkeyBox.UsedBy = key => key.SameKeysAs(_before?.Hotkeys.Pause) ? Tr("Pausen-Taste", "pause hotkey") : null;
         Fill(LengthCombo, new[] { 15, 30, 60, 90, 120, 180, 300, start.Seconds }.Distinct().Order().Select(s => new Choice<int>(s, RecordingPage.Words(s))), start.Seconds);
         _folder = start.Folder.Length > 0 ? start.Folder : App.Settings.ClipFolders.FirstOrDefault(Directory.Exists)
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clips");

@@ -213,8 +213,8 @@ public partial class RecordingPage
         both.Children.Add(length);
         ClipRows.Children.Add(ObsForm.Row(Tr("Länge", "Length"), both));
 
-        ClipRows.Children.Add(ObsForm.Row(Tr("Clip-Taste", "Clip hotkey"), Hotkey(Config.Hotkeys.Clip, k => Config.Hotkeys.Clip = k)));
-        ClipRows.Children.Add(ObsForm.Row(Tr("Taste für Pause", "Hotkey for pause"), Hotkey(Config.Hotkeys.Pause, k => Config.Hotkeys.Pause = k)));
+        ClipRows.Children.Add(ObsForm.Row(Tr("Clip-Taste", "Clip hotkey"), Hotkey(Config.Hotkeys.Clip, k => Config.Hotkeys.Clip = k, key => key.SameKeysAs(Config.Hotkeys.Pause) ? Tr("Pausen-Taste", "pause hotkey") : null)));
+        ClipRows.Children.Add(ObsForm.Row(Tr("Taste für Pause", "Hotkey for pause"), Hotkey(Config.Hotkeys.Pause, k => Config.Hotkeys.Pause = k, key => key.SameKeysAs(Config.Hotkeys.Clip) ? Tr("Clip-Taste", "clip hotkey") : null)));
 
         var folder = new TextBlock { Text = clip.Folder.Length > 0 ? clip.Folder : Tr("noch keiner", "none yet"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = clip.Folder };
         var pick = new Button { Content = Tr("Ändern …", "Change …"), Margin = new Thickness(10, 0, 0, 0) };
@@ -244,9 +244,9 @@ public partial class RecordingPage
         ToastSwitch.IsChecked = ToastMini.Load().Enabled;
     }
 
-    private static HotkeyBox Hotkey(RecordingHotkey? current, Action<RecordingHotkey?> changed)
+    private static HotkeyBox Hotkey(RecordingHotkey? current, Action<RecordingHotkey?> changed, Func<RecordingHotkey, string?> usedBy)
     {
-        var box = new HotkeyBox { Hotkey = current, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = Tr("Anklicken und Taste drücken, auch mit Strg, Shift, Alt oder einer Maustaste. Esc = abbrechen, Entf = keine Taste.",
+        var box = new HotkeyBox { Hotkey = current, UsedBy = usedBy, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = Tr("Anklicken und Taste drücken, auch mit Strg, Shift, Alt oder einer Maustaste. Esc = abbrechen, Entf = keine Taste.",
             "Click and press a key, also with Ctrl, Shift, Alt or a mouse button. Esc = cancel, Del = no key.") };
         box.Edited += key =>
         {

@@ -22,6 +22,7 @@
 #define AppExe "ClipManager.exe"
 #define MiniExe "ClippyMini.exe"
 #define RecorderExe "rekorder\ClippyRekorder.exe"
+#define AppMutexName "Clippy.ClipManager.SingleInstance"
 #define RepoUrl "https://github.com/KevOnFire/clip-manager"
 
 [Setup]
@@ -59,9 +60,11 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 
-; Läuft Clippy noch, fragt der Installer, ob er es schließen soll (Mutex aus SingleInstance.cs).
-AppMutex=Clippy.ClipManager.SingleInstance
-CloseApplications=yes
+; Läuft Clippy noch, bittet der Installer darum, es zuzumachen (Mutex aus SingleInstance.cs).
+AppMutex={#AppMutexName}
+; Nie die Automatik von Windows: In jedem Programm, das die Aufnahme mal erfasst hat (Spiele, Snipping Tool), steckt noch eine DLL aus unserem
+; Ordner, und Windows würde all diese Programme beenden. Was gesperrt ist, macht stattdessen MakeRoom unten frei.
+CloseApplications=no
 RestartApplications=no
 
 WizardStyle=modern dark
@@ -167,6 +170,8 @@ en.TaskStartMenu=Entry in the &Start menu (so Windows search finds it too)
 de.StartNow=Clippy jetzt starten
 en.StartNow=Start Clippy now
 de.DeleteData=Sollen auch deine Einstellungen, Favoriten, Schnitte und der Zwischenspeicher gelöscht werden?%n%nDeine Clips bleiben auf jeden Fall liegen. Nimm "Nein", wenn du Clippy später wieder installieren willst.
+de.StillRunning=Clippy läuft gerade. Mach es bitte zu, geh dann zurück und klick nochmal auf "Installieren".
+en.StillRunning=Clippy is still running. Please close it, then go back and click "Install" again.
 en.DeleteData=Do you also want to delete your settings, favorites, cuts and the cache?%n%nYour clips stay in any case. Choose "No" if you want to install Clippy again later.
 
 [Tasks]
@@ -174,7 +179,7 @@ Name: "desktopicon"; Description: "{cm:TaskDesktop}"
 Name: "startmenuicon"; Description: "{cm:TaskStartMenu}"
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; BeforeInstall: MakeRoom
 
 [Icons]
 ; Bei Updates (/UPDATE) werden Verknüpfungen nicht angefasst: Wer das Desktop-Symbol gelöscht hat, bekommt es nicht wieder.
@@ -192,8 +197,14 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:StartNow}"; Flags: nowait postins
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [Code]
+const
+  // Anhängsel für Dateien, die beim Update noch jemand benutzt hat
+  OldMark = '.clippy-alt';
+
 var
-  DeleteUserData: Boolean;
+  DeleteUserData, FilesDone: Boolean;
+  // Alter Pfad und neuer Name dazu, falls das Setup abbricht
+  RenamedFrom, RenamedTo: array of String;
 
 // True, wenn der Update-Knopf im Programm den Installer gestartet hat.
 function IsUpdate: Boolean;
@@ -216,11 +227,98 @@ begin
     Exec(Recorder, '--beenden', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-// Kommt vor der Prüfung, ob Dateien gerade benutzt werden (sonst fragt Setup, ob es das Mini-Programm schließen soll)
+function IsInUse(FileName: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  try
+    Stream := TFileStream.Create(FileName, fmOpenReadWrite or fmShareDenyNone);
+    Stream.Free;
+  except
+    Result := True;
+  end;
+end;
+
+// Läuft direkt vor jeder Datei, die das Setup schreibt. Steckt die alte noch in einem anderen Programm, lässt sie sich nicht überschreiben,
+// aber umbenennen: Das andere Programm läuft einfach weiter.
+procedure MakeRoom;
+var
+  Target: String;
+  Number: Integer;
+begin
+  Target := ExpandConstant(CurrentFileName);
+  if not FileExists(Target) then
+    Exit;
+  if not IsInUse(Target) then
+    Exit;
+  Number := 1;
+  while FileExists(Target + OldMark + IntToStr(Number)) do
+    Number := Number + 1;
+  if RenameFile(Target, Target + OldMark + IntToStr(Number)) then
+  begin
+    Log('Wird noch benutzt, umbenannt: ' + Target);
+    SetArrayLength(RenamedFrom, GetArrayLength(RenamedFrom) + 1);
+    SetArrayLength(RenamedTo, GetArrayLength(RenamedFrom));
+    RenamedFrom[GetArrayLength(RenamedFrom) - 1] := Target;
+    RenamedTo[GetArrayLength(RenamedTo) - 1] := Target + OldMark + IntToStr(Number);
+  end;
+end;
+
+// Umbenannte Dateien von früher löschen. Benutzt sie immer noch jemand, klappt es beim nächsten Mal.
+procedure DeleteOldFiles(Folder: String);
+var
+  Found: TFindRec;
+begin
+  if not FindFirst(Folder + '\*', Found) then
+    Exit;
+  try
+    repeat
+      if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0 then
+      begin
+        if Pos(OldMark, Found.Name) > 0 then
+          DeleteFile(Folder + '\' + Found.Name);
+      end
+      else if (Found.Name <> '.') and (Found.Name <> '..') then
+        DeleteOldFiles(Folder + '\' + Found.Name);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    FilesDone := True;
+    DeleteOldFiles(ExpandConstant('{app}'));
+  end;
+end;
+
+// Abgebrochen: Was umbenannt wurde und jetzt fehlt, kommt zurück, sonst wäre das alte Clippy kaputt
+procedure DeinitializeSetup;
+var
+  I: Integer;
+begin
+  if FilesDone then
+    Exit;
+  for I := 0 to GetArrayLength(RenamedFrom) - 1 do
+    if not FileExists(RenamedFrom[I]) then
+      RenameFile(RenamedTo[I], RenamedFrom[I]);
+end;
+
+// Kommt, bevor die erste Datei geschrieben wird
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  StopMini;
   Result := '';
+  // Beim Start des Setups war Clippy zu, vielleicht hat es inzwischen jemand wieder aufgemacht
+  if CheckForMutexes('{#AppMutexName}') then
+  begin
+    Result := CustomMessage('StillRunning');
+    Exit;
+  end;
+  StopMini;
 end;
 
 // "Mit Adminrechten aufnehmen": Windows-Aufgabe und Kopie unter "Programme" räumt Clippy selbst weg (AdminSetup.cs), Windows fragt dafür einmal nach.
@@ -237,6 +335,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     StopMini;
+    DeleteOldFiles(ExpandConstant('{app}'));
     RemoveAdminCopy;
     // Autostart-Eintrag des Mini-Programms (ToastAutostart.cs)
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Clippy Einblendung');

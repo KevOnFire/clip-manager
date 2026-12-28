@@ -98,7 +98,7 @@ internal sealed class Settings
 
         var keys = Part(root, "hotkeys");
         ClipKey = ReadKey(keys, "clip");
-        PauseKey = ReadKey(keys, "pause");
+        PauseKey = ReadKey(keys, "pause") is { } pause && pause != ClipKey ? pause : null; // Dieselbe Taste würde bei jedem Clip auch anhalten
         NotGames = Texts(root, "notGames");
         AlwaysGames = Texts(root, "alwaysGames");
         PauseWhenObsRuns = Flag(root, "pauseWhenObsRuns", true);

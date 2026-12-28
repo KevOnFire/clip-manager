@@ -86,6 +86,8 @@ internal static partial class GameFinder
         "steam", "steamwebhelper", "EADesktop", "Battle.net", "GalaxyClient", "upc", "UbisoftConnect", "Playnite.FullscreenApp", "Playnite.DesktopApp",
         "Riot Client", "RiotClientUx", "RiotClientServices", "LeagueClient", "LeagueClientUx", "SocialClubHelper",
         "wallpaper32", "wallpaper64", "vrmonitor", "vrserver", "Soundpad", "ApplicationFrameHost",
+        // Bildschirmfotos: Beim Ausschneiden liegt ihr Fenster über dem ganzen Bildschirm
+        "SnippingTool", "ScreenClippingHost", "ScreenSketch", "ShareX", "Greenshot", "Lightshot", "Flameshot",
     };
 
     /// <summary>Zählen nie als Spiel, auch wenn sie sich nicht bei Windows angemeldet haben (z. B. ohne Installation benutzt).</summary>

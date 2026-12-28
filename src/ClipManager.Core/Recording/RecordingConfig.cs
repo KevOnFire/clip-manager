@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using ClipManager.Core.Storage;
 
 namespace ClipManager.Core.Recording;
 
@@ -67,12 +68,50 @@ public sealed class RecordingConfig
         }
     }
 
+    /// <summary>
+    /// Beim Start: Ist die Datei da, aber nicht zu verstehen, kommt sie beiseite. Sonst sähe es aus, als wäre die Aufnahme noch nie eingerichtet
+    /// worden, und beim nächsten Einrichten wären Spuren und Filter endgültig weg.
+    /// </summary>
+    /// <returns>Wo die kaputte Datei jetzt liegt, null = alles in Ordnung (oder sie lässt sich gerade gar nicht lesen).</returns>
+    public static string? PutAsideIfDamaged(string path, DateTime now)
+    {
+        try
+        {
+            if (!File.Exists(path) || IsReadable(File.ReadAllText(path)))
+            {
+                return null;
+            }
+
+            Log.Error("Die Einstellungen der Aufnahme sind kaputt");
+            return DamagedFile.PutAside(path, now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Einstellungen der Aufnahme prüfen", ex);
+            return null;
+        }
+    }
+
+    private static bool IsReadable(string json)
+    {
+        try
+        {
+            return Parse(json) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Ein <c>null</c> in der Datei zählt wie „nicht angegeben“, dann gilt der Standard.</summary>
     public static RecordingConfig? Parse(string json)
     {
         var root = JsonNode.Parse(json);
         RemoveNulls(root);
-        return root.Deserialize<RecordingConfig>(Json);
+        var config = root.Deserialize<RecordingConfig>(Json);
+        config?.Hotkeys.KeepApart();
+        return config;
     }
 
     private static void RemoveNulls(JsonNode? node)
@@ -132,6 +171,7 @@ public sealed class RecordingConfig
             (UnknownFullscreen, PauseWhenObsRuns, Clip.NameByGame) = (before.UnknownFullscreen, before.PauseWhenObsRuns, before.Clip.NameByGame);
             (OnlyWithGame, SaveGpu) = (before.OnlyWithGame, before.SaveGpu);
             Hotkeys.Pause = before.Hotkeys.Pause;
+            Hotkeys.KeepApart();
         }
 
         return this;
@@ -318,6 +358,15 @@ public sealed class RecordingHotkeys
 {
     public RecordingHotkey? Clip { get; set; }
     public RecordingHotkey? Pause { get; set; }
+
+    /// <summary>Liegt beides auf derselben Taste, würde jeder Clip die Aufnahme auch anhalten. Der Clip geht vor, die Pause verliert ihre Taste.</summary>
+    public void KeepApart()
+    {
+        if (Pause is not null && Pause.SameKeysAs(Clip))
+        {
+            Pause = null;
+        }
+    }
 }
 
 public sealed class RecordingHotkey
@@ -331,6 +380,10 @@ public sealed class RecordingHotkey
 
     /// <summary>So steht die Taste auf der Tastatur („Ü“), null = aus dem Namen.</summary>
     public string? Label { get; set; }
+
+    /// <summary>Muss man dafür dasselbe drücken? Wie die Taste beschriftet ist, spielt keine Rolle.</summary>
+    public bool SameKeysAs(RecordingHotkey? other) =>
+        other is not null && Key.Length > 0 && Key == other.Key && Ctrl == other.Ctrl && Shift == other.Shift && Alt == other.Alt && Win == other.Win;
 
     [JsonIgnore]
     public string Text => (Win ? "Windows + " : "") + Obs.ObsHotkeys.Describe(Label ?? Obs.ObsHotkeys.LabelOf(Key), Ctrl, Shift, Alt);

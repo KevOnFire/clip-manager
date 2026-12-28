@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using ClipManager.Core;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
+using ClipManager.Core.Recording;
 using ClipManager.Core.Settings;
 using ClipManager.Core.Splash;
 
@@ -441,7 +442,8 @@ public partial class App : Application
                 Settings.NewClipsSince = DateTime.UtcNow;
                 SaveSettings();
             }
-            Db = new LibraryDb(Path.Combine(DataFolder, "library.db"));
+            (Db, var damagedLibrary) = LibraryDb.OpenOrStartOver(Path.Combine(DataFolder, "library.db"), DateTime.Now);
+            var damagedRecording = RecordingConfig.PutAsideIfDamaged(RecordingConfig.DefaultPath, DateTime.Now);
 
             await Step(Tr("Zwischenspeicher vorbereiten …", "Preparing cache …"), 25);
             DefaultCacheRoot = localDir;
@@ -475,6 +477,7 @@ public partial class App : Application
             window.Show();
             window.Activate();
             splash?.BeginExit();
+            await TellDamagedAsync(damagedLibrary, damagedRecording);
         }
         catch (Exception ex)
         {
@@ -486,6 +489,28 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown();
+        }
+    }
+
+    /// <summary>Kaputte Dateien nicht verschweigen, sonst sucht man seine Favoriten und weiß nicht, warum sie weg sind.</summary>
+    private static async Task TellDamagedAsync(string? library, string? recording)
+    {
+        if (library is not null)
+        {
+            await Dialogs.InfoAsync(Tr("Bibliothek war kaputt", "Library was damaged"),
+                Tr("Deine Clips sind alle noch da. Favoriten, Schnitte, eigene Namen und Kategorien konnte Clippy aber nicht mehr lesen und fängt damit neu an.\n\n" +
+                    $"Die alte Datei ist nicht gelöscht:\n{library}",
+                    "All your clips are still there. But Clippy couldn't read your favorites, cuts, custom names and categories anymore and starts over with those.\n\n" +
+                    $"The old file wasn't deleted:\n{library}"));
+        }
+
+        if (recording is not null)
+        {
+            await Dialogs.InfoAsync(Tr("Aufnahme-Einstellungen waren kaputt", "Recording settings were damaged"),
+                Tr("Bitte richte die Aufnahme unter Einstellungen → Aufnahme neu ein, sonst fehlen dir vielleicht Clips oder Tonspuren.\n\n" +
+                    $"Die alte Datei ist nicht gelöscht:\n{recording}",
+                    "Please set up recording again under Settings → Recording, otherwise you might be missing clips or audio tracks.\n\n" +
+                    $"The old file wasn't deleted:\n{recording}"));
         }
     }
 
