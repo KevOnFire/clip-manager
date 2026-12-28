@@ -18,18 +18,18 @@ namespace ClipManager.Editor;
 /// <summary>Wohin der Clip soll: Umschalter unter dem Video im Export-Fenster.</summary>
 public enum ExportWay
 {
-    /// <summary>Direkt in einen Discord-Channel (Standard, Kev 28.12.2026).</summary>
-    Discord,
-
-    /// <summary>Auf eine Größe komprimieren, dann rausziehen, kopieren oder speichern.</summary>
+    /// <summary>Auf eine Größe komprimieren, dann rausziehen, kopieren oder speichern (Standard, Kev 28.12.2026).</summary>
     Local,
+
+    /// <summary>Direkt in einen Discord-Channel.</summary>
+    Discord,
 
     /// <summary>Hochladen und Link kopieren.</summary>
     Link,
 }
 
 /// <summary>
-/// Export-Fenster: oben das Video, darunter Discord / Lokal / Link, darunter die Optionen und Knöpfe dafür. Es gibt keinen
+/// Export-Fenster: oben das Video, darunter Lokal / Discord / Link, darunter die Optionen und Knöpfe dafür. Es gibt keinen
 /// eigenen Schritt „Exportieren“, jeder Knopf rechnet den Clip bei Bedarf selbst. Fertige Fassungen merkt sich
 /// <see cref="FinishedExports"/>, sie liegen nur im Zwischenspeicher, gespeichert wird erst auf Wunsch.
 /// </summary>

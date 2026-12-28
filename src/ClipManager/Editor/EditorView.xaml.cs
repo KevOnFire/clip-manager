@@ -1879,7 +1879,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
         SetPlaying(false);
         FlushEdits();
-        var dialog = new ExportWindow(_clip, _info, _timeline, saveMode ? ExportWay.Local : ExportWay.Discord, this, saveMode, quickReplace)
+        var dialog = new ExportWindow(_clip, _info, _timeline, ExportWay.Local, this, saveMode, quickReplace)
         {
             Owner = Window.GetWindow(this),
         };

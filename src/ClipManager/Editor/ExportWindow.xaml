@@ -17,7 +17,7 @@
     WindowCornerPreference="Round"
     WindowStartupLocation="CenterOwner">
     <ui:FluentWindow.Resources>
-        <!-- Umschalter Discord / Lokal / Link -->
+        <!-- Umschalter Lokal / Discord / Link -->
         <Style x:Key="WayTab" TargetType="RadioButton">
             <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="12,0" />
@@ -159,16 +159,16 @@
                 BorderThickness="1"
                 CornerRadius="8">
                 <StackPanel x:Name="WayTabs" Orientation="Horizontal">
-                    <RadioButton x:Name="DiscordTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon FontSize="16" Symbol="Chat24" />
-                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="Discord" />
-                        </StackPanel>
-                    </RadioButton>
                     <RadioButton x:Name="LocalTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon FontSize="16" Symbol="Desktop24" />
                             <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="{l:Tr 'Lokal', 'Local'}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="DiscordTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Symbol="Chat24" />
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="Discord" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="LinkTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
