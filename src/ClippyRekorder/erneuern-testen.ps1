@@ -15,7 +15,8 @@ function Warte([scriptblock] $bis, [int] $sekunden) {
     return $false
 }
 function Rekorder { Get-Process ClippyRekorder -ErrorAction SilentlyContinue | Select-Object -First 1 }
-function Lesen([string] $datei) { (Get-Content $datei -Raw).Trim() }
+# Beim Tauschen ist der Stand kurz weg, das ist gewollt (siehe Renewal.Swap)
+function Lesen([string] $datei) { "$(Get-Content $datei -Raw -ErrorAction SilentlyContinue)".Trim() }
 function Laeuft([string] $ordner) { (Rekorder) -and (Rekorder).Path -like "$($ordner.Replace('/', '\'))\*" -and (Get-Content "$daten/aufnahme-stand.txt" -Raw -ErrorAction SilentlyContinue) -match "pid=$((Rekorder).Id)\b" }
 function Beenden {
     [void] (Start-Process "$Programm/ClippyMini.exe" -ArgumentList '--beenden' -PassThru -Wait)
