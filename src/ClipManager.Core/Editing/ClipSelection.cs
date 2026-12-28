@@ -1,7 +1,13 @@
 namespace ClipManager.Core.Editing;
 
 /// <summary>
-/// Kurze Stelle für ein GIF: welcher Teil des Clips genommen wird. Rausgeschnittene Stellen fehlen auch im GIF,
+/// Grenzen für eine kurze Stelle: kürzeste Länge (im Original), höchste Länge (im Ergebnis) und auf wie viele Sekunden die
+/// Zeiten gerundet werden.
+/// </summary>
+public sealed record ClipSelectionLimits(double MinSeconds, double MaxSeconds, double StepSeconds);
+
+/// <summary>
+/// Kurze Stelle für ein GIF (oder mit eigenen Grenzen für einen Discord-Sound): welcher Teil des Clips genommen wird. Rausgeschnittene Stellen fehlen auch im GIF,
 /// Zeitlupe/Zeitraffer zählt mit (die Längen hier sind Längen im fertigen GIF).
 /// </summary>
 public static class ClipSelection
@@ -21,9 +27,8 @@ public static class ClipSelection
     /// <summary>Kürzer lässt sich die Stelle nicht ziehen (im Original gemessen).</summary>
     public const double MinSeconds = 0.5;
 
-    private static readonly TimeSpan Min = TimeSpan.FromSeconds(MinSeconds);
-
-    private static readonly TimeSpan Max = TimeSpan.FromSeconds(MaxSeconds);
+    /// <summary>Grenzen fürs GIF, gelten ohne andere Angabe.</summary>
+    private static readonly ClipSelectionLimits Gif = new(MinSeconds, MaxSeconds, 0.1);
 
     private static readonly TimeSpan Tenth = TimeSpan.FromMilliseconds(100);
 
@@ -33,19 +38,21 @@ public static class ClipSelection
     /// fertige GIF: ohne Rausgeschnittenes (<paramref name="kept"/>) und mit Zeitlupe/Zeitraffer.
     /// </summary>
     public static TimeRange MoveStart(
-        TimeRange range, TimeSpan start, TimeSpan first, IReadOnlyList<TimeRange>? kept = null, IReadOnlyList<SpeedRange>? speeds = null) =>
-        new(Limit(Neat(start, first, first), Later(first, EarliestStart(range.End, kept, speeds)), Later(first, range.End - Min)), range.End);
+        TimeRange range, TimeSpan start, TimeSpan first, IReadOnlyList<TimeRange>? kept = null, IReadOnlyList<SpeedRange>? speeds = null,
+        ClipSelectionLimits? limits = null) =>
+        new(Limit(Neat(start, first, first, limits), Later(first, EarliestStart(range.End, kept, speeds, limits)), Later(first, range.End - Min(limits))), range.End);
 
     /// <summary>Ende der Stelle verschieben, der Anfang bleibt (nicht hinter <paramref name="last"/>, das Ende des Clips).</summary>
     public static TimeRange MoveEnd(
-        TimeRange range, TimeSpan end, TimeSpan last, IReadOnlyList<TimeRange>? kept = null, IReadOnlyList<SpeedRange>? speeds = null) =>
-        new(range.Start, Limit(Neat(end, last, last), Earlier(last, range.Start + Min), Earlier(last, LatestEnd(range.Start, kept, speeds))));
+        TimeRange range, TimeSpan end, TimeSpan last, IReadOnlyList<TimeRange>? kept = null, IReadOnlyList<SpeedRange>? speeds = null,
+        ClipSelectionLimits? limits = null) =>
+        new(range.Start, Limit(Neat(end, last, last, limits), Earlier(last, range.Start + Min(limits)), Earlier(last, LatestEnd(range.Start, kept, speeds, limits))));
 
     /// <summary>Ganze Stelle verschieben, die Länge bleibt.</summary>
-    public static TimeRange Shift(TimeRange range, TimeSpan start, TimeSpan first, TimeSpan last)
+    public static TimeRange Shift(TimeRange range, TimeSpan start, TimeSpan first, TimeSpan last, ClipSelectionLimits? limits = null)
     {
         var length = Earlier(range.Duration, last - first);
-        var from = Limit(Neat(start, first, last - length), first, last - length);
+        var from = Limit(Neat(start, first, last - length, limits), first, last - length);
         return new TimeRange(from, from + length);
     }
 
@@ -55,58 +62,66 @@ public static class ClipSelection
     /// länger als <see cref="MaxSeconds"/>, fällt hinten etwas weg.
     /// </summary>
     public static TimeRange Fit(
-        TimeRange range, TimeSpan first, TimeSpan last, IReadOnlyList<TimeRange>? kept = null, IReadOnlyList<SpeedRange>? speeds = null)
+        TimeRange range, TimeSpan first, TimeSpan last, IReadOnlyList<TimeRange>? kept = null, IReadOnlyList<SpeedRange>? speeds = null,
+        ClipSelectionLimits? limits = null)
     {
-        var neat = new TimeRange(Neat(range.Start, first, last), Neat(range.End, first, last));
+        var min = Min(limits);
+        var neat = new TimeRange(Neat(range.Start, first, last, limits), Neat(range.End, first, last, limits));
         if (neat.Duration < Tenth)
         {
-            neat = new TimeRange(neat.Start, neat.Start + Min); // nur einen Hauch aufgezogen
+            neat = new TimeRange(neat.Start, neat.Start + min); // nur einen Hauch aufgezogen
         }
 
         var cut = new TimeRange(Limit(neat.Start, first, last), Limit(neat.End, first, last));
-        if (LatestEnd(cut.Start, kept, speeds) is var latest && cut.End > latest)
+        if (LatestEnd(cut.Start, kept, speeds, limits) is var latest && cut.End > latest)
         {
             cut = new TimeRange(cut.Start, latest);
         }
 
-        var least = Earlier(Earlier(Min, neat.Duration), last - first);
-        return cut.Duration >= least ? cut : Shift(new TimeRange(cut.Start, cut.Start + Later(least, Earlier(Min, last - first))), cut.Start, first, last);
+        var least = Earlier(Earlier(min, neat.Duration), last - first);
+        return cut.Duration >= least ? cut : Shift(new TimeRange(cut.Start, cut.Start + Later(least, Earlier(min, last - first))), cut.Start, first, last, limits);
     }
 
     /// <summary>Weiter vorne darf eine Stelle bis <paramref name="end"/> nicht anfangen, sonst wird das GIF zu lang.</summary>
-    private static TimeSpan EarliestStart(TimeSpan end, IReadOnlyList<TimeRange>? kept, IReadOnlyList<SpeedRange>? speeds)
+    private static TimeSpan EarliestStart(TimeSpan end, IReadOnlyList<TimeRange>? kept, IReadOnlyList<SpeedRange>? speeds, ClipSelectionLimits? limits)
     {
         if (kept is not { Count: > 0 })
         {
-            return end - Max;
+            return end - Max(limits);
         }
 
         var pieces = Pieces(kept, speeds);
-        var from = SpeedMap.ToOutput(pieces, end).TotalSeconds - MaxSeconds;
+        var from = SpeedMap.ToOutput(pieces, end).TotalSeconds - Max(limits).TotalSeconds;
         return from <= 0 ? TimeSpan.Zero : FromOutput(pieces, from, false);
     }
 
     /// <summary>Weiter hinten darf eine Stelle ab <paramref name="start"/> nicht aufhören, sonst wird das GIF zu lang.</summary>
-    private static TimeSpan LatestEnd(TimeSpan start, IReadOnlyList<TimeRange>? kept, IReadOnlyList<SpeedRange>? speeds)
+    private static TimeSpan LatestEnd(TimeSpan start, IReadOnlyList<TimeRange>? kept, IReadOnlyList<SpeedRange>? speeds, ClipSelectionLimits? limits)
     {
         if (kept is not { Count: > 0 })
         {
-            return start + Max;
+            return start + Max(limits);
         }
 
         var pieces = Pieces(kept, speeds);
-        var to = SpeedMap.ToOutput(pieces, start).TotalSeconds + MaxSeconds;
+        var to = SpeedMap.ToOutput(pieces, start).TotalSeconds + Max(limits).TotalSeconds;
         return to >= SpeedMap.OutputDuration(pieces).TotalSeconds ? TimeSpan.MaxValue : FromOutput(pieces, to, true);
     }
 
     /// <summary>
-    /// Auf Zehntelsekunden runden, damit Zeiten und Länge auf der Karte genau zusammenpassen. Dicht am Anfang oder Ende
+    /// Runden (GIF: Zehntelsekunden), damit Zeiten und Länge auf der Karte genau zusammenpassen. Dicht am Anfang oder Ende
     /// des Clips rastet es dort ein.
     /// </summary>
-    private static TimeSpan Neat(TimeSpan t, TimeSpan first, TimeSpan last) =>
+    private static TimeSpan Neat(TimeSpan t, TimeSpan first, TimeSpan last, ClipSelectionLimits? limits) =>
         (t - first).Duration() < Tenth / 2 ? first
         : (t - last).Duration() < Tenth / 2 ? last
-        : TimeSpan.FromMilliseconds(Math.Round(t.TotalMilliseconds / 100) * 100);
+        : TimeSpan.FromMilliseconds(Math.Round(t.TotalMilliseconds / Step(limits)) * Step(limits));
+
+    private static double Step(ClipSelectionLimits? limits) => (limits ?? Gif).StepSeconds * 1000;
+
+    private static TimeSpan Min(ClipSelectionLimits? limits) => TimeSpan.FromSeconds((limits ?? Gif).MinSeconds);
+
+    private static TimeSpan Max(ClipSelectionLimits? limits) => TimeSpan.FromSeconds((limits ?? Gif).MaxSeconds);
 
     private static TimeSpan Limit(TimeSpan value, TimeSpan lowest, TimeSpan highest) =>
         highest <= lowest ? lowest : value < lowest ? lowest : value > highest ? highest : value;
@@ -180,6 +195,10 @@ public static class ClipSelection
 
         return new TimeRange(FromOutput(pieces, from, false), FromOutput(pieces, to, true));
     }
+
+    /// <summary>Wo im Original die Stelle <paramref name="seconds"/> des Ergebnisses aus diesen Bereichen liegt.</summary>
+    public static TimeSpan OriginalAt(IReadOnlyList<TimeRange> ranges, IReadOnlyList<SpeedRange>? speeds, double seconds) =>
+        FromOutput(Pieces(ranges, speeds), seconds, false);
 
     /// <summary>
     /// Wo im Original die Stelle <paramref name="seconds"/> des fertigen Clips liegt. Genau auf einer Grenze zwischen

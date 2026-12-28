@@ -5,7 +5,7 @@ namespace ClipManager.Core.Storage;
 /// geschrieben hat, schon beendet ist (z.B. weil der Virenscanner sie gerade ansieht). Ein einziger Versuch ließ dann nach
 /// „Abbrechen“ das halbe Video liegen, deshalb wird es kurz weiter probiert.
 /// </summary>
-internal static class TempFiles
+public static class TempFiles
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
 

@@ -282,7 +282,7 @@ public static class ExportCommand
             // Lautstärke und stumme Stellen zuerst, auf der ganzen Spur (Zeiten ab dem Sprungpunkt),
             // danach in Stücke schneiden.
             // audioInput: fertig gemischter Ton (mit Plugins), Lautstärke steckt schon drin.
-            var raw = audioInput ?? $"[0:a:{edit.Index}]{AudioTrackCache.FillStart},{TrackGainFilter(edit, offset)}";
+            var raw = audioInput ?? TrackSource(edit, offset);
             sources.Add((edit.Index.ToString(CultureInfo.InvariantCulture), raw));
         }
 
@@ -316,37 +316,7 @@ public static class ExportCommand
             sb.Append(';');
             foreach (var (key, raw) in sources)
             {
-                if (n > 1)
-                {
-                    sb.Append($"{raw}asplit={n}");
-                    for (var i = 0; i < n; i++)
-                    {
-                        sb.Append($"[s{key}_{i}]");
-                    }
-
-                    sb.Append(';');
-                }
-
-                for (var i = 0; i < n; i++)
-                {
-                    var (s, e) = (pieces[i].Range.Start - offset, pieces[i].Range.End - offset);
-                    var source = n > 1 ? $"[s{key}_{i}]" : raw;
-                    sb.Append($"{source}atrim=start={F(s.TotalSeconds)}:end={F(e.TotalSeconds)},asetpts=PTS-STARTPTS{AudioSpeedFilter(pieces[i])}[a{key}_{i}];");
-                }
-
-                if (n > 1)
-                {
-                    for (var i = 0; i < n; i++)
-                    {
-                        sb.Append($"[a{key}_{i}]");
-                    }
-
-                    sb.Append($"concat=n={n}:v=0:a=1[t{key}];");
-                }
-                else
-                {
-                    sb.Append($"[a{key}_0]anull[t{key}];");
-                }
+                AppendAudioPieces(sb, key, raw, pieces, offset);
             }
 
             var keys = sources.Select(s => s.Key).Concat(finished).ToList();
@@ -367,6 +337,65 @@ public static class ExportCommand
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Nur der Ton einer Spur aus den behaltenen Bereichen (mit Zeitlupe/Zeitraffer), ohne Bild. Ergebnis heißt "[a]".
+    /// <paramref name="premixed"/>: Eingang 0 ist schon der fertige Ton (mit Plugins) und beginnt bei <paramref name="offset"/>.
+    /// </summary>
+    public static string TrackFilter(
+        IReadOnlyList<TimeRange> ranges, TimeSpan offset, TrackEdit track, IReadOnlyList<SpeedRange>? speeds, bool premixed)
+    {
+        var sb = new StringBuilder();
+        var pieces = speeds is { Count: > 0 } ? SpeedMap.Pieces(ranges, speeds) : Array.Empty<SpeedPiece>();
+        if (pieces.Count == 0)
+        {
+            pieces = ranges.Select(r => new SpeedPiece(r, 1, false)).ToList();
+        }
+
+        AppendAudioPieces(sb, "s", premixed ? "[0:a:0]" : TrackSource(track, offset), pieces, offset);
+        return sb.Append("[ts]anull[a]").ToString();
+    }
+
+    /// <summary>Eine Tonspur mit Lautstärke und stummen Stellen, noch nicht geschnitten.</summary>
+    private static string TrackSource(TrackEdit edit, TimeSpan offset) =>
+        $"[0:a:{edit.Index}]{AudioTrackCache.FillStart},{TrackGainFilter(edit, offset)}";
+
+    /// <summary>Eine Tonquelle in die Stücke schneiden, aufs Tempo bringen und wieder aneinanderhängen: Ergebnis "[t&lt;key&gt;]".</summary>
+    private static void AppendAudioPieces(StringBuilder sb, string key, string raw, IReadOnlyList<SpeedPiece> pieces, TimeSpan offset)
+    {
+        var n = pieces.Count;
+        if (n > 1)
+        {
+            sb.Append($"{raw}asplit={n}");
+            for (var i = 0; i < n; i++)
+            {
+                sb.Append($"[s{key}_{i}]");
+            }
+
+            sb.Append(';');
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var (s, e) = (pieces[i].Range.Start - offset, pieces[i].Range.End - offset);
+            var source = n > 1 ? $"[s{key}_{i}]" : raw;
+            sb.Append($"{source}atrim=start={F(s.TotalSeconds)}:end={F(e.TotalSeconds)},asetpts=PTS-STARTPTS{AudioSpeedFilter(pieces[i])}[a{key}_{i}];");
+        }
+
+        if (n > 1)
+        {
+            for (var i = 0; i < n; i++)
+            {
+                sb.Append($"[a{key}_{i}]");
+            }
+
+            sb.Append($"concat=n={n}:v=0:a=1[t{key}];");
+        }
+        else
+        {
+            sb.Append($"[a{key}_0]anull[t{key}];");
+        }
     }
 
     /// <summary>
