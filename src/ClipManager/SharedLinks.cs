@@ -105,6 +105,12 @@ internal static class SharedLinks
         }
     }
 
+    /// <summary>Text am Link-Symbol.</summary>
+    public static string CopyText => Tr("Link kopieren", "Copy link");
+
+    /// <summary>Kopiert den Link und gibt zurück, was danach kurz am Link-Symbol steht.</summary>
+    public static string CopyWithText(SharedLink link) => Copy(link) ? Tr("Kopiert ✓", "Copied ✓") : Tr("Nochmal klicken", "Click again");
+
     public static void Open(SharedLink link)
     {
         if (!ClipUploader.IsLink(link.Url))

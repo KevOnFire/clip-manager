@@ -100,6 +100,7 @@
             <!-- Video: vor dem Export ein Standbild, danach der fertige Clip zum Rausziehen (ganze Fläche) -->
             <Border
                 x:Name="DragCard"
+                HorizontalAlignment="Center"
                 Background="Black"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                 BorderThickness="2"
@@ -107,15 +108,17 @@
                 CornerRadius="10"
                 MouseLeftButtonDown="DragCard_MouseLeftButtonDown"
                 MouseMove="DragCard_MouseMove">
-                <Grid x:Name="PreviewGrid" Height="240" SizeChanged="PreviewGrid_SizeChanged">
-                    <Image x:Name="PreviewStill" IsHitTestVisible="False" Stretch="Uniform" />
+                <!-- Größe setzt FitPreview nach dem Video, damit es keine schwarzen Ränder gibt -->
+                <Grid x:Name="PreviewGrid" Width="516" Height="290" SizeChanged="PreviewGrid_SizeChanged">
+                    <Image x:Name="PreviewStill" IsHitTestVisible="False" Stretch="UniformToFill" />
                     <MediaElement
                         x:Name="PreviewPlayer"
                         IsHitTestVisible="False"
                         IsMuted="True"
                         LoadedBehavior="Manual"
                         MediaEnded="PreviewPlayer_MediaEnded"
-                        Stretch="Uniform"
+                        MediaOpened="PreviewPlayer_MediaOpened"
+                        Stretch="UniformToFill"
                         UnloadedBehavior="Close"
                         Visibility="Collapsed" />
 

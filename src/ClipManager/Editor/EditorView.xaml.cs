@@ -49,6 +49,12 @@ public partial class EditorView : System.Windows.Controls.UserControl
         ClipTitle.Text = App.Db.GetDisplayName(clip.Path) ?? clip.Name;
         _isFavorite = App.Db.GetFavorites().Contains(clip.Path);
         ShowFavorite();
+        Loaded += (_, _) =>
+        {
+            SharedLinks.Changed += OnLinksChanged;
+            ShowLink();
+        };
+        Unloaded += (_, _) => SharedLinks.Changed -= OnLinksChanged;
 
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(25) };
         _timer.Tick += Timer_Tick;
@@ -1611,6 +1617,25 @@ public partial class EditorView : System.Windows.Controls.UserControl
     private void SetIn_Click(object sender, RoutedEventArgs e) => _timeline?.SetIn(Position);
 
     private void SetOut_Click(object sender, RoutedEventArgs e) => _timeline?.SetOut(Position);
+
+    private void OnLinksChanged(object? sender, EventArgs e) => ShowLink();
+
+    /// <summary>Link-Symbol neben dem Namen, wenn der Clip online ist.</summary>
+    private void ShowLink() =>
+        LinkButton.Visibility = SharedLinks.For(_clip.Path) != null ? Visibility.Visible : Visibility.Collapsed;
+
+    private async void Link_Click(object sender, RoutedEventArgs e)
+    {
+        if (SharedLinks.For(_clip.Path) is not { } link)
+        {
+            ShowLink(); // gerade abgelaufen
+            return;
+        }
+
+        LinkButton.Tag = SharedLinks.CopyWithText(link);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        LinkButton.Tag = SharedLinks.CopyText;
+    }
 
     private void Cut_Click(object sender, RoutedEventArgs e) => TimelineView.CutMode = !TimelineView.CutMode;
 

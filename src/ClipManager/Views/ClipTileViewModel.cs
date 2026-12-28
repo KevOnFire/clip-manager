@@ -162,7 +162,7 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
     /// <summary>Text neben dem Link-Symbol, solange die Maus darauf ist (null = „Link kopieren“).</summary>
     public string? LinkText
     {
-        get => _linkText ?? Tr("Link kopieren", "Copy link");
+        get => _linkText ?? SharedLinks.CopyText;
         set
         {
             _linkText = value;

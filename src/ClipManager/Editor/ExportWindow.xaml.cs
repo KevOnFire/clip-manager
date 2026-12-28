@@ -48,6 +48,10 @@ public partial class ExportWindow : FluentWindow
     private readonly bool _saveMode;
     private readonly bool _quickReplace;
     private readonly FinishedExports _finished = new();
+    /// <summary>Platz für das Video: Fensterbreite ohne Abstand und Rahmen, Hochformat darf das Fenster nicht zu hoch machen.</summary>
+    private const double PreviewMaxWidth = 516;
+    private const double PreviewMaxHeight = 380;
+
     private MediaInfo? _info;
     private VideoEncoder _encoder = VideoEncoder.Cpu;
     private CancellationTokenSource? _cts;
@@ -85,6 +89,7 @@ public partial class ExportWindow : FluentWindow
         InitializeComponent();
         _clip = clip;
         _info = info;
+        FitPreview(info?.Width ?? 0, info?.Height ?? 0);
         _timeline = timeline;
         _editor = editor;
         _ranges = timeline.KeptRanges;
@@ -568,7 +573,12 @@ public partial class ExportWindow : FluentWindow
             var file = await App.Thumbnails.GetOrCreateAsync(ffmpeg, _clip, _timeline.Duration, _progressClipCts.Token, at);
             if (file != null)
             {
-                PreviewStill.Source = await ThumbnailImages.LoadAsync(_clip, file, at);
+                var still = await ThumbnailImages.LoadAsync(_clip, file, at);
+                PreviewStill.Source = still;
+                if (still != null && _shown == null)
+                {
+                    FitPreview(still.Width, still.Height);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -617,6 +627,18 @@ public partial class ExportWindow : FluentWindow
         PreviewPlayer.Close();
         PreviewPlayer.Source = null;
         _shown = null;
+    }
+
+    /// <summary>Rahmen genau so groß wie das Bild, sonst blieben schwarze Ränder (Kev, 28.12.2026).</summary>
+    private void FitPreview(double width, double height) =>
+        (PreviewGrid.Width, PreviewGrid.Height) = FrameFit.Inside(width, height, PreviewMaxWidth, PreviewMaxHeight);
+
+    private void PreviewPlayer_MediaOpened(object sender, RoutedEventArgs e)
+    {
+        if (PreviewPlayer is { NaturalVideoWidth: > 0, NaturalVideoHeight: > 0 })
+        {
+            FitPreview(PreviewPlayer.NaturalVideoWidth, PreviewPlayer.NaturalVideoHeight);
+        }
     }
 
     // Inhalt an den runden Ecken abschneiden (ClipToBounds schneidet nur eckig, das Video ragte über den Rand).

@@ -186,12 +186,35 @@
                     <ui:SymbolIcon x:Name="FavoriteIcon" Symbol="Star24" />
                 </ui:Button>
             </StackPanel>
-            <TextBlock
-                x:Name="ClipTitle"
-                VerticalAlignment="Center"
-                FontSize="18"
-                FontWeight="SemiBold"
-                TextTrimming="CharacterEllipsis" />
+            <Grid HorizontalAlignment="Left">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="ClipTitle"
+                    VerticalAlignment="Center"
+                    FontSize="18"
+                    FontWeight="SemiBold"
+                    TextTrimming="CharacterEllipsis" />
+                <Button
+                    x:Name="LinkButton"
+                    Grid.Column="1"
+                    Margin="12,0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{l:Tr 'Link kopieren', 'Copy link'}"
+                    Click="Link_Click"
+                    Cursor="Hand"
+                    Focusable="False"
+                    Style="{StaticResource LinkPillButton}"
+                    Tag="{l:Tr 'Link kopieren', 'Copy link'}"
+                    ToolTip="{l:Tr 'Dieser Clip ist online. Klick kopiert den Link.', 'This clip is online. Click copies the link.'}"
+                    Visibility="Collapsed">
+                    <Button.LayoutTransform>
+                        <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                    </Button.LayoutTransform>
+                </Button>
+            </Grid>
         </DockPanel>
 
         <!-- Video -->

@@ -96,7 +96,7 @@ public partial class LibraryView
             return;
         }
 
-        tile.LinkText = SharedLinks.Copy(link) ? Tr("Kopiert ✓", "Copied ✓") : Tr("Nochmal klicken", "Click again");
+        tile.LinkText = SharedLinks.CopyWithText(link);
         await Task.Delay(TimeSpan.FromSeconds(2));
         tile.LinkText = null;
     }
