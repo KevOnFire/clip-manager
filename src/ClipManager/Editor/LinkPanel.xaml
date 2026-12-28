@@ -1,0 +1,94 @@
+<UserControl
+    x:Class="ClipManager.Editor.LinkPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Border
+        Padding="14,12"
+        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+        CornerRadius="6">
+        <StackPanel>
+            <!-- Dauer und Qualität -->
+            <StackPanel x:Name="ChoosePanel">
+                <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="Wie lange soll der Link gehen?" />
+                <WrapPanel x:Name="HourChips" />
+                <TextBlock
+                    x:Name="HourHint"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <StackPanel x:Name="QualityPanel" Margin="0,10,0,0">
+                    <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="Qualität" />
+                    <WrapPanel x:Name="QualityChips" />
+                </StackPanel>
+                <ui:Button
+                    Margin="0,8,0,0"
+                    Appearance="Primary"
+                    Click="Start_Click"
+                    Content="Hochladen und Link kopieren"
+                    Icon="{ui:SymbolIcon ArrowUpload24}" />
+            </StackPanel>
+
+            <!-- Nur beim ersten Mal -->
+            <StackPanel x:Name="NoticePanel" Visibility="Collapsed">
+                <TextBlock FontWeight="SemiBold" Text="Kurz vorab, das kommt nur beim ersten Mal" />
+                <TextBlock
+                    Margin="0,8,0,0"
+                    Text="Der Clip landet bei Catbox, einem fremden Gratis-Dienst. Jeder mit dem Link kann ihn anschauen und speichern. Catbox merkt sich dazu deine IP-Adresse."
+                    TextWrapping="Wrap" />
+                <TextBlock x:Name="NoticeHint" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <WrapPanel Margin="0,12,0,0">
+                    <ui:Button
+                        x:Name="AcceptButton"
+                        Margin="0,0,8,0"
+                        Appearance="Primary"
+                        Click="Accept_Click"
+                        Content="Verstanden, hochladen" />
+                    <ui:Button Click="Back_Click" Content="Abbrechen" />
+                </WrapPanel>
+            </StackPanel>
+
+            <!-- Fertig -->
+            <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
+                <TextBlock
+                    x:Name="ResultTitle"
+                    FontSize="16"
+                    FontWeight="SemiBold"
+                    Foreground="#FF4CD07D"
+                    TextWrapping="Wrap" />
+                <ui:TextBox
+                    x:Name="LinkBox"
+                    Margin="0,10,0,0"
+                    AutomationProperties.Name="Link zum Clip"
+                    ClearButtonEnabled="False"
+                    IsReadOnly="True" />
+                <TextBlock
+                    x:Name="LifeText"
+                    Margin="0,8,0,0"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <WrapPanel Margin="0,10,0,-8">
+                    <ui:Button
+                        Margin="0,0,8,8"
+                        Click="Copy_Click"
+                        Content="Nochmal kopieren"
+                        Icon="{ui:SymbolIcon Copy24}" />
+                    <ui:Button
+                        Margin="0,0,8,8"
+                        Click="Open_Click"
+                        Content="Im Browser öffnen"
+                        Icon="{ui:SymbolIcon Open24}" />
+                    <ui:Button Margin="0,0,8,8" Click="Back_Click" Content="Neuen Link erstellen" />
+                </WrapPanel>
+            </StackPanel>
+
+            <TextBlock
+                x:Name="ErrorText"
+                Margin="0,10,0,0"
+                Foreground="#FFFFB454"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </StackPanel>
+    </Border>
+</UserControl>

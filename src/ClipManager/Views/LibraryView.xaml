@@ -45,6 +45,12 @@
                 </MenuItem.Icon>
                 <MenuItem Header="…" IsEnabled="False" />
             </MenuItem>
+            <MenuItem Header="Link erstellen" SubmenuOpened="MenuLink_SubmenuOpened">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="Link24" />
+                </MenuItem.Icon>
+                <MenuItem Header="…" IsEnabled="False" />
+            </MenuItem>
             <MenuItem Click="MenuCopy_Click" Header="Kopie erstellen">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Copy24" />

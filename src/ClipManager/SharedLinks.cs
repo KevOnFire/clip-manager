@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using ClipManager.Core;
+using ClipManager.Core.Discord;
+using ClipManager.Core.Share;
+
+namespace ClipManager;
+
+/// <summary>Hochgeladene Clips („Deine Links“): merken, kopieren, öffnen.</summary>
+internal static class SharedLinks
+{
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private static readonly Lazy<ClipUploader> LazyUploader = new(() => new ClipUploader(DiscordSender.CreateClient()));
+
+    public static ClipUploader Uploader => LazyUploader.Value;
+
+    /// <summary>Alle Links, die noch gehen, neueste zuerst.</summary>
+    public static IReadOnlyList<SharedLink> Current()
+    {
+        if (SharedLink.RemoveExpired(App.Settings.SharedLinks, DateTimeOffset.Now))
+        {
+            Save();
+        }
+
+        return App.Settings.SharedLinks;
+    }
+
+    public static SharedLink Add(string url, string name, long bytes, int hours)
+    {
+        var link = new SharedLink
+        {
+            Url = url,
+            Name = name,
+            Bytes = bytes,
+            Expires = hours == ClipUploader.Forever ? null : DateTimeOffset.Now.AddHours(hours),
+        };
+        App.Settings.SharedLinks.Insert(0, link);
+        Save();
+        return link;
+    }
+
+    /// <summary>Nur aus der Liste nehmen, online bleibt der Clip.</summary>
+    public static void Remove(SharedLink link)
+    {
+        App.Settings.SharedLinks.Remove(link);
+        Save();
+    }
+
+    public static void Save()
+    {
+        try
+        {
+            App.SaveSettings();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Einstellungen konnten nicht gespeichert werden", ex);
+        }
+    }
+
+    /// <summary>„geht bis 31.12. um 13:45 Uhr“ oder „geht für immer“.</summary>
+    public static string LifeText(SharedLink link) =>
+        link.Expires is { } end ? $"geht bis {end.ToLocalTime().ToString("dd.MM. 'um' HH:mm", German)} Uhr" : "geht für immer";
+
+    public static string SizeText(double bytes)
+    {
+        var mb = bytes / (1024 * 1024);
+        return mb.ToString(mb < 100 ? "0.0" : "0", German) + " MB";
+    }
+
+    /// <summary>False, wenn ein anderes Programm die Zwischenablage gerade festhält.</summary>
+    public static bool Copy(SharedLink link)
+    {
+        try
+        {
+            Clipboard.SetText(link.Url);
+            return true;
+        }
+        catch (Exception ex) when (ex is ExternalException)
+        {
+            Log.Error("Link konnte nicht kopiert werden", ex);
+            return false;
+        }
+    }
+
+    public static void Open(SharedLink link)
+    {
+        if (!ClipUploader.IsLink(link.Url))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(link.Url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Browser ließ sich nicht öffnen", ex);
+        }
+    }
+}

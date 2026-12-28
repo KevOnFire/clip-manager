@@ -46,6 +46,7 @@ public partial class ExportWindow : FluentWindow
     /// <param name="editor">Editor, in dem der Clip offen ist (null = direkt aus der Bibliothek).</param>
     /// <param name="discord">Fenster „In Discord senden“: Channel wählen, exportieren und hochladen in einem Schritt.</param>
     /// <param name="sendTo">Channel, an den ohne weitere Nachfrage gleich gesendet wird.</param>
+    /// <param name="linkHours">Fenster „Link erstellen“: in voller Qualität fertig machen, hochladen, so viele Stunden gültig (0 = für immer).</param>
     public ExportWindow(
         ClipFile clip,
         MediaInfo? info,
@@ -54,7 +55,8 @@ public partial class ExportWindow : FluentWindow
         EditorView? editor,
         bool quickReplace = false,
         bool discord = false,
-        DiscordChannel? sendTo = null)
+        DiscordChannel? sendTo = null,
+        int? linkHours = null)
     {
         InitializeComponent();
         _clip = clip;
@@ -103,6 +105,9 @@ public partial class ExportWindow : FluentWindow
         DoneSend.SelectionChanged += (_, _) => UpdateSendButton();
         UpdateSendButton();
 
+        _linkOnly = linkHours != null;
+        SetupLink(linkHours);
+
         _quickReplace = quickReplace;
         if (quickReplace)
         {
@@ -133,6 +138,17 @@ public partial class ExportWindow : FluentWindow
             else if (sendTo != null && _prepared)
             {
                 await ExportAndSendAsync(SetupSend);
+            }
+            else if (_linkOnly)
+            {
+                if (_prepared)
+                {
+                    LinkPanel.Start();
+                }
+                else
+                {
+                    LinkPanel.ShowChoose(PlanText.Text);
+                }
             }
         };
         // Sonst hält FFmpeg den Clip noch fest und man kann ihn nicht gleich löschen
@@ -297,8 +313,9 @@ public partial class ExportWindow : FluentWindow
     }
 
     /// <param name="sendLimitMb">Export fürs direkte Senden mit diesem Limit: klappt er, wird nicht erst „Fertig!“ gezeigt.</param>
+    /// <param name="extra">Zusätzliche Fassung nur für einen Link: <paramref name="sendLimitMb"/> gilt genau so, null = volle Qualität.</param>
     /// <returns>True, wenn der Clip fertig ist und ins Limit passt.</returns>
-    private async Task<bool> RunExportAsync(double? sendLimitMb = null)
+    private async Task<bool> RunExportAsync(double? sendLimitMb = null, bool extra = false)
     {
         var ffmpeg = App.LocateFfmpeg();
         if (ffmpeg == null)
@@ -306,10 +323,11 @@ public partial class ExportWindow : FluentWindow
             return false;
         }
 
-        var limit = sendLimitMb ?? LimitMb;
+        var limit = extra ? sendLimitMb : sendLimitMb ?? LimitMb;
+        var sending = extra || sendLimitMb != null;
 
         // Ziel für den nächsten Export merken (nur beim Exportieren; Speichern/Schnellspeichern ist immer volle Qualität).
-        if (!_discord && sendLimitMb == null && !_saveMode && !_quickReplace && TargetCombo.SelectedItem is TargetItem chosen)
+        if (!_discord && !sending && !_saveMode && !_quickReplace && TargetCombo.SelectedItem is TargetItem chosen)
         {
             App.Settings.RememberExportTarget(chosen.Tier);
             App.SaveSettings();
@@ -330,7 +348,7 @@ public partial class ExportWindow : FluentWindow
         // Schon ein fertiger Clip da (fürs Senden kleiner machen): bei Fehlern zurück zu dem, sonst zu den Einstellungen.
         FrameworkElement back = _outputPath != null ? DonePanel : SetupPanel;
         StopPreview();
-        SetupPanel.Visibility = DonePanel.Visibility = SentPanel.Visibility = Visibility.Collapsed;
+        SetupPanel.Visibility = DonePanel.Visibility = SentPanel.Visibility = LinkHost.Visibility = Visibility.Collapsed;
         ProgressBarControl.Value = 0;
         ProgressPanel.Visibility = Visibility.Visible;
         _ = ShowClipInProgressAsync(ffmpeg.Ffmpeg);
@@ -464,7 +482,12 @@ public partial class ExportWindow : FluentWindow
             DoneText.Text += " · Zum Speichern unten wählen, wohin.";
         }
         FileNameText.Text = Path.GetFileName(_outputPath);
-        if (sendLimitMb == null || !result.Success)
+        if (!sending)
+        {
+            _exportIsFull = limit == null;
+        }
+
+        if (!sending || (!extra && !result.Success))
         {
             ShowDone();
         }
@@ -480,7 +503,12 @@ public partial class ExportWindow : FluentWindow
         void ShowAgain()
         {
             ProgressPanel.Visibility = Visibility.Collapsed;
-            if (back == DonePanel)
+            if (_linkOnly)
+            {
+                LinkHost.Visibility = Visibility.Visible;
+                LinkPanel.ShowChoose();
+            }
+            else if (back == DonePanel)
             {
                 ShowDone();
             }
@@ -494,6 +522,7 @@ public partial class ExportWindow : FluentWindow
     private void ShowDone()
     {
         DonePanel.Visibility = Visibility.Visible;
+        UpdateLinkSizes();
         StartPreview();
     }
 

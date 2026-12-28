@@ -174,6 +174,7 @@ public partial class SettingsView : UserControl
             ShowTiers();
             DiscordNameBox.Text = s.DiscordName ?? string.Empty;
             FillDiscordChannels();
+            FillLinks();
             _obsTracks.Refresh();
             RecordingPage.Refresh();
             ShowObs();
@@ -232,6 +233,40 @@ public partial class SettingsView : UserControl
             details.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             row.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, details } });
             DiscordList.Children.Add(new Border { Style = (Style)FindResource("PathBox"), Child = row });
+        }
+    }
+
+    /// <summary>Hochgeladene Clips mit „Kopieren“, „Im Browser öffnen“ und „Aus der Liste nehmen“.</summary>
+    private void FillLinks()
+    {
+        LinkList.Children.Clear();
+        var links = SharedLinks.Current();
+        LinkListEmpty.Visibility = links.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var link in links)
+        {
+            var details = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Text = $"{SharedLinks.SizeText(link.Bytes)} · {SharedLinks.LifeText(link)}" };
+            details.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            var remove = ChannelButton("Aus der Liste nehmen (der Clip bleibt online)", Wpf.Ui.Controls.SymbolRegular.Dismiss24);
+            remove.Click += (_, _) =>
+            {
+                SharedLinks.Remove(link);
+                FillLinks();
+            };
+            var open = ChannelButton("Im Browser öffnen", Wpf.Ui.Controls.SymbolRegular.Open24);
+            open.Click += (_, _) => SharedLinks.Open(link);
+            var copy = ChannelButton("Link kopieren", Wpf.Ui.Controls.SymbolRegular.Copy24);
+            copy.Click += (_, _) => details.Text = SharedLinks.Copy(link) ? "Link ist kopiert" : "Kopieren hat nicht geklappt, versuch es nochmal";
+            var row = new DockPanel();
+            foreach (var button in new[] { remove, open, copy })
+            {
+                DockPanel.SetDock(button, Dock.Right);
+                row.Children.Add(button);
+            }
+
+            var name = new TextBlock { Text = link.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            row.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, details } });
+            LinkList.Children.Add(new Border { Style = (Style)FindResource("PathBox"), Child = row });
         }
     }
 
