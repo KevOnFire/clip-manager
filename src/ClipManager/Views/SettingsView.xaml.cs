@@ -835,6 +835,7 @@ public partial class SettingsView : UserControl
     {
         GpuEncoderState.Available => Tr("✓ Bereit", "✓ Ready"),
         GpuEncoderState.Unavailable => Tr("Nicht gefunden", "Not found"),
+        GpuEncoderState.DriverTooOld => Tr("Treiber zu alt, bitte aktualisieren", "Driver too old, please update"),
         _ => Tr("Nicht in diesem FFmpeg", "Not in this FFmpeg"),
     };
 
