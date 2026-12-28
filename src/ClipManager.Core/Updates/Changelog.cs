@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace ClipManager.Core.Updates;
 
 /// <summary>Ein Eintrag im Changelog: Version, Datum und was sich geändert hat (Zeilen, "• " = Aufzählung).</summary>
@@ -8,7 +10,7 @@ public sealed record ChangelogEntry(Version Version, bool IsBeta, DateTimeOffset
 /// der PR-Beschreibung (setzt der Workflow beim Release), ältere Releases haben nur
 /// "Merge pull request #… from …" + PR-Titel, daraus wird der Titel genommen.
 /// </summary>
-public static class Changelog
+public static partial class Changelog
 {
     /// <summary>
     /// Was ist neu seit <paramref name="from"/> bis einschließlich <paramref name="to"/> (neueste zuerst)?
@@ -50,7 +52,7 @@ public static class Changelog
             return lines;
         }
 
-        foreach (var raw in notes.Replace("\r", "").Split('\n'))
+        foreach (var raw in InLanguage(notes.Replace("\r", "")).Split('\n'))
         {
             var line = raw.Trim();
             if (line.Length == 0
@@ -85,4 +87,17 @@ public static class Changelog
 
         return lines;
     }
+
+    /// <summary>
+    /// Steht im Changelog unten „### English“, kommt danach derselbe Text auf Englisch: Jeder sieht nur seine Sprache.
+    /// Ohne den Teil (alle Versionen bis Dezember 2026) bleibt es bei Deutsch.
+    /// </summary>
+    private static string InLanguage(string notes)
+    {
+        var heading = EnglishHeading().Match(notes);
+        return !heading.Success ? notes : Translation.English ? notes[(heading.Index + heading.Length)..] : notes[..heading.Index];
+    }
+
+    [GeneratedRegex(@"^###\s*English\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex EnglishHeading();
 }

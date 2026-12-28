@@ -161,7 +161,7 @@ public partial class RecordingPage : UserControl
         StatusTitle.Text = status.IsRunning ? status.Headline : Tr("Aufnahme startet …", "Recording is starting …");
         StatusIcon.Content = status.Game.Length > 0 ? Views.GameIcons.Get(status.Game) : null;
         RingText.Text = Time(buffered);
-        RingOf.Text = Tr("von ", "from ") + Time(seconds);
+        RingOf.Text = Tr("von ", "of ") + Time(seconds);
         Ring.Data = Arc(status.Fill(now));
         var key = Config.Hotkeys.Clip is { Key.Length: > 0 } hotkey ? hotkey.Text : null;
         StatusSub.Text = status.State switch

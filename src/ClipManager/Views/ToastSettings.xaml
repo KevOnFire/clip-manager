@@ -448,7 +448,7 @@
                                 SelectionChanged="Monitor_Changed" />
                         </DockPanel>
                         <DockPanel Style="{StaticResource Row}">
-                            <TextBlock Style="{StaticResource Label}" Text="{l:Tr 'Abstand', 'Step'}" />
+                            <TextBlock Style="{StaticResource Label}" Text="{l:Tr 'Abstand', 'Margin'}" />
                             <TextBlock x:Name="MarginText" Style="{StaticResource ValueText}" />
                             <Slider
                                 x:Name="MarginSlider"

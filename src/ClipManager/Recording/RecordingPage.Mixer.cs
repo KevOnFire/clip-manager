@@ -207,7 +207,7 @@ public partial class RecordingPage
             Width = AddWidth, MinHeight = 90, Margin = new Thickness(0, 0, 10, 10), VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
             ToolTip = Tr("Mikro, PC-Ton oder ein Programm dazunehmen", "Add a mic, PC audio or a program"),
         };
-        button.Content = new TextBlock { Text = Tr("+\nTonquelle", "+\nAudio source"), TextAlignment = TextAlignment.Center };
+        button.Content = new TextBlock { Text = Tr("+\nTonquelle", "+\nAudio"), TextAlignment = TextAlignment.Center };
         button.Click += async (_, _) => await AddSourceMenuAsync(button);
         return button;
     }

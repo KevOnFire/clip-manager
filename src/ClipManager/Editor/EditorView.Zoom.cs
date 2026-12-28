@@ -583,7 +583,7 @@ public partial class EditorView
     private static string ZoomTimeLabel(double seconds)
     {
         var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        return $"{(int)t.TotalMinutes}:{t.Seconds:00},{t.Milliseconds / 100}";
+        return $"{(int)t.TotalMinutes}:{t.Seconds:00}{Tr(",", ".")}{t.Milliseconds / 100}";
     }
 
     private bool _zoomCardQueued;

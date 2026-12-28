@@ -50,6 +50,10 @@ public sealed class EnglishTests : IDisposable
         Assert.Equal(new DateOnly(2026, month, day), DateJump.Parse(text, Today, monthFirst)?.From);
 
     [Fact]
+    public void Changelog_ShowsEnglishPart() =>
+        Assert.Equal(["• New: English"], Updates.Changelog.CleanNotes("- Neu: Englisch\r\n\r\n### English\r\n- New: English"));
+
+    [Fact]
     public void PopUp_GetsEnglishDefaultText()
     {
         Assert.Equal("Clip saved", ToastConfig.DefaultText);
@@ -101,6 +105,13 @@ public sealed class TranslationTests
     [InlineData("samstag", 2026, 12, 26)]
     public void Dates_CanBeTypedInBothLanguages(string text, int year, int month, int day) =>
         Assert.Equal(new DateOnly(year, month, day), DateJump.Parse(text, Today)?.From);
+
+    [Fact]
+    public void Changelog_HidesEnglishPartInGerman()
+    {
+        Assert.Equal(["• Neu: Englisch"], Updates.Changelog.CleanNotes("- Neu: Englisch\n\n### English\n- New: English"));
+        Assert.Equal(["• Neu: Englisch"], Updates.Changelog.CleanNotes("- Neu: Englisch"));
+    }
 
     // ---------- Vergessene Texte finden ----------
 
