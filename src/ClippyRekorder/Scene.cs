@@ -280,6 +280,7 @@ internal sealed class Scene : IDisposable
             Obs.obs_sceneitem_remove(_gameWindowItem);
             Obs.obs_source_release(_gameWindow);
             (_gameWindow, _gameWindowItem, _gameWindowSeen) = (0, 0, false);
+            WaitUntilGone();
         }
     }
 
@@ -352,6 +353,17 @@ internal sealed class Scene : IDisposable
         (Game, _monitor, _gameItem, _monitorItem) = (0, 0, 0, 0);
 
         // Ohne Warten hält der alte Spiel-Haken das Spiel noch fest, und der neue kommt nicht dran
+        WaitUntilGone();
+    }
+
+    /// <summary>
+    /// Wartet, bis OBS die Quellen wirklich losgelassen hat. Stellt man vorher die Bildrate um, baut OBS die Aufnahme eines Fensters neu auf,
+    /// das es vielleicht schon nicht mehr gibt (Spiel gerade beendet), und kann dabei abstürzen.
+    /// </summary>
+    private static void WaitUntilGone()
+    {
+        // Das Aufräumen reiht in OBS noch einen Schritt auf dem Bild-Thread ein, erst das zweite Warten schließt ihn mit ein
+        Obs.obs_wait_for_destroy_queue();
         Obs.obs_wait_for_destroy_queue();
     }
 }

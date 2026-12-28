@@ -34,6 +34,14 @@ function Stand([string] $was) {
     try { foreach ($z in Get-Content $stand -Encoding utf8) { if ($z.StartsWith("$was=")) { return $z.Substring($was.Length + 1) } } } catch { }
     return ''
 }
+# Bricht der Test ab oder schlägt etwas fehl, steht der Grund gleich im Protokoll des Workflows
+function Ursache {
+    Get-ChildItem (Split-Path $protokoll) -Filter 'protokoll*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 2 |
+        ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 120 | Write-Host }
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting' } -MaxEvents 6 -ErrorAction SilentlyContinue |
+        ForEach-Object { Write-Host "--- $($_.TimeCreated) $($_.Message)" }
+}
+trap { Ursache; break }
 function Rekorder { Get-Process ClippyRekorder -ErrorAction SilentlyContinue | Select-Object -First 1 }
 
 Add-Type -Namespace Test -Name Fenster -MemberDefinition @'
