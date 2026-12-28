@@ -153,6 +153,33 @@ public class ClipUploaderTests
     }
 
     [Fact]
+    public void OnlyForever_CanBeChosenRightNow()
+    {
+        Assert.Equal(new[] { ClipUploader.Forever }, ClipUploader.Hours.Where(ClipUploader.IsAvailable));
+        Assert.All(ClipUploader.Hours.Append(5), h => Assert.Equal(ClipUploader.Forever, ClipUploader.Selectable(h)));
+    }
+
+    [Fact]
+    public void For_FindsNewestLinkOfTheClip()
+    {
+        var links = new List<SharedLink>
+        {
+            new() { Url = Files, Name = "Clip", Path = "/clips/Clip.mp4" },
+            new() { Url = Litter, Name = "Clip", Path = "/clips/Clip.mp4" },
+            new() { Url = Litter, Name = "Alt" }, // von früher, ohne Pfad
+        };
+        Assert.Same(links[0], SharedLink.For(links, "/CLIPS/clip.mp4"));
+        Assert.Null(SharedLink.For(links, "/andere/Clip.mp4"));
+        Assert.Same(links[2], SharedLink.For(links, "/clips/Alt.mkv"));
+        Assert.Null(SharedLink.For(links, "/clips/Neu.mp4"));
+
+        Assert.True(SharedLink.MovePath(links, "/clips/Alt.mkv", "/clips/Neu.mp4"));
+        Assert.Same(links[2], SharedLink.For(links, "/clips/Neu.mp4"));
+        Assert.Null(SharedLink.For(links, "/clips/Alt.mkv"));
+        Assert.False(SharedLink.MovePath(links, "/clips/fehlt.mp4", "/clips/x.mp4"));
+    }
+
+    [Fact]
     public void Settings_RememberLinks()
     {
         using var dir = new TempDir();

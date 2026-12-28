@@ -181,6 +181,43 @@
 
         <!-- Glas-Pinsel und Knopf-Stile kommen aus Views/GlassStyles.xaml (App-weit) -->
 
+        <!-- Link-Symbol der Kachel: klein wie die Schere, mit der Maus darauf klappt „Link kopieren“ auf -->
+        <Style x:Key="TileLinkButton" TargetType="Button">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Pill"
+                            Padding="6,2"
+                            Background="#99000000"
+                            CornerRadius="8">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon
+                                    FontSize="12"
+                                    Foreground="#FF7CC4FF"
+                                    Symbol="Link24" />
+                                <TextBlock
+                                    x:Name="Text"
+                                    Margin="5,0,1,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="White"
+                                    Text="{TemplateBinding Tag}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="#E6000000" />
+                                <Setter TargetName="Text" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="TileTemplate" DataType="{x:Type local:ClipTileViewModel}">
             <Grid
                 x:Name="TileRoot"
@@ -219,7 +256,7 @@
                             Symbol="VideoClip24" />
                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
 
-                        <!-- Oben links: "NEU" (noch nicht angeschaut) und Schere (Schnitte gespeichert) -->
+                        <!-- Oben links: "NEU" (noch nicht angeschaut), Schere (Schnitte gespeichert) und Link (ist online) -->
                         <StackPanel
                             Margin="8"
                             HorizontalAlignment="Left"
@@ -239,6 +276,7 @@
                                     Text="{l:Tr 'NEU', 'NEW'}" />
                             </Border>
                             <Border
+                                Margin="0,0,5,0"
                                 Padding="6,2"
                                 Background="#99000000"
                                 CornerRadius="8"
@@ -249,6 +287,15 @@
                                     Foreground="#FFFFC83D"
                                     Symbol="Cut24" />
                             </Border>
+                            <Button
+                                AutomationProperties.Name="{l:Tr 'Link kopieren', 'Copy link'}"
+                                Click="TileLink_Click"
+                                Cursor="Hand"
+                                Focusable="False"
+                                Style="{StaticResource TileLinkButton}"
+                                Tag="{Binding LinkText}"
+                                ToolTip="{l:Tr 'Dieser Clip ist online. Klick kopiert den Link.', 'This clip is online. Click copies the link.'}"
+                                Visibility="{Binding HasLink, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
 
                         <!-- Dauer oben rechts -->

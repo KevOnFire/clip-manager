@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using ClipManager.Core;
@@ -14,6 +15,9 @@ internal static class SharedLinks
 
     public static ClipUploader Uploader => LazyUploader.Value;
 
+    /// <summary>Link dazugekommen, weg oder umgezogen (für die Symbole auf den Kacheln).</summary>
+    public static event EventHandler? Changed;
+
     /// <summary>Alle Links, die noch gehen, neueste zuerst.</summary>
     public static IReadOnlyList<SharedLink> Current()
     {
@@ -25,17 +29,32 @@ internal static class SharedLinks
         return App.Settings.SharedLinks;
     }
 
-    public static SharedLink Add(string url, string name, long bytes, int hours)
+    /// <summary>Der neueste Link dieses Clips, der noch geht, sonst null.</summary>
+    public static SharedLink? For(string clipPath) => SharedLink.For(Current(), clipPath);
+
+    /// <summary>Clip heißt jetzt anders, sein Link bleibt dran.</summary>
+    public static void MovePath(string oldPath, string newPath)
+    {
+        if (SharedLink.MovePath(App.Settings.SharedLinks, oldPath, newPath))
+        {
+            Save();
+            Changed?.Invoke(null, EventArgs.Empty);
+        }
+    }
+
+    public static SharedLink Add(string url, string clipPath, long bytes, int hours)
     {
         var link = new SharedLink
         {
             Url = url,
-            Name = name,
+            Name = Path.GetFileNameWithoutExtension(clipPath),
+            Path = clipPath,
             Bytes = bytes,
             Expires = hours == ClipUploader.Forever ? null : DateTimeOffset.Now.AddHours(hours),
         };
         App.Settings.SharedLinks.Insert(0, link);
         Save();
+        Changed?.Invoke(null, EventArgs.Empty);
         return link;
     }
 
@@ -44,6 +63,7 @@ internal static class SharedLinks
     {
         App.Settings.SharedLinks.Remove(link);
         Save();
+        Changed?.Invoke(null, EventArgs.Empty);
     }
 
     public static void Save()

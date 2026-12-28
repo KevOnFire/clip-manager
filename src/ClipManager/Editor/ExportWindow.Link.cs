@@ -1,4 +1,3 @@
-using System.IO;
 using ClipManager.Core;
 using ClipManager.Core.Export;
 using ClipManager.Core.Share;
@@ -56,7 +55,7 @@ public partial class ExportWindow
             var url = await Task.Run(() => SharedLinks.Uploader.UploadAsync(export.Path, hours, progress, ct));
 
             // Auch merken, wenn das Fenster inzwischen zu ist: Der Clip ist online.
-            var link = SharedLinks.Add(url, Path.GetFileNameWithoutExtension(_clip.Path), export.Bytes, hours);
+            var link = SharedLinks.Add(url, _clip.Path, export.Bytes, hours);
             EndBusy();
             if (!_closing)
             {

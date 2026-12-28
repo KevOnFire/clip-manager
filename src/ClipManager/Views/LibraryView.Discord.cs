@@ -60,11 +60,45 @@ public partial class LibraryView
         parent.Items.Clear();
         foreach (var hours in ClipUploader.Hours)
         {
-            var item = new MenuItem { Header = ClipUploader.Label(hours) };
+            var item = new MenuItem { Header = ClipUploader.Label(hours), IsEnabled = ClipUploader.IsAvailable(hours) };
+            if (!item.IsEnabled)
+            {
+                item.ToolTip = ClipUploader.UnavailableText;
+                ToolTipService.SetShowOnDisabled(item, true);
+            }
+
             item.Click += async (_, _) => await OpenSendWindowAsync(tile, (clip, info, timeline) =>
                 new ExportWindow(clip, info, timeline, ExportWay.Link, editor: null, linkHours: hours));
             parent.Items.Add(item);
         }
+    }
+
+    /// <summary>Link dazugekommen oder weg: Symbole auf den Kacheln anpassen.</summary>
+    private void OnLinksChanged(object? sender, EventArgs e)
+    {
+        foreach (var tile in PageTiles)
+        {
+            tile.HasLink = SharedLinks.For(tile.Clip.Path) != null;
+        }
+    }
+
+    /// <summary>Klick auf das Link-Symbol der Kachel kopiert den Link.</summary>
+    private async void TileLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (TileOf(sender) is not { } tile)
+        {
+            return;
+        }
+
+        if (SharedLinks.For(tile.Clip.Path) is not { } link)
+        {
+            tile.HasLink = false; // gerade abgelaufen
+            return;
+        }
+
+        tile.LinkText = SharedLinks.Copy(link) ? Tr("Kopiert ✓", "Copied ✓") : Tr("Nochmal klicken", "Click again");
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        tile.LinkText = null;
     }
 
     /// <summary>Clip mit seinen gespeicherten Schnitten senden. Ohne Channel öffnet sich nur das Fenster zum Auswählen.</summary>

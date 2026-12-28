@@ -1131,16 +1131,11 @@
                 Icon="{ui:SymbolIcon ArrowStepOut24}"
                 ToolTip="{l:Tr 'Alles nach dem Abspielkopf fällt weg', 'Everything after the playhead is dropped'}" />
             <ui:Button
-                Click="Split_Click"
-                Content="{l:Tr 'Schneiden  (S)', 'Split  (S)'}"
+                x:Name="CutButton"
+                Click="Cut_Click"
+                Content="{l:Tr 'Rausschneiden  (S)', 'Cut out  (S)'}"
                 Icon="{ui:SymbolIcon Cut24}"
-                ToolTip="{l:Tr 'Setzt einen Schnitt am Abspielkopf. Danach kann ein Teil entfernt werden.', 'Makes a cut at the playhead. Then you can remove a part.'}" />
-            <ui:Button
-                x:Name="RemoveButton"
-                Click="Remove_Click"
-                Content="{l:Tr 'Teil entfernen  (Entf)', 'Remove part  (Del)'}"
-                Icon="{ui:SymbolIcon Delete24}"
-                ToolTip="{l:Tr 'Entfernt den Teil unter dem Abspielkopf oder holt ihn zurück', 'Removes the part under the playhead or brings it back'}" />
+                ToolTip="{l:Tr 'Die Maus wird zur Schere: Stelle in der Zeitleiste ziehen oder Anfang und Ende anklicken, dann ist der Teil weg.', 'The mouse turns into scissors: drag over a part of the timeline or click its start and end, and the part is gone.'}" />
             <ui:Button
                 x:Name="UndoButton"
                 Click="Undo_Click"

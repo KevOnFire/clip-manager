@@ -295,6 +295,7 @@ public partial class ExportWindow
             if (!string.Equals(target, original, StringComparison.OrdinalIgnoreCase))
             {
                 App.Db.MovePath(original, target);
+                SharedLinks.MovePath(original, target);
             }
 
             EditorView.NotifyEditsChanged(original);

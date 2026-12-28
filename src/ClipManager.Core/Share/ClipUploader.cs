@@ -30,6 +30,19 @@ public sealed class ClipUploader(HttpClient http)
     /// <summary>Gültige Zeit, auch wenn in den Einstellungen Unsinn steht.</summary>
     public static int ValidHours(int hours) => Hours.Contains(hours) ? hours : DefaultHours;
 
+    /// <summary>
+    /// Lässt sich die Zeit gerade wählen? Litterbox (alles mit Ablauf) fällt zurzeit aus, bei Kev ging nur „Für immer“
+    /// (28.12.2026). Geht es wieder, reicht hier true, die gemerkte Zeit ist noch da.
+    /// </summary>
+    public static bool IsAvailable(int hours) => hours == Forever;
+
+    /// <summary>Die Zeit, die im Fenster vorgewählt ist: die gewünschte, wenn sie gerade geht, sonst „Für immer“.</summary>
+    public static int Selectable(int hours) => IsAvailable(ValidHours(hours)) ? ValidHours(hours) : Forever;
+
+    /// <summary>Tooltip an den ausgegrauten Zeiten.</summary>
+    public static string UnavailableText =>
+        Tr("Geht gerade nicht, der Dienst dafür (Litterbox) fällt zurzeit aus.", "Not available right now, the service behind it (Litterbox) is currently down.");
+
     /// <summary>So groß darf der Clip sein.</summary>
     public static long MaxBytes(int hours) => ValidHours(hours) == Forever ? CatboxBytes : LitterboxBytes;
 

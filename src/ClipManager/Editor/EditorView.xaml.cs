@@ -54,6 +54,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
         _timer.Tick += Timer_Tick;
 
         TimelineView.SeekRequested += (_, t) => ScrubTo(t);
+        TimelineView.CutModeChanged += (_, _) => CutButton.Appearance = TimelineView.CutMode
+            ? Wpf.Ui.Controls.ControlAppearance.Primary
+            : Wpf.Ui.Controls.ControlAppearance.Secondary;
         TimelineView.SiblingClicked += TimelineView_SiblingClicked;
         TimelineView.ScrubbingChanged += Timeline_ScrubbingChanged;
         TimelineView.RangeSelected += (_, e) => ShowRangeMenu(e.Track, e.Start, e.End);
@@ -1356,6 +1359,13 @@ public partial class EditorView : System.Windows.Controls.UserControl
             return;
         }
 
+        if (e.Key == Key.Escape && TimelineView.CutMode)
+        {
+            TimelineView.CutMode = false;
+            e.Handled = true;
+            return;
+        }
+
         if (HandleZoomKey(e) || HandleOverlayKey(e))
         {
             e.Handled = true;
@@ -1395,8 +1405,12 @@ public partial class EditorView : System.Windows.Controls.UserControl
             case Key.O:
                 _timeline.SetOut(Position);
                 break;
-            case Key.S when !ctrl:
-                _timeline.Split(Position);
+            case Key.S when !ctrl && !IsFullscreen:
+                if (!e.IsRepeat)
+                {
+                    TimelineView.CutMode = !TimelineView.CutMode;
+                }
+
                 break;
             case Key.Delete:
             case Key.Back:
@@ -1470,6 +1484,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
             EndPenMode();
             CloseTools();
             SelectOverlay(null);
+            TimelineView.CutMode = false;
         }
 
         OverlayTools.Visibility = Features.Overlays ? editing : Visibility.Collapsed;
@@ -1597,9 +1612,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
     private void SetOut_Click(object sender, RoutedEventArgs e) => _timeline?.SetOut(Position);
 
-    private void Split_Click(object sender, RoutedEventArgs e) => _timeline?.Split(Position);
-
-    private void Remove_Click(object sender, RoutedEventArgs e) => _timeline?.ToggleRemovedAt(Position);
+    private void Cut_Click(object sender, RoutedEventArgs e) => TimelineView.CutMode = !TimelineView.CutMode;
 
     private void Undo_Click(object sender, RoutedEventArgs e) => _timeline?.Undo();
 

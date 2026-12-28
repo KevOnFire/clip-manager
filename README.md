@@ -110,7 +110,7 @@ Wer OBS lieber selbst einstellt: Aufnahmeformat **Hybrid MP4** oder **MKV**, Rep
 | , / . | ein Bild zurück / vor |
 | Pos1 / Ende | zum Anfang / Ende des Schnitts |
 | I / O | Anfang / Ende hier setzen |
-| S | hier teilen |
+| S | Schere: Stelle in der Zeitleiste ziehen oder Anfang und Ende anklicken, der Teil ist dann weg |
 | Entf | Teil unter dem Abspielkopf rausschneiden oder wieder reinnehmen |
 | Strg + Z | rückgängig |
 | Strg + C | aktuelles Bild kopieren |

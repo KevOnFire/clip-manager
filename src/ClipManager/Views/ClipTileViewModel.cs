@@ -141,6 +141,35 @@ public sealed class ClipTileViewModel : INotifyPropertyChanged
         }
     }
 
+    private bool _hasLink;
+
+    /// <summary>Der Clip ist als Link online (Link-Symbol neben der Schere).</summary>
+    public bool HasLink
+    {
+        get => _hasLink;
+        set
+        {
+            if (_hasLink != value)
+            {
+                _hasLink = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    private string? _linkText;
+
+    /// <summary>Text neben dem Link-Symbol, solange die Maus darauf ist (null = „Link kopieren“).</summary>
+    public string? LinkText
+    {
+        get => _linkText ?? Tr("Link kopieren", "Copy link");
+        set
+        {
+            _linkText = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Clip ist versteckt (nur in der Ansicht "Versteckt" zu sehen). Steuert "Verstecken"/"Wieder anzeigen" im Menü.</summary>
     public bool IsHidden { get; init; }
 

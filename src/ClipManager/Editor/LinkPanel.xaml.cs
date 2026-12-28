@@ -13,7 +13,7 @@ public partial class LinkPanel : UserControl
     public LinkPanel()
     {
         InitializeComponent();
-        Hours = ClipUploader.ValidHours(App.Settings.LinkHours);
+        Hours = ClipUploader.Selectable(App.Settings.LinkHours);
         Rebuild();
     }
 
@@ -35,7 +35,7 @@ public partial class LinkPanel : UserControl
 
     public void SelectHours(int hours)
     {
-        Hours = ClipUploader.ValidHours(hours);
+        Hours = ClipUploader.Selectable(hours);
         Rebuild();
         HoursChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -84,12 +84,21 @@ public partial class LinkPanel : UserControl
         HourChips.Children.Clear();
         foreach (var hours in ClipUploader.Hours)
         {
-            HourChips.Children.Add(Chip(ClipUploader.Label(hours), hours == Hours, () =>
+            var chip = Chip(ClipUploader.Label(hours), hours == Hours, () =>
             {
                 App.Settings.LinkHours = hours;
                 SharedLinks.Save();
                 SelectHours(hours);
-            }));
+            });
+            if (!ClipUploader.IsAvailable(hours))
+            {
+                chip.IsEnabled = false;
+                chip.Opacity = 0.4;
+                chip.ToolTip = ClipUploader.UnavailableText;
+                ToolTipService.SetShowOnDisabled(chip, true);
+            }
+
+            HourChips.Children.Add(chip);
         }
 
         HourHint.Text = Hours == ClipUploader.Forever
