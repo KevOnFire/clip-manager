@@ -204,8 +204,8 @@ public partial class RecordingPage
         both.Children.Add(length);
         ClipRows.Children.Add(ObsForm.Row("Länge", both));
 
-        ClipRows.Children.Add(ObsForm.Row("Clip-Taste", Hotkey(Config.Hotkeys.Clip, k => Config.Hotkeys.Clip = k)));
-        ClipRows.Children.Add(ObsForm.Row("Taste für Pause", Hotkey(Config.Hotkeys.Pause, k => Config.Hotkeys.Pause = k)));
+        ClipRows.Children.Add(ObsForm.Row("Clip-Taste", Hotkey(Config.Hotkeys.Clip, k => Config.Hotkeys.Clip = k, key => key.SameKeysAs(Config.Hotkeys.Pause) ? "Pausen-Taste" : null)));
+        ClipRows.Children.Add(ObsForm.Row("Taste für Pause", Hotkey(Config.Hotkeys.Pause, k => Config.Hotkeys.Pause = k, key => key.SameKeysAs(Config.Hotkeys.Clip) ? "Clip-Taste" : null)));
 
         var folder = new TextBlock { Text = clip.Folder.Length > 0 ? clip.Folder : "noch keiner", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = clip.Folder };
         var pick = new Button { Content = "Ändern …", Margin = new Thickness(10, 0, 0, 0) };
@@ -234,9 +234,9 @@ public partial class RecordingPage
         ToastSwitch.IsChecked = ToastMini.Load().Enabled;
     }
 
-    private static HotkeyBox Hotkey(RecordingHotkey? current, Action<RecordingHotkey?> changed)
+    private static HotkeyBox Hotkey(RecordingHotkey? current, Action<RecordingHotkey?> changed, Func<RecordingHotkey, string?> usedBy)
     {
-        var box = new HotkeyBox { Hotkey = current, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Anklicken und Taste drücken, auch mit Strg, Shift, Alt oder einer Maustaste. Esc = abbrechen, Entf = keine Taste." };
+        var box = new HotkeyBox { Hotkey = current, UsedBy = usedBy, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Anklicken und Taste drücken, auch mit Strg, Shift, Alt oder einer Maustaste. Esc = abbrechen, Entf = keine Taste." };
         box.Edited += key =>
         {
             changed(key);

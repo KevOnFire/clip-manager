@@ -146,10 +146,22 @@ Pruefe ($null -ne $vorher) 'Mini-Programm läuft'
 # 2) Update wie der Update-Knopf: Desktop-Symbol vorher löschen, es darf nicht wiederkommen
 Remove-Item $desktop -ErrorAction SilentlyContinue
 Get-Process ClipManager -ErrorAction SilentlyContinue | Stop-Process -Force
+# Ein fremdes Programm hat noch eine DLL aus unserem Ordner geladen, wie ein Spiel oder das Snipping Tool nach der Aufnahme
+$haken = Get-ChildItem (Join-Path $appDir 'rekorder') -Recurse -Filter 'graphics-hook64.dll' | Select-Object -First 1
+$fremdCode = "Add-Type -Namespace C -Name L -MemberDefinition '[DllImport(""kernel32"", CharSet = CharSet.Unicode)] public static extern System.IntPtr LoadLibraryW(string p);'; " +
+    "[C.L]::LoadLibraryW('$($haken.FullName)') | Out-Null; Start-Sleep 600"
+$fremd = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($fremdCode)))
+function DllDrin { $fremd.Refresh(); @($fremd.Modules | Where-Object { $_.ModuleName -like 'graphics-hook64*' }).Count -gt 0 }
+for ($i = 0; $i -lt 20 -and -not (DllDrin); $i++) { Start-Sleep 1 }
+Pruefe (DllDrin) 'Fremdes Programm benutzt eine DLL aus dem Clippy-Ordner'
 $upd = Start-Process $Setup -ArgumentList '/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /UPDATE' -PassThru
 Start-Sleep 3; Foto '8-update-fortschritt'
 $upd.WaitForExit(180000) | Out-Null
 Pruefe ($upd.ExitCode -eq 0) "Update-Modus beendet (Code $($upd.ExitCode))"
+Pruefe (-not $fremd.HasExited) 'Fremdes Programm läuft nach dem Update weiter'
+Pruefe (Test-Path $haken.FullName) 'Benutzte DLL wurde erneuert'
+Pruefe (@(Get-ChildItem $haken.DirectoryName -Filter '*.clippy-alt*').Count -eq 1) 'Alte DLL liegt umbenannt daneben'
+$fremd | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 8
 $laeuft = Get-Process ClipManager -ErrorAction SilentlyContinue
 Pruefe ($null -ne $laeuft) 'Clippy startet nach dem Update von selbst'

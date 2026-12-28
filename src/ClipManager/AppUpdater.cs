@@ -276,7 +276,7 @@ internal static class AppUpdater
                 var setupScript = Path.Combine(root, "update.cmd");
                 await File.WriteAllTextAsync(
                     setupScript,
-                    UpdateScript.BuildSetup(Environment.ProcessId, setupPath),
+                    UpdateScript.BuildSetup(Environment.ProcessId, setupPath, Path.GetFileName(Environment.ProcessPath) ?? "ClipManager.exe"),
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                     cancellationToken);
                 StartScript(setupScript);
