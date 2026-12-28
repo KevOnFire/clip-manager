@@ -966,16 +966,24 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 _audio.ApplyTempo = TempoInPreview;
             }
 
-            ApplyVideoSpeed(pos);
+            var tempoVideo = UpdateTempoVideo(pos);
+            if (!tempoVideo)
+            {
+                ApplyVideoSpeed(pos);
+            }
 
             // Bild am Ton ausrichten, wenn sie auseinanderlaufen (der Ton wird nie zurückgesetzt).
             // Nach einem Sprung braucht der Windows-Player etwas, bis seine Position wieder stimmt.
-            if (_audio != null && !_videoEnded && !_reopening && DateTime.UtcNow - _lastAudioSync > TimeSpan.FromMilliseconds(400)
+            if (_audio != null && !tempoVideo && !_videoEnded && !_reopening && DateTime.UtcNow - _lastAudioSync > TimeSpan.FromMilliseconds(400)
                 && DateTime.UtcNow - _lastSeekAt > TimeSpan.FromMilliseconds(1500))
             {
                 SyncVideoToAudio(pos);
                 _lastAudioSync = DateTime.UtcNow;
             }
+        }
+        else
+        {
+            PrepareTempoVideo();
         }
 
         TimelineView.Position = pos;
@@ -1039,7 +1047,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
     /// <summary>Bild-Tempo = Tempo der Stelle × Angleichung an den Ton.</summary>
     private void ApplyVideoSpeed(TimeSpan pos)
     {
-        var tempo = _playing && _timeline != null && TempoInPreview ? _timeline.SpeedAt(pos) : 1;
+        // Zeitlupe und Zeitraffer zeigt sonst TempoVideo: jedes Umstellen kann das Bild sekundenlang anhalten.
+        var tempo = _playing && _timeline != null && TempoInPreview && !UsesTempoVideo ? _timeline.SpeedAt(pos) : 1;
         var ratio = Math.Round(tempo * _syncFactor, 3);
 
         // Jedes Umstellen kostet den Windows-Player einen kleinen Hänger: im Übergang nur in Stufen von
@@ -1067,6 +1076,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
         {
             _audio?.Stop();
             _pausedAt = Position;
+            _playing = false;
+            StopTempoVideo(hide: false);
         }
 
         var resumeAt = _pausedAt;
@@ -1171,6 +1182,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         t = t < TimeSpan.Zero ? TimeSpan.Zero : t > _timeline.Duration ? _timeline.Duration : t;
         _lastSeekAt = DateTime.UtcNow;
         _pausedAt = t;
+        SeekTempoVideo(t);
         _hardSyncBackoff = HardSyncStart;
         _nextHardSync = DateTime.MinValue;
         SetVideoSpeed(1);
@@ -1205,6 +1217,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         t = t < TimeSpan.Zero ? TimeSpan.Zero : t > _timeline.Duration ? _timeline.Duration : t;
         _pendingSeek = t;
         _pausedAt = t;
+        SeekTempoVideo(t);
         _lastSeekAt = DateTime.UtcNow;
         TimelineView.Position = t;
         UpdatePositionText(t);
@@ -1855,6 +1868,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         // Player und Tonspuren lassen die Datei los, sonst kann Windows sie nicht verschieben.
         StopSnapshots();
         _timer.Stop();
+        StopTempoVideo(hide: true);
         _audioLoadingTimer?.Stop();
         _audio?.Dispose();
         _audio = null;
@@ -1957,6 +1971,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         WatchMonitor(false);
         StopSnapshots();
         _timer.Stop();
+        StopTempoVideo(hide: true);
         _timeline!.Changed -= Timeline_Changed;
         _audio?.Dispose();
         _audio = null;
@@ -2009,6 +2024,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         }
 
         _timer.Stop();
+        StopTempoVideo(hide: true);
         _audioLoadingTimer?.Stop();
         // Ton im Hintergrund beenden: das Anhalten der Soundkarte dauert kurz und ließ den Wechsel zur Bibliothek ruckeln.
         var audio = _audio;

@@ -233,7 +233,7 @@ public partial class EditorView
             OverlayVisuals.Place(host.Element, item, fw, fh);
             if (item.Kind == OverlayKind.Blur)
             {
-                OverlayVisuals.UpdateBlurPreview(host.Element, item, Player, fw, fh);
+                OverlayVisuals.UpdateBlurPreview(host.Element, item, VideoPicture, fw, fh);
             }
             else
             {

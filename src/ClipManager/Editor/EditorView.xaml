@@ -237,15 +237,23 @@
                     MouseLeftButtonUp="VideoFrame_MouseLeftButtonUp"
                     MouseMove="VideoFrame_MouseMove"
                     PreviewMouseLeftButtonDown="VideoFrame_PreviewMouseLeftButtonDown">
-                    <MediaElement
-                        x:Name="Player"
-                        LoadedBehavior="Manual"
-                        MediaEnded="Player_MediaEnded"
-                        MediaFailed="Player_MediaFailed"
-                        MediaOpened="Player_MediaOpened"
-                        ScrubbingEnabled="True"
-                        Stretch="Uniform"
-                        UnloadedBehavior="Manual" />
+                    <Grid x:Name="VideoPicture">
+                        <MediaElement
+                            x:Name="Player"
+                            LoadedBehavior="Manual"
+                            MediaEnded="Player_MediaEnded"
+                            MediaFailed="Player_MediaFailed"
+                            MediaOpened="Player_MediaOpened"
+                            ScrubbingEnabled="True"
+                            Stretch="Uniform"
+                            UnloadedBehavior="Manual" />
+                        <!-- Zeitlupe/Zeitraffer: Bilder aus FFmpeg über dem Player (EditorView.TempoVideo.cs) -->
+                        <Image
+                            x:Name="TempoPicture"
+                            IsHitTestVisible="False"
+                            Stretch="Fill"
+                            Visibility="Collapsed" />
+                    </Grid>
                     <!-- Objekte (Boxen, Text, Unschärfe …) -->
                     <Canvas x:Name="OverlayCanvas" ClipToBounds="True" />
                     <!-- Rahmen mit Griffen um das ausgewählte Objekt -->
