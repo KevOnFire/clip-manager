@@ -25,13 +25,49 @@ public partial class ExportWindow
         var s = App.Settings;
         _sizes =
         [
-            new(DiscordTier.Free, Tr($"Ohne Nitro · {s.LimitFor(DiscordTier.Free)} MB", $"No Nitro · {s.LimitFor(DiscordTier.Free)} MB")),
-            new(DiscordTier.NitroBasic, $"Nitro Basic · {s.LimitFor(DiscordTier.NitroBasic)} MB"),
-            new(DiscordTier.Nitro, $"Nitro · {s.LimitFor(DiscordTier.Nitro)} MB"),
-            new(null, Tr("Volle Qualität", "Full quality")),
+            new(DiscordTier.Free, Tr($"Ohne Nitro · {s.LimitFor(DiscordTier.Free)} MB", $"No Nitro · {s.LimitFor(DiscordTier.Free)} MB"),
+                Tr($"Discord ohne Nitro (max. {s.LimitFor(DiscordTier.Free)} MB)", $"Discord without Nitro (max. {s.LimitFor(DiscordTier.Free)} MB)")),
+            new(DiscordTier.NitroBasic, $"Nitro Basic · {s.LimitFor(DiscordTier.NitroBasic)} MB",
+                $"Discord Nitro Basic (max. {s.LimitFor(DiscordTier.NitroBasic)} MB)"),
+            new(DiscordTier.Nitro, $"Nitro · {s.LimitFor(DiscordTier.Nitro)} MB", $"Discord Nitro (max. {s.LimitFor(DiscordTier.Nitro)} MB)"),
+            new(null, Tr("Volle Qualität", "Full quality"), Tr("Volle Qualität (ohne Größenlimit)", "Full quality (no size limit)")),
         ];
         _size = full ? _sizes[3] : _sizes[s.ExportTargetIndex()];
         RebuildSizes();
+        SizeCombo.ItemsSource = _sizes;
+        SizeCombo.SelectedItem = _size;
+    }
+
+    private void SizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SizeCombo.SelectedItem is not SizeChoice size || size == _size)
+        {
+            return;
+        }
+
+        _size = size;
+        HideStatus();
+        UpdateView();
+    }
+
+    /// <summary>Größe gewählt: rechnen (falls es die Fassung noch nicht gibt), dann den fertigen Clip zum Rausziehen zeigen.</summary>
+    private async void SizeStart_Click(object sender, RoutedEventArgs e)
+    {
+        HideStatus();
+        if (await LocalExportAsync() == null)
+        {
+            return; // abgebrochen oder fehlgeschlagen: die Frage nach der Größe steht wieder da
+        }
+
+        _askSize = false;
+        UpdateView();
+    }
+
+    private void OtherSize_Click(object sender, RoutedEventArgs e)
+    {
+        _askSize = true;
+        HideStatus();
+        UpdateView();
     }
 
     private void RebuildSizes()
@@ -58,7 +94,12 @@ public partial class ExportWindow
 
     private void UpdateLocal(FinishedExport? ready)
     {
-        LocalButtons.IsEnabled = _prepared;
+        LocalButtons.IsEnabled = SizeStartButton.IsEnabled = _prepared;
+        SizeStartButton.Content = ready != null ? Tr("Weiter", "Next") : Tr("Exportieren", "Export");
+
+        // Kam die Größe schon als eigener Schritt, reicht hier der Weg zurück.
+        SizeChips.Visibility = Show(!_startsWithSize);
+        OtherSizeButton.Visibility = Show(_startsWithSize);
         LocalHint.Text = ready != null
             ? Tr("Fass das Video oben an und zieh es in Discord, den Explorer oder WhatsApp Web.",
                 "Grab the video above and drag it into Discord, Explorer or WhatsApp Web.")
@@ -288,5 +329,5 @@ public partial class ExportWindow
         }
     }
 
-    private sealed record SizeChoice(DiscordTier? Tier, string Label);
+    private sealed record SizeChoice(DiscordTier? Tier, string Label, string LongLabel);
 }

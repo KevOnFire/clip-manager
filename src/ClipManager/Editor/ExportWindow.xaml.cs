@@ -29,8 +29,9 @@ public enum ExportWay
 }
 
 /// <summary>
-/// Export-Fenster: oben das Video, darunter Lokal / Discord / Link, darunter die Optionen und Knöpfe dafür. Es gibt keinen
-/// eigenen Schritt „Exportieren“, jeder Knopf rechnet den Clip bei Bedarf selbst. Fertige Fassungen merkt sich
+/// Export-Fenster: oben das Video, darunter Lokal / Discord / Link, darunter die Optionen und Knöpfe dafür. „Exportieren“ im
+/// Editor fragt vorher nur nach der Größe (<see cref="_askSize"/>) und zeigt dann den fertigen Clip. Alle anderen Wege
+/// überspringen das, dort rechnet jeder Knopf den Clip bei Bedarf selbst. Fertige Fassungen merkt sich
 /// <see cref="FinishedExports"/>, sie liegen nur im Zwischenspeicher, gespeichert wird erst auf Wunsch.
 /// </summary>
 public partial class ExportWindow : FluentWindow
@@ -53,6 +54,12 @@ public partial class ExportWindow : FluentWindow
     private ExportWay _way;
     private bool _prepared;
     private bool _closing;
+
+    /// <summary>Mit der Frage nach der Größe geöffnet („Exportieren“ im Editor, Kev 28.12.2026).</summary>
+    private readonly bool _startsWithSize;
+
+    /// <summary>Gerade wird nur nach der Größe gefragt (oder dafür gerechnet), das Video und die Reiter kommen danach.</summary>
+    private bool _askSize;
 
     /// <summary>Fertige Fassung, die gerade oben läuft und sich rausziehen lässt (null = Standbild vom Clip).</summary>
     private FinishedExport? _shown;
@@ -87,6 +94,7 @@ public partial class ExportWindow : FluentWindow
         _speeds = timeline.Speeds;
         _outputDuration = timeline.OutputDuration;
         _way = way;
+        _startsWithSize = _askSize = way == ExportWay.Local && !saveMode && !quickReplace;
 
         FileNameText.Text = Path.GetFileNameWithoutExtension(clip.Path);
         SetupSizes(saveMode);
@@ -250,12 +258,14 @@ public partial class ExportWindow : FluentWindow
         var busy = _cts != null;
         var sent = SentPanel.Visibility == Visibility.Visible;
         var ready = Ready;
+        SizeStep.Visibility = Show(_askSize && !busy);
+        DragCard.Visibility = WayBar.Visibility = Show(!_askSize);
         WayTabs.IsEnabled = !busy;
         ProgressPanel.Visibility = Show(busy);
-        DiscordOptions.Visibility = Show(!busy && !sent && _way == ExportWay.Discord);
-        LocalOptions.Visibility = Show(!busy && _way == ExportWay.Local);
-        LinkPanel.Visibility = Show(!busy && _way == ExportWay.Link);
-        PlanPanel.Visibility = Show(!busy && !sent);
+        DiscordOptions.Visibility = Show(!busy && !sent && !_askSize && _way == ExportWay.Discord);
+        LocalOptions.Visibility = Show(!busy && !_askSize && _way == ExportWay.Local);
+        LinkPanel.Visibility = Show(!busy && !_askSize && _way == ExportWay.Link);
+        PlanPanel.Visibility = Show(!busy && !sent && !_askSize);
 
         SendButton.IsEnabled = _prepared && SendPanel.Selected != null;
         SendButton.Content = SendPanel.Selected is { } channel
@@ -263,7 +273,7 @@ public partial class ExportWindow : FluentWindow
             : Tr("Erst einen Channel hinzufügen", "Add a channel first");
         LinkPanel.CanStart = _prepared;
         UpdateLocal(ready);
-        ShowPreview(ready);
+        ShowPreview(_askSize ? null : ready);
         if (!_prepared)
         {
             return;

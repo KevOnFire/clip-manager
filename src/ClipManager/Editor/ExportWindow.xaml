@@ -62,6 +62,41 @@
             Title="{l:Tr 'Exportieren', 'Export'}" />
 
         <StackPanel Margin="20,4,20,20">
+            <!-- Erster Schritt nach „Exportieren“ im Editor: nur die Größe, danach kommt der fertige Clip -->
+            <StackPanel x:Name="SizeStep" Visibility="Collapsed">
+                <TextBlock Margin="0,0,0,6" Text="{l:Tr 'Wofür?', 'What for?'}" />
+                <ComboBox x:Name="SizeCombo" DisplayMemberPath="LongLabel" SelectionChanged="SizeCombo_SelectionChanged" />
+                <Border
+                    Margin="0,14,0,0"
+                    Padding="14,10"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="6">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Text, ElementName=InfoText}" TextWrapping="Wrap" />
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding Text, ElementName=PlanDetailText}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Margin="0,6,0,0"
+                            FontSize="12"
+                            Foreground="#FFFFB454"
+                            Text="{Binding Text, ElementName=WarningText}"
+                            TextWrapping="Wrap"
+                            Visibility="{Binding Visibility, ElementName=WarningText}" />
+                    </StackPanel>
+                </Border>
+                <ui:Button
+                    x:Name="SizeStartButton"
+                    Margin="0,16,0,0"
+                    HorizontalAlignment="Stretch"
+                    Appearance="Primary"
+                    Click="SizeStart_Click"
+                    Icon="{ui:SymbolIcon ArrowExportUp24}" />
+            </StackPanel>
+
             <!-- Video: vor dem Export ein Standbild, danach der fertige Clip zum Rausziehen (ganze Fläche) -->
             <Border
                 x:Name="DragCard"
@@ -151,6 +186,7 @@
 
             <!-- Wohin? -->
             <Border
+                x:Name="WayBar"
                 Margin="0,14,0,0"
                 Padding="3"
                 HorizontalAlignment="Left"
@@ -223,6 +259,12 @@
                         Content="{l:Tr 'Original ersetzen', 'Replace original'}"
                         Icon="{ui:SymbolIcon ArrowSwap24}"
                         ToolTip="{l:Tr 'Das Original kommt in den Papierkorb, der geschnittene Clip nimmt seinen Platz ein', 'The original goes to the Recycle Bin, the cut clip takes its place'}" />
+                    <ui:Button
+                        x:Name="OtherSizeButton"
+                        Margin="0,0,8,8"
+                        Click="OtherSize_Click"
+                        Content="{l:Tr 'Andere Größe …', 'Other size …'}"
+                        Icon="{ui:SymbolIcon ArrowLeft24}" />
                     <ui:Button
                         x:Name="ShowInExplorerButton"
                         Margin="0,0,8,8"
