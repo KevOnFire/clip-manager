@@ -10,6 +10,7 @@ internal static class RawFrames
     /// <summary>
     /// Bilder ab start für höchstens duration Sekunden. filter = FFmpeg-Videofilter (Bildrate, Größe, Pixelformat),
     /// frameBytes = Bytes pro Bild, fps = Bildrate des Filters (für die Zeit jedes Bildes).
+    /// rent = Platz für das nächste Bild (zum Wiederverwenden), sonst wird jedes Mal neuer angelegt.
     /// </summary>
     public static async IAsyncEnumerable<(double Time, byte[] Pixels)> ReadAsync(
         string ffmpeg,
@@ -19,7 +20,8 @@ internal static class RawFrames
         string filter,
         int frameBytes,
         double fps,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default,
+        Func<byte[]>? rent = null)
     {
         var info = new ProcessStartInfo(ffmpeg)
         {
@@ -43,6 +45,8 @@ internal static class RawFrames
 
         using var process = new Process { StartInfo = info };
         process.Start();
+        // Beim Abbrechen sofort beenden, nicht erst beim nächsten Bild: so ist die Datei gleich wieder frei.
+        using var stop = cancellationToken.Register(() => Kill(process, tree: false));
         _ = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var stream = process.StandardOutput.BaseStream;
         var index = 0;
@@ -50,7 +54,7 @@ internal static class RawFrames
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var buffer = new byte[frameBytes];
+                var buffer = rent?.Invoke() ?? new byte[frameBytes];
                 var read = 0;
                 while (read < frameBytes)
                 {
@@ -69,16 +73,22 @@ internal static class RawFrames
         }
         finally
         {
-            try
+            Kill(process, tree: true);
+        }
+    }
+
+    private static void Kill(Process process, bool tree)
+    {
+        try
+        {
+            if (!process.HasExited)
             {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
+                process.Kill(tree);
             }
-            catch (InvalidOperationException)
-            {
-            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Schon beendet oder gerade dabei.
         }
     }
 }
