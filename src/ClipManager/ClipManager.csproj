@@ -37,6 +37,7 @@
     <Resource Include="Assets\clippy-silhouette.png" />
     <Resource Include="Assets\clippy-large.png" />
     <Resource Include="Assets\soggy.jpg" />
+    <Resource Include="Assets\schere.cur" />
     <!-- Schriften für Startbildschirme (beide SIL Open Font License) -->
     <Resource Include="Assets\Fonts\Pacifico.ttf" />
     <Resource Include="Assets\Fonts\Anton.ttf" />

@@ -16,54 +16,273 @@
     WindowBackdropType="Mica"
     WindowCornerPreference="Round"
     WindowStartupLocation="CenterOwner">
+    <ui:FluentWindow.Resources>
+        <!-- Umschalter Lokal / Discord / Link -->
+        <Style x:Key="WayTab" TargetType="RadioButton">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="GroupName" Value="ExportWay" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border
+                            x:Name="Back"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            CornerRadius="6">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource GlassHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
     <StackPanel>
         <editor:DialogTitleBar
             x:Name="Bar"
             Title="{l:Tr 'Exportieren', 'Export'}" />
 
         <StackPanel Margin="20,4,20,20">
-            <!-- Einstellungen -->
-            <StackPanel x:Name="SetupPanel">
-                <editor:DiscordPanel x:Name="SetupSend" Visibility="Collapsed" />
-                <TextBlock x:Name="TargetLabel" Margin="0,0,0,6" Text="{l:Tr 'Wofür?', 'What for?'}" />
-                <ComboBox x:Name="TargetCombo" SelectionChanged="TargetCombo_SelectionChanged" />
-
+            <!-- Erster Schritt nach „Exportieren“ im Editor: nur die Größe, danach kommt der fertige Clip -->
+            <StackPanel x:Name="SizeStep" Visibility="Collapsed">
+                <TextBlock Margin="0,0,0,6" Text="{l:Tr 'Wofür?', 'What for?'}" />
+                <ComboBox x:Name="SizeCombo" DisplayMemberPath="LongLabel" SelectionChanged="SizeCombo_SelectionChanged" />
                 <Border
                     Margin="0,14,0,0"
                     Padding="14,10"
                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     CornerRadius="6">
                     <StackPanel>
-                        <TextBlock x:Name="PlanText" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Text, ElementName=InfoText}" TextWrapping="Wrap" />
                         <TextBlock
-                            x:Name="PlanDetailText"
                             Margin="0,4,0,0"
                             FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding Text, ElementName=PlanDetailText}"
                             TextWrapping="Wrap" />
                         <TextBlock
-                            x:Name="WarningText"
                             Margin="0,6,0,0"
                             FontSize="12"
                             Foreground="#FFFFB454"
+                            Text="{Binding Text, ElementName=WarningText}"
                             TextWrapping="Wrap"
-                            Visibility="Collapsed" />
+                            Visibility="{Binding Visibility, ElementName=WarningText}" />
                     </StackPanel>
                 </Border>
-
                 <ui:Button
-                    x:Name="StartButton"
+                    x:Name="SizeStartButton"
                     Margin="0,16,0,0"
                     HorizontalAlignment="Stretch"
                     Appearance="Primary"
-                    Click="Start_Click"
-                    Content="{l:Tr 'Exportieren', 'Export'}"
-                    Icon="{ui:SymbolIcon ArrowExportUp24}"
-                    IsEnabled="False" />
+                    Click="SizeStart_Click"
+                    Icon="{ui:SymbolIcon ArrowExportUp24}" />
             </StackPanel>
 
+            <!-- Video: vor dem Export ein Standbild, danach der fertige Clip zum Rausziehen (ganze Fläche) -->
+            <Border
+                x:Name="DragCard"
+                HorizontalAlignment="Center"
+                Background="Black"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="2"
+                ClipToBounds="True"
+                CornerRadius="10"
+                MouseLeftButtonDown="DragCard_MouseLeftButtonDown"
+                MouseMove="DragCard_MouseMove">
+                <!-- Größe setzt FitPreview nach dem Video, damit es keine schwarzen Ränder gibt -->
+                <Grid x:Name="PreviewGrid" Width="516" Height="290" SizeChanged="PreviewGrid_SizeChanged">
+                    <Image x:Name="PreviewStill" IsHitTestVisible="False" Stretch="UniformToFill" />
+                    <MediaElement
+                        x:Name="PreviewPlayer"
+                        IsHitTestVisible="False"
+                        IsMuted="True"
+                        LoadedBehavior="Manual"
+                        MediaEnded="PreviewPlayer_MediaEnded"
+                        MediaOpened="PreviewPlayer_MediaOpened"
+                        Stretch="UniformToFill"
+                        UnloadedBehavior="Close"
+                        Visibility="Collapsed" />
+
+                    <!-- Ton an/aus oben rechts -->
+                    <Button
+                        x:Name="PreviewSoundButton"
+                        Width="36"
+                        Height="36"
+                        Margin="10"
+                        Padding="0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="#99000000"
+                        BorderThickness="0"
+                        Click="PreviewSound_Click"
+                        Cursor="Hand"
+                        ToolTip="{l:Tr 'Ton an/aus', 'Sound on/off'}"
+                        Visibility="Collapsed">
+                        <ui:SymbolIcon
+                            x:Name="PreviewSoundIcon"
+                            FontSize="18"
+                            Foreground="White"
+                            Symbol="SpeakerMute24" />
+                    </Button>
+
+                    <!-- Unten: Dateiname und Hinweis -->
+                    <Border VerticalAlignment="Bottom" Padding="14,24,14,12" IsHitTestVisible="False">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Offset="0" Color="#00000000" />
+                                <GradientStop Offset="1" Color="#E0000000" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <DockPanel>
+                            <Border
+                                x:Name="DragPill"
+                                Margin="12,0,0,0"
+                                Padding="10,6"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                CornerRadius="16"
+                                DockPanel.Dock="Right"
+                                Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon FontSize="16" Foreground="White" Symbol="HandDraw24" />
+                                    <TextBlock
+                                        Margin="6,0,0,0"
+                                        FontWeight="SemiBold"
+                                        Foreground="White"
+                                        Text="Drag &amp; Drop" />
+                                </StackPanel>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock
+                                    x:Name="FileNameText"
+                                    FontWeight="SemiBold"
+                                    Foreground="White"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    x:Name="InfoText"
+                                    FontSize="12"
+                                    Foreground="#CCFFFFFF" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Wohin? -->
+            <Border
+                x:Name="WayBar"
+                Margin="0,14,0,0"
+                Padding="3"
+                HorizontalAlignment="Left"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <StackPanel x:Name="WayTabs" Orientation="Horizontal">
+                    <RadioButton x:Name="LocalTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Symbol="Desktop24" />
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="{l:Tr 'Lokal', 'Local'}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="DiscordTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Symbol="Chat24" />
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="Discord" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="LinkTab" Checked="Way_Checked" Style="{StaticResource WayTab}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Symbol="Link24" />
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="{l:Tr 'Link', 'Link'}" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+
+            <!-- Discord -->
+            <StackPanel x:Name="DiscordOptions" Margin="0,14,0,0">
+                <editor:DiscordPanel x:Name="SendPanel" />
+                <ui:Button
+                    x:Name="SendButton"
+                    Margin="0,12,0,0"
+                    Appearance="Primary"
+                    Click="Send_Click"
+                    Icon="{ui:SymbolIcon Send24}" />
+            </StackPanel>
+
+            <!-- Lokal -->
+            <StackPanel x:Name="LocalOptions" Margin="0,14,0,0" Visibility="Collapsed">
+                <WrapPanel x:Name="SizeChips" />
+                <TextBlock
+                    x:Name="LocalHint"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <WrapPanel x:Name="LocalButtons" Margin="0,12,0,-8">
+                    <ui:Button
+                        x:Name="LocalMainButton"
+                        Margin="0,0,8,8"
+                        Appearance="Primary"
+                        Click="LocalMain_Click" />
+                    <ui:Button
+                        Margin="0,0,8,8"
+                        Click="SaveAs_Click"
+                        Content="{l:Tr 'Speichern unter …', 'Save as …'}"
+                        Icon="{ui:SymbolIcon Save24}" />
+                    <ui:Button
+                        Margin="0,0,8,8"
+                        Click="SaveCopy_Click"
+                        Content="{l:Tr 'Als Kopie speichern', 'Save as copy'}"
+                        Icon="{ui:SymbolIcon DocumentCopy24}"
+                        ToolTip="{l:Tr 'Neue Datei neben dem Original, das Original bleibt', 'New file next to the original, the original stays'}" />
+                    <ui:Button
+                        x:Name="ReplaceButton"
+                        Margin="0,0,8,8"
+                        Click="Replace_Click"
+                        Content="{l:Tr 'Original ersetzen', 'Replace original'}"
+                        Icon="{ui:SymbolIcon ArrowSwap24}"
+                        ToolTip="{l:Tr 'Das Original kommt in den Papierkorb, der geschnittene Clip nimmt seinen Platz ein', 'The original goes to the Recycle Bin, the cut clip takes its place'}" />
+                    <ui:Button
+                        x:Name="OtherSizeButton"
+                        Margin="0,0,8,8"
+                        Click="OtherSize_Click"
+                        Content="{l:Tr 'Andere Größe …', 'Other size …'}"
+                        Icon="{ui:SymbolIcon ArrowLeft24}" />
+                    <ui:Button
+                        x:Name="ShowInExplorerButton"
+                        Margin="0,0,8,8"
+                        Click="ShowInExplorer_Click"
+                        Content="{l:Tr 'Im Explorer zeigen', 'Show in Explorer'}"
+                        Icon="{ui:SymbolIcon FolderOpen24}"
+                        Visibility="Collapsed" />
+                </WrapPanel>
+            </StackPanel>
+
+            <!-- Link -->
+            <editor:LinkPanel x:Name="LinkPanel" Margin="0,14,0,0" Visibility="Collapsed" />
+
             <!-- Fortschritt -->
-            <StackPanel x:Name="ProgressPanel" Visibility="Collapsed">
+            <StackPanel x:Name="ProgressPanel" Margin="0,14,0,0" Visibility="Collapsed">
                 <TextBlock x:Name="ProgressText" Text="{l:Tr 'Exportiere …', 'Exporting …'}" />
                 <!-- Clip als kleine Zeitleiste, der Wolf läuft mit -->
                 <editor:ClipProgressBar x:Name="ProgressBarControl" Margin="-4,2,-4,0" />
@@ -77,7 +296,7 @@
             <!-- In Discord angekommen -->
             <Border
                 x:Name="SentPanel"
-                Margin="0,0,0,14"
+                Margin="0,14,0,0"
                 Padding="14,12"
                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                 CornerRadius="6"
@@ -116,168 +335,27 @@
                 </StackPanel>
             </Border>
 
-            <!-- Fertig -->
-            <StackPanel x:Name="DonePanel" Visibility="Collapsed">
-                <TextBlock
-                    x:Name="DoneTitle"
-                    FontSize="16"
-                    FontWeight="SemiBold"
-                    Text="{l:Tr 'Fertig!', 'Done!'}" />
-                <TextBlock
-                    x:Name="DoneText"
-                    Margin="0,4,0,0"
-                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    TextWrapping="Wrap" />
+            <!-- Was passiert ist oder nicht geklappt hat -->
+            <TextBlock
+                x:Name="StatusText"
+                Margin="0,12,0,0"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
 
-                <!-- Zum Rausziehen: Vorschau des fertigen Clips, die ganze Fläche kann man anfassen -->
-                <Border
-                    x:Name="DragCard"
-                    Margin="0,14,0,0"
-                    Background="Black"
-                    BorderBrush="{DynamicResource AccentFrameBrush}"
-                    BorderThickness="2"
-                    ClipToBounds="True"
-                    Cursor="SizeAll"
-                    CornerRadius="10"
-                    MouseLeftButtonDown="DragCard_MouseLeftButtonDown"
-                    MouseMove="DragCard_MouseMove"
-                    ToolTip="{l:Tr 'Anfassen und z.B. in Discord ziehen', 'Grab it and drag it into Discord, for example'}">
-                    <Grid Height="240" SizeChanged="PreviewGrid_SizeChanged">
-                        <MediaElement
-                            x:Name="PreviewPlayer"
-                            IsHitTestVisible="False"
-                            IsMuted="True"
-                            LoadedBehavior="Manual"
-                            MediaEnded="PreviewPlayer_MediaEnded"
-                            Stretch="Uniform"
-                            UnloadedBehavior="Close" />
-
-                        <!-- Ton an/aus oben rechts -->
-                        <Button
-                            x:Name="PreviewSoundButton"
-                            Width="36"
-                            Height="36"
-                            Margin="10"
-                            Padding="0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
-                            Background="#99000000"
-                            BorderThickness="0"
-                            Click="PreviewSound_Click"
-                            Cursor="Hand"
-                            ToolTip="{l:Tr 'Ton an/aus', 'Sound on/off'}">
-                            <ui:SymbolIcon
-                                x:Name="PreviewSoundIcon"
-                                FontSize="18"
-                                Foreground="White"
-                                Symbol="SpeakerMute24" />
-                        </Button>
-
-                        <!-- Unten: Dateiname und Hinweis -->
-                        <Border VerticalAlignment="Bottom" Padding="14,24,14,12" IsHitTestVisible="False">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Offset="0" Color="#00000000" />
-                                    <GradientStop Offset="1" Color="#E0000000" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                            <DockPanel>
-                                <Border
-                                    Margin="0,0,12,0"
-                                    Padding="10,6"
-                                    VerticalAlignment="Center"
-                                    Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                    CornerRadius="16"
-                                    DockPanel.Dock="Right">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon FontSize="16" Foreground="White" Symbol="HandDraw24" />
-                                        <TextBlock
-                                            Margin="6,0,0,0"
-                                            FontWeight="SemiBold"
-                                            Foreground="White"
-                                            Text="Drag &amp; Drop" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock
-                                        x:Name="FileNameText"
-                                        FontWeight="SemiBold"
-                                        Foreground="White"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <TextBlock
-                                        FontSize="12"
-                                        Foreground="#CCFFFFFF"
-                                        Text="{l:Tr 'Einfach in Discord, den Explorer oder WhatsApp Web ziehen', 'Just drag it into Discord, Explorer or WhatsApp Web'}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                    </Grid>
-                </Border>
-
-                <!-- Direkt in einen Discord-Channel -->
+            <!-- Was beim Rechnen herauskommt -->
+            <StackPanel x:Name="PlanPanel" Margin="0,12,0,0">
                 <TextBlock
-                    Margin="0,14,0,8"
-                    FontWeight="SemiBold"
-                    Text="{l:Tr 'Direkt senden an', 'Send directly to'}" />
-                <editor:DiscordPanel x:Name="DoneSend" />
-                <TextBlock
-                    x:Name="SendErrorText"
-                    Margin="0,8,0,0"
+                    x:Name="WarningText"
+                    Margin="0,0,0,4"
+                    FontSize="12"
                     Foreground="#FFFFB454"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
-
-                <WrapPanel Margin="0,10,0,0">
-                    <ui:Button
-                        x:Name="SendButton"
-                        Margin="0,0,8,8"
-                        Appearance="Primary"
-                        Click="Send_Click"
-                        Icon="{ui:SymbolIcon Send24}" />
-                    <ui:Button
-                        Margin="0,0,8,8"
-                        Click="CopyFile_Click"
-                        Content="{l:Tr 'Kopieren (in Discord Strg+V)', 'Copy (Ctrl+V in Discord)'}"
-                        Icon="{ui:SymbolIcon Copy24}" />
-                    <ui:Button
-                        x:Name="ShowInExplorerButton"
-                        Margin="0,0,8,8"
-                        Click="ShowInExplorer_Click"
-                        Content="{l:Tr 'Im Explorer zeigen', 'Show in Explorer'}"
-                        Icon="{ui:SymbolIcon FolderOpen24}"
-                        Visibility="Collapsed" />
-                </WrapPanel>
-
                 <TextBlock
-                    Margin="0,8,0,6"
-                    FontWeight="SemiBold"
-                    Text="{l:Tr 'Speichern', 'Save'}" />
-                <TextBlock
-                    Margin="0,0,0,8"
+                    x:Name="PlanDetailText"
                     FontSize="12"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="{l:Tr 'Zum Reinziehen oder Kopieren musst du nichts speichern. Die Datei liegt nur zwischengespeichert und wird nach 2 Tagen weggeräumt.', 'You don\'t have to save anything to drag or copy it. The file is only cached and gets cleaned up after 2 days.'}"
                     TextWrapping="Wrap" />
-                <WrapPanel>
-                    <ui:Button
-                        x:Name="ReplaceButton"
-                        Margin="0,0,8,8"
-                        Click="Replace_Click"
-                        Content="{l:Tr 'Original ersetzen', 'Replace original'}"
-                        Icon="{ui:SymbolIcon ArrowSwap24}"
-                        ToolTip="{l:Tr 'Das Original kommt in den Papierkorb, der geschnittene Clip nimmt seinen Platz ein', 'The original goes to the Recycle Bin, the cut clip takes its place'}" />
-                    <ui:Button
-                        Margin="0,0,8,8"
-                        Click="SaveCopy_Click"
-                        Content="{l:Tr 'Als Kopie speichern', 'Save as copy'}"
-                        Icon="{ui:SymbolIcon DocumentCopy24}"
-                        ToolTip="{l:Tr 'Neue Datei neben dem Original, das Original bleibt', 'New file next to the original, the original stays'}" />
-                    <ui:Button
-                        Margin="0,0,8,8"
-                        Click="SaveAs_Click"
-                        Content="{l:Tr 'Speichern unter …', 'Save as …'}"
-                        Icon="{ui:SymbolIcon Save24}" />
-                </WrapPanel>
             </StackPanel>
         </StackPanel>
     </StackPanel>

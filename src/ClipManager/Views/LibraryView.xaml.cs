@@ -75,6 +75,7 @@ public partial class LibraryView : UserControl
         };
         Editor.EditorView.EditsSaved += OnEditsSaved;
         Editor.EditorView.FavoriteChanged += OnFavoriteChanged;
+        SharedLinks.Changed += OnLinksChanged;
         _longPressTimer.Tick += LongPress_Tick;
         PreviewMouseLeftButtonUp += (_, _) => EndDragSelect();
         _previewTimer.Tick += (_, _) => UpdatePreviewProgress();
@@ -317,6 +318,7 @@ public partial class LibraryView : UserControl
                     IsSelected = _selected.Contains(c.Path),
                     IsNew = NewClips.IsNew(c, App.Settings.NewClipsSince, _seen),
                     IsHidden = _hidden.Contains(c.Path),
+                    HasLink = SharedLinks.For(c.Path) != null,
                     KeptRanges = kept,
                     ThumbnailAt = thumbnail == null ? null : at,
                     Thumbnail = thumbnail,
@@ -403,6 +405,7 @@ public partial class LibraryView : UserControl
             tile.IsFavorite = _favorites.Contains(path);
             tile.GameIcon = IconOf(tile.Clip);
             tile.IsEdited = _edited.Contains(path);
+            tile.HasLink = SharedLinks.For(path) != null;
             tile.DisplayName = _names.GetValueOrDefault(path);
             tile.IsNew = NewClips.IsNew(tile.Clip, App.Settings.NewClipsSince, _seen);
             tile.SelectionMode = _selecting;
@@ -1312,6 +1315,7 @@ public partial class LibraryView : UserControl
             var oldPath = tile.Clip.Path;
             var newPath = ClipFileOps.Rename(oldPath, name);
             App.Db.MovePath(oldPath, newPath);
+            SharedLinks.MovePath(oldPath, newPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
