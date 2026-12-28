@@ -20,6 +20,16 @@ public partial class LinkPanel : UserControl
     /// <summary>Es darf losgehen (der Hinweis ist bestätigt).</summary>
     public event EventHandler? StartRequested;
 
+    /// <summary>Andere Dauer gewählt.</summary>
+    public event EventHandler? HoursChanged;
+
+    /// <summary>False, solange der Clip noch geprüft wird.</summary>
+    public bool CanStart
+    {
+        get => StartButton.IsEnabled;
+        set => StartButton.IsEnabled = value;
+    }
+
     /// <summary>Gewählte Dauer in Stunden, <see cref="ClipUploader.Forever"/> = für immer.</summary>
     public int Hours { get; private set; }
 
@@ -27,6 +37,7 @@ public partial class LinkPanel : UserControl
     {
         Hours = ClipUploader.ValidHours(hours);
         Rebuild();
+        HoursChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void ShowChoose(string? error = null)

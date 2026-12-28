@@ -62,7 +62,7 @@ public partial class LibraryView
         {
             var item = new MenuItem { Header = ClipUploader.Label(hours) };
             item.Click += async (_, _) => await OpenSendWindowAsync(tile, (clip, info, timeline) =>
-                new ExportWindow(clip, info, timeline, saveMode: false, editor: null, linkHours: hours));
+                new ExportWindow(clip, info, timeline, ExportWay.Link, editor: null, linkHours: hours));
             parent.Items.Add(item);
         }
     }
@@ -70,7 +70,7 @@ public partial class LibraryView
     /// <summary>Clip mit seinen gespeicherten Schnitten senden. Ohne Channel öffnet sich nur das Fenster zum Auswählen.</summary>
     private Task SendToDiscordAsync(ClipTileViewModel tile, DiscordChannel? channel) =>
         OpenSendWindowAsync(tile, (clip, info, timeline) =>
-            new ExportWindow(clip, info, timeline, saveMode: false, editor: null, discord: true, sendTo: channel));
+            new ExportWindow(clip, info, timeline, ExportWay.Discord, editor: null, sendTo: channel));
 
     private async Task OpenSendWindowAsync(ClipTileViewModel tile, Func<ClipFile, MediaInfo, EditTimeline, ExportWindow> create)
     {
