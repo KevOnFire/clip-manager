@@ -54,9 +54,9 @@ public class ClipUploaderTests
     [InlineData(HttpStatusCode.PreconditionFailed, "Invalid Uploader", "VPN")]
     [InlineData(HttpStatusCode.RequestEntityTooLarge, "", "zu groß")]
     [InlineData(HttpStatusCode.TooManyRequests, "", "Warte kurz")]
-    [InlineData(HttpStatusCode.BadGateway, "<html>", "Probleme")]
-    [InlineData(HttpStatusCode.OK, "", "Probleme")]
-    [InlineData(HttpStatusCode.OK, "https://evil.example/ab12cd.mp4", "Probleme")]
+    [InlineData(HttpStatusCode.InternalServerError, "<html>", "Fehler 500")]
+    [InlineData(HttpStatusCode.OK, "", "Für immer")]
+    [InlineData(HttpStatusCode.OK, "https://evil.example/ab12cd.mp4", "Für immer")]
     [InlineData(HttpStatusCode.Forbidden, "", "403")]
     public async Task Upload_ExplainsErrors_AndNeverRepeats(HttpStatusCode status, string body, string expected)
     {
@@ -64,6 +64,15 @@ public class ClipUploaderTests
         var error = await Assert.ThrowsAsync<UploadException>(() => server.UploadAsync(72));
         Assert.Contains(expected, error.Message);
         Assert.Equal(1, server.Count);
+    }
+
+    [Fact]
+    public async Task Upload_ForeverFails_DoesNotSuggestForever()
+    {
+        var server = new FakeCatbox(HttpStatusCode.InternalServerError, "<html>");
+        var error = await Assert.ThrowsAsync<UploadException>(() => server.UploadAsync(ClipUploader.Forever));
+        Assert.Contains("Fehler 500", error.Message);
+        Assert.DoesNotContain("Für immer", error.Message);
     }
 
     [Theory]
@@ -150,7 +159,6 @@ public class ClipUploaderTests
         var store = new SettingsStore(Path.Combine(dir.Path, "settings.json"));
         var settings = store.Load();
         Assert.Equal(72, settings.LinkHours);
-        Assert.True(settings.LinkFullQuality);
         Assert.False(settings.LinkNoticeAccepted);
         var expires = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.FromHours(1));
         settings.SharedLinks.Add(new SharedLink { Url = Litter, Name = "Clip", Bytes = 5, Expires = expires });

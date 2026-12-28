@@ -5,11 +5,9 @@ using Button = System.Windows.Controls.Button;
 
 namespace ClipManager.Editor;
 
-/// <summary>„Link erstellen“: Dauer und Qualität wählen, einmaliger Hinweis, fertiger Link. Exportieren und Hochladen macht das Fenster.</summary>
+/// <summary>„Link erstellen“: Dauer wählen, einmaliger Hinweis, fertiger Link. Exportieren und Hochladen macht das Fenster.</summary>
 public partial class LinkPanel : UserControl
 {
-    private string? _exportedText;
-    private string _fullText = string.Empty;
     private SharedLink? _link;
 
     public LinkPanel()
@@ -25,19 +23,9 @@ public partial class LinkPanel : UserControl
     /// <summary>Gewählte Dauer in Stunden, <see cref="ClipUploader.Forever"/> = für immer.</summary>
     public int Hours { get; private set; }
 
-    /// <summary>Extra in voller Qualität fertig machen statt den schon exportierten Clip zu nehmen.</summary>
-    public bool FullQuality => _exportedText == null || App.Settings.LinkFullQuality;
-
     public void SelectHours(int hours)
     {
         Hours = ClipUploader.ValidHours(hours);
-        Rebuild();
-    }
-
-    /// <param name="exportedText">Größe des schon exportierten, verkleinerten Clips. Null = es gibt nichts auszusuchen.</param>
-    public void SetSizes(string? exportedText, string fullText)
-    {
-        (_exportedText, _fullText) = (exportedText, fullText);
         Rebuild();
     }
 
@@ -96,21 +84,6 @@ public partial class LinkPanel : UserControl
         HourHint.Text = Hours == ClipUploader.Forever
             ? Tr("Höchstens 200 MB, größere Clips macht Clippy passend. Lässt sich danach nicht mehr löschen.", "200 MB at most, Clippy shrinks larger clips to fit. Can't be deleted afterwards.")
             : Tr("Höchstens 1 GB, größere Clips macht Clippy passend. Danach ist der Clip von selbst weg.", "1 GB at most, Clippy shrinks larger clips to fit. After that time the clip is gone by itself.");
-
-        QualityPanel.Visibility = _exportedText != null ? Visibility.Visible : Visibility.Collapsed;
-        QualityChips.Children.Clear();
-        if (_exportedText != null)
-        {
-            QualityChips.Children.Add(Chip(Tr($"Wie exportiert, {_exportedText}", $"As exported, {_exportedText}"), !FullQuality, () => SelectQuality(false)));
-            QualityChips.Children.Add(Chip(Tr($"Volle Qualität, {_fullText}", $"Full quality, {_fullText}"), FullQuality, () => SelectQuality(true)));
-        }
-    }
-
-    private void SelectQuality(bool full)
-    {
-        App.Settings.LinkFullQuality = full;
-        SharedLinks.Save();
-        Rebuild();
     }
 
     private Button Chip(string text, bool active, Action click)

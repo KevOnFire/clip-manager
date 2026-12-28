@@ -18,10 +18,6 @@
                     FontSize="12"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                     TextWrapping="Wrap" />
-                <StackPanel x:Name="QualityPanel" Margin="0,10,0,0">
-                    <TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="{l:Tr 'Qualität', 'Quality'}" />
-                    <WrapPanel x:Name="QualityChips" />
-                </StackPanel>
                 <ui:Button
                     Margin="0,8,0,0"
                     Appearance="Primary"

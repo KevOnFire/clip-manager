@@ -489,10 +489,6 @@ public partial class ExportWindow : FluentWindow
             DoneText.Text += Tr(" · Zum Speichern unten wählen, wohin.", " · To save it, choose where below.");
         }
         FileNameText.Text = Path.GetFileName(_outputPath);
-        if (!sending)
-        {
-            _exportIsFull = limit == null;
-        }
 
         if (!sending || (!extra && !result.Success))
         {
@@ -529,7 +525,6 @@ public partial class ExportWindow : FluentWindow
     private void ShowDone()
     {
         DonePanel.Visibility = Visibility.Visible;
-        UpdateLinkSizes();
         StartPreview();
     }
 

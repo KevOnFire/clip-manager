@@ -16,9 +16,8 @@ public partial class ExportWindow
     // Aus der Bibliothek: Das Fenster zeigt nur „Link erstellen“, kein „Fertig!“ mit Speichern und Senden.
     private readonly bool _linkOnly;
 
-    // Extra für den Link fertig gemachter Clip in voller Qualität und die Grenze, für die er gerechnet wurde (null = keine)
+    // Aus der Bibliothek: für den Link fertig gemachter Clip in voller Qualität
     private string? _linkPath;
-    private bool _exportIsFull;
 
     private void SetupLink(int? hours)
     {
@@ -37,15 +36,6 @@ public partial class ExportWindow
         LinkPanel.SelectHours(value);
     }
 
-    /// <summary>Größen an den Qualitäts-Knöpfen auffrischen.</summary>
-    private void UpdateLinkSizes()
-    {
-        var plan = Exporter.FullQualityPlan(_info?.Height ?? 1080, _info?.Fps ?? 60);
-        var full = Tr("höchstens ca. ", "up to approx. ") + SharedLinks.SizeText((plan.VideoKbps + plan.AudioKbps) * 128d * _outputDuration.TotalSeconds);
-        var exported = _outputPath != null && !_exportIsFull && File.Exists(_outputPath) ? SharedLinks.SizeText(new FileInfo(_outputPath).Length) : null;
-        LinkPanel.SetSizes(exported, full);
-    }
-
     private void Link_Click(object sender, RoutedEventArgs e) => OpenLinkPanel(LinkPanel.Visibility != Visibility.Visible);
 
     private void OpenLinkPanel(bool open)
@@ -58,7 +48,6 @@ public partial class ExportWindow
         // Vorschau solange kleiner, sonst wird das Fenster höher als ein normaler Bildschirm.
         LinkPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         PreviewGrid.Height = open ? SmallPreviewHeight : PreviewHeight;
-        UpdateLinkSizes();
     }
 
     private async Task CreateLinkAsync()
@@ -71,7 +60,9 @@ public partial class ExportWindow
         LinkPanel.ShowChoose(); // falls der Hinweis offen war
         var hours = LinkPanel.Hours;
         var maxBytes = ClipUploader.MaxBytes(hours);
-        var path = LinkPanel.FullQuality && !_exportIsFull ? _linkPath : _outputPath;
+
+        // Nach dem Export geht genau dieser Clip hoch, ohne ihn nochmal zu rechnen (Kev, 28.12.2026).
+        var path = _linkOnly ? _linkPath : _outputPath;
         if (path == null || !File.Exists(path))
         {
             path = await ExportForLinkAsync(null);

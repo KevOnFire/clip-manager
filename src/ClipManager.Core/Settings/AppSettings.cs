@@ -286,9 +286,6 @@ public sealed class AppSettings
     /// <summary>Wie lange ein neuer Link gehen soll (Stunden, 0 = für immer), zuletzt gewählt.</summary>
     public int LinkHours { get; set; } = Share.ClipUploader.DefaultHours;
 
-    /// <summary>Clip für den Link in voller Qualität hochladen (sonst den schon exportierten).</summary>
-    public bool LinkFullQuality { get; set; } = true;
-
     /// <summary>Der Hinweis, dass der Clip bei einem fremden Dienst landet, wurde schon bestätigt.</summary>
     public bool LinkNoticeAccepted { get; set; }
 

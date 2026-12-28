@@ -108,12 +108,12 @@ public sealed class ClipUploader(HttpClient http)
             return answer;
         }
 
-        throw Failure(status, answer);
+        throw Failure(status, answer, hours);
     }
 
     private static string TooLarge => Tr("Der Clip ist zu groß zum Hochladen. Kürzer schneiden hilft.", "The clip is too large to upload. Try trimming it.");
 
-    private static UploadException Failure(HttpStatusCode status, string answer)
+    private static UploadException Failure(HttpStatusCode status, string answer, int hours)
     {
         // Mit Status 200 oder 412 kommt „Invalid uploader“, wenn Catbox den Anschluss nicht mag (vor allem VPNs).
         var refused = answer.Contains("invalid uploader", StringComparison.OrdinalIgnoreCase);
@@ -125,7 +125,13 @@ public sealed class ClipUploader(HttpClient http)
             _ when refused => Tr("Catbox nimmt von deinem Internet-Anschluss gerade nichts an. Falls du ein VPN benutzt, schalte es kurz aus.", "Catbox isn't accepting anything from your internet connection right now. If you use a VPN, turn it off for a moment."),
             HttpStatusCode.RequestEntityTooLarge => TooLarge,
             HttpStatusCode.TooManyRequests => Tr("Gerade zu viel hochgeladen. Warte kurz und versuch es nochmal.", "Too many uploads right now. Wait a moment and try again."),
-            HttpStatusCode.OK or >= HttpStatusCode.InternalServerError => Tr("Catbox hat gerade Probleme. Versuch es später nochmal.", "Catbox is having problems right now. Try again later."),
+            // Litterbox lehnt seit Oktober 2026 immer wieder für Stunden echte Dateien mit 500 ab (auch bei anderen Programmen).
+            HttpStatusCode.OK or >= HttpStatusCode.InternalServerError when hours != Forever => Tr(
+                $"Der Server für Links mit Ablaufzeit nimmt gerade nichts an (Fehler {(int)status}). Versuch es später nochmal. „Für immer“ läuft über einen anderen Server und kann trotzdem gehen.",
+                $"The server for links that expire isn't accepting anything right now (error {(int)status}). Try again later. “Forever” uses a different server and may still work."),
+            HttpStatusCode.OK or >= HttpStatusCode.InternalServerError => Tr(
+                $"Catbox hat gerade Probleme (Fehler {(int)status}). Versuch es später nochmal.",
+                $"Catbox is having problems right now (error {(int)status}). Try again later."),
             _ => Tr($"Catbox hat den Clip nicht angenommen (Fehler {(int)status}).", $"Catbox didn't accept the clip (error {(int)status})."),
         });
     }
