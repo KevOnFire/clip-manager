@@ -27,7 +27,7 @@ Aufnehmen macht OBS (Replay-Puffer) oder seit 27.12.2026 auf Wunsch Clippy selbs
 | --- | --- | --- |
 | Sprache/UI | C# / .NET 10 (seit 13.12.2026, vorher 8: Support endete 11/2026, NAudio.Vst3 braucht 9+), NAudio 3.3, WPF mit [WPF-UI](https://github.com/lepoco/wpfui) **3.0.5** (dunkles Fluent-Design) | Ausgereift für Windows, Video + mehrere Spuren stabiler als Web-Technik (Electron/Tauri), Rust-UI zu unreif |
 | Video/Audio | FFmpeg + ffprobe als externe Programme (Ordner `ffmpeg/` neben der exe) | Schnell, jedes Format, GPU-Encoder |
-| GPU | NVIDIA NVENC und AMD AMF, Fallback CPU (libx264) | Kev hat NVIDIA |
+| GPU | NVIDIA NVENC und AMD AMF, Fallback CPU (libx264). Das mitgelieferte FFmpeg ist bewusst **8.1** und nicht „master“ (`.github/ffmpeg-holen.ps1`): „master“ verlangt NVIDIA-Treiber 610, GTX 900/10 bekommen aber nur noch 58x. Das Skript bricht den Build ab, wenn FFmpeg mehr als 580 verlangt. Der OBS-Kern der Aufnahme (33.0.3) verlangt 570, vor einer neuen OBS-Version ebenso prüfen | Kev hat NVIDIA; Kollege mit GTX 1050 Ti: „nicht gefunden“ (28.12.2026) |
 | Daten | SQLite (`Microsoft.Data.Sqlite`) für Favoriten und Clip-Infos, JSON für Einstellungen | |
 | Originale | Werden nur auf ausdrücklichen Wunsch ersetzt ("Original ersetzen" im Export-/Speichern-Dialog, altes Original → Papierkorb). Sonst: Schnitte werden nur gemerkt, Export erzeugt neue Datei | Sicherheit; Kev wollte Ersetzen/Kopie/Speichern unter (23.11.2026) |
 | Discord-Limits | Stufen Ohne Nitro / Nitro Basic / Nitro, Standard 20 / 50 / 500 MB, in den Einstellungen änderbar | Kev hat 20 MB ohne Nitro bestätigt (23.11.2026). Alte Einstellungen mit 10 MB werden beim Start auf 20 umgestellt (`SettingsStore.Migrate`) |

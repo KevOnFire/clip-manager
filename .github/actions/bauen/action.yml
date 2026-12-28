@@ -8,14 +8,8 @@ runs:
     - name: FFmpeg holen
       shell: pwsh
       run: |
-        $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip"
-        Invoke-WebRequest $url -OutFile ffmpeg.zip
-        Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp
-        $bin = Get-ChildItem ffmpeg-tmp -Recurse -Directory -Filter bin | Select-Object -First 1
-        if (-not (Test-Path "$($bin.FullName)/ffmpeg.exe")) { throw "ffmpeg.exe fehlt" }
-        if (-not (Test-Path "$($bin.FullName)/ffprobe.exe")) { throw "ffprobe.exe fehlt" }
-        & "$($bin.FullName)/ffmpeg.exe" -hide_banner -version | Select-Object -First 1
-        "CLIPMANAGER_FFMPEG_DIR=$($bin.FullName)" >> $env:GITHUB_ENV
+        $bin = ./.github/ffmpeg-holen.ps1 -Ziel ffmpeg-tmp
+        "CLIPMANAGER_FFMPEG_DIR=$bin" >> $env:GITHUB_ENV
 
     - name: Tests
       shell: pwsh

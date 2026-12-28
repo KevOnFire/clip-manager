@@ -79,6 +79,23 @@ Encoders:
         Assert.Equal(GpuEncoderState.Unavailable, status.Amd);
     }
 
+    [Theory]
+    [InlineData("[h264_nvenc @ 0x1] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0", GpuEncoderState.DriverTooOld)]
+    [InlineData("[h264_nvenc @ 0x1] Cannot load nvEncodeAPI64.dll", GpuEncoderState.Unavailable)]
+    public async Task Check_TellsOldDriverFromMissingCard(string error, GpuEncoderState expected)
+    {
+        var runner = new FakeRunner(args =>
+        {
+            if (args.Contains("-version")) return new ProcessResult(0, "ffmpeg version 8.1", "");
+            if (args.Contains("-encoders")) return new ProcessResult(0, EncodersOutput, "");
+            return new ProcessResult(1, "", error);
+        });
+
+        var status = await new FfmpegProbe(runner).CheckAsync(new FfmpegPaths("ffmpeg.exe", null));
+
+        Assert.Equal(expected, status.Nvidia);
+    }
+
     [Fact]
     public async Task Check_EncoderMissingFromBuild_IsNotTested()
     {

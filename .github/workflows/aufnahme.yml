@@ -49,10 +49,9 @@ jobs:
       - name: FFmpeg zum Prüfen
         shell: pwsh
         run: |
-          Invoke-WebRequest 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip' -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp
+          $bin = ./.github/ffmpeg-holen.ps1 -Ziel ffmpeg-tmp
           New-Item -ItemType Directory publish/ffmpeg | Out-Null
-          Copy-Item "$((Get-ChildItem ffmpeg-tmp -Recurse -Directory -Filter bin | Select-Object -First 1).FullName)/*" publish/ffmpeg
+          Copy-Item "$bin/*" publish/ffmpeg
 
       - name: Aufnahme testen
         shell: pwsh

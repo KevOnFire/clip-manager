@@ -8,6 +8,9 @@ public enum GpuEncoderState
     /// <summary>FFmpeg kennt ihn, aber er läuft hier nicht (keine passende Grafikkarte oder Treiber).</summary>
     Unavailable,
 
+    /// <summary>Die Grafikkarte ist da, aber FFmpeg verlangt einen neueren Treiber.</summary>
+    DriverTooOld,
+
     /// <summary>Getestet und funktioniert.</summary>
     Available,
 }
@@ -92,13 +95,22 @@ public sealed class FfmpegProbe
                 },
                 EncodeTestTimeout,
                 cancellationToken);
-            return result.ExitCode == 0 ? GpuEncoderState.Available : GpuEncoderState.Unavailable;
+            return result.ExitCode == 0 ? GpuEncoderState.Available
+                : IsDriverTooOld(result.StdErr) ? GpuEncoderState.DriverTooOld
+                : GpuEncoderState.Unavailable;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return GpuEncoderState.Unavailable;
         }
     }
+
+    /// <summary>
+    /// Meldung von FFmpeg, wenn der NVIDIA-Treiber zu alt ist: „Driver does not support the required nvenc API version.
+    /// Required: 13.1 Found: 13.0“. Ohne NVIDIA-Karte heißt es dagegen „Cannot load nvEncodeAPI64.dll“.
+    /// </summary>
+    public static bool IsDriverTooOld(string error) =>
+        error.Contains("Driver does not support the required nvenc API version", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Liest die Version aus der ersten Zeile von "ffmpeg -version".</summary>
     public static string? ParseVersion(string output)
