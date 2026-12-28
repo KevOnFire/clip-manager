@@ -54,4 +54,8 @@
     </Hash>
     <WriteLinesToFile File="$(PublishDir)stand.txt" Lines="$(Stand)" Overwrite="true" />
   </Target>
+  <ItemGroup>
+    <!-- Tr("Deutsch", "English") überall ohne Vorsatz, siehe Language.cs -->
+    <Using Include="ClippyRekorder.Language" Static="true" />
+  </ItemGroup>
 </Project>

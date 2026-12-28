@@ -12,7 +12,7 @@ namespace ClipManager;
 /// </summary>
 internal static class FeedbackImage
 {
-    public const string DialogFilter = "Bilder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff";
+    public static string DialogFilter => Tr("Bilder", "Images") + "|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff";
 
     private const int MaxSide = 2560;
 

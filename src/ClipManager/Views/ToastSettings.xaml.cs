@@ -57,7 +57,7 @@ public partial class ToastSettings : UserControl
     private enum Tab { Clip, Start, Mic }
 
     private const string ObsScript = "spiel-erfassung.lua";
-    private const string GifHelp = "Zieh ein GIF hier rein, dann bekommt es eine eigene Kachel.";
+    private static string GifHelp => Tr("Zieh ein GIF hier rein, dann bekommt es eine eigene Kachel.", "Drag a GIF in here and it gets its own tile.");
     private const int TileWidth = 226, TileHeight = 86;
 
     /// <summary>Pause in der Vorschau, bevor die Animation wieder von vorne läuft.</summary>
@@ -423,13 +423,13 @@ public partial class ToastSettings : UserControl
 
     private void ShowTexts()
     {
-        var de = CultureInfo.GetCultureInfo("de-DE");
+        var de = Translation.Culture;
         MarginText.Text = $"{Look.Margin:0} px";
         DurationText.Text = string.Create(de, $"{Look.Duration:0.0} s");
         SizeText.Text = $"{Look.Size:0} %";
         TempoText.Text = string.Create(de, $"{Look.Tempo:0.0}×");
         OpacityText.Text = $"{Look.Opacity:0} %";
-        MicMinutesText.Text = _config.MicMinutes < 1.5 ? "1 Minute" : $"{_config.MicMinutes:0} Minuten";
+        MicMinutesText.Text = _config.MicMinutes < 1.5 ? Tr("1 Minute", "1 minute") : Tr($"{_config.MicMinutes:0} Minuten", $"{_config.MicMinutes:0} minutes");
         ShowGifLength();
     }
 
@@ -491,7 +491,7 @@ public partial class ToastSettings : UserControl
 
     private async void Gif_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Eigenes GIF wählen", Filter = ToastGifImport.DialogFilter, Multiselect = true };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Tr("Eigenes GIF wählen", "Choose your own GIF"), Filter = ToastGifImport.DialogFilter, Multiselect = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
         {
             await AddGifsAsync(dialog.FileNames);
@@ -531,14 +531,16 @@ public partial class ToastSettings : UserControl
         {
             if (App.LocateFfmpeg() is not { } ffmpeg)
             {
-                errors.Add("FFmpeg fehlt, ohne das kann Clippy keine GIFs lesen (Einstellungen → Programm).");
+                errors.Add(Tr("FFmpeg fehlt, ohne das kann Clippy keine GIFs lesen (Einstellungen → Programm).",
+                    "FFmpeg is missing, Clippy can't read GIFs without it (Settings → Program)."));
                 return;
             }
 
             for (var i = 0; i < files.Count; i++)
             {
                 var file = files[i];
-                GifHint.Text = files.Count > 1 ? $"Übernehme GIF {i + 1} von {files.Count} …" : $"Übernehme „{Path.GetFileName(file)}“ …";
+                GifHint.Text = files.Count > 1 ? Tr($"Übernehme GIF {i + 1} von {files.Count} …", $"Importing GIF {i + 1} of {files.Count} …") : Tr($"Übernehme „{Path.GetFileName(file)}“ …",
+                    $"Importing “{Path.GetFileName(file)}” …");
                 try
                 {
                     added = (await Task.Run(() => ToastGifImport.AddAsync(App.ProcessRunner, ffmpeg, file))).Id;
@@ -550,7 +552,8 @@ public partial class ToastSettings : UserControl
                 catch (Exception ex)
                 {
                     Log.Error("Eigenes GIF übernehmen", ex);
-                    errors.Add($"„{Path.GetFileName(file)}“ ließ sich nicht übernehmen: {ex.Message}");
+                    errors.Add(Tr($"„{Path.GetFileName(file)}“ ließ sich nicht übernehmen: {ex.Message}",
+                        $"“{Path.GetFileName(file)}” couldn't be imported: {ex.Message}"));
                 }
             }
         }
@@ -618,12 +621,13 @@ public partial class ToastSettings : UserControl
         GifLengthText.Visibility = run > 0 && _tab == Tab.Clip ? Visibility.Visible : Visibility.Collapsed;
         if (run > 0)
         {
-            var de = CultureInfo.GetCultureInfo("de-DE");
+            var de = Translation.Culture;
             var seconds = design.Seconds(_config);
             var runs = Math.Round(seconds / run);
-            GifLengthText.Text = string.Create(de, $"Dein GIF ist {run:0.0} s lang und ") + (seconds < run - 0.001
-                ? string.Create(de, $"wird nach {seconds:0.0} s ausgeblendet.")
-                : runs < 2 ? "läuft einmal ganz durch." : string.Create(de, $"läuft {runs:0}× ganz durch ({seconds:0.0} s)."));
+            GifLengthText.Text = Tr(string.Create(de, $"Dein GIF ist {run:0.0} s lang und "), string.Create(de, $"Your GIF is {run:0.0} s long and ")) + (seconds < run - 0.001
+                ? Tr(string.Create(de, $"wird nach {seconds:0.0} s ausgeblendet."), string.Create(de, $"fades out after {seconds:0.0} s."))
+                : runs < 2 ? Tr("läuft einmal ganz durch.", "plays through once.") : Tr(string.Create(de, $"läuft {runs:0}× ganz durch ({seconds:0.0} s)."),
+                    string.Create(de, $"plays through {runs:0}× ({seconds:0.0} s).")));
         }
     }
 
@@ -632,14 +636,14 @@ public partial class ToastSettings : UserControl
     private void ShowColors()
     {
         var look = Look;
-        var auto = _tab switch { Tab.Mic => "Warn-Orange", Tab.Start => "Aufnahme-Rot", _ => "Passend zu Clippy" };
+        var auto = _tab switch { Tab.Mic => Tr("Warn-Orange", "Warning orange"), Tab.Start => Tr("Aufnahme-Rot", "Recording red"), _ => Tr("Passend zu Clippy", "Match Clippy") };
         FillColors(ColorList, auto, AccentColors.Choices, look.Color, look.Accent, hex => look.Color = hex, ShowColors);
     }
 
     /// <summary>Farbe des Kastens und der Schrift von „Recording: Spiel“.</summary>
     private void ShowBox()
     {
-        FillColors(BoxColorList, "Wie im Design", BoxColors, _config.StartBoxColor, "#6D3BD6", hex =>
+        FillColors(BoxColorList, Tr("Wie im Design", "As in the design"), BoxColors, _config.StartBoxColor, "#6D3BD6", hex =>
         {
             _config.StartBoxColor = hex;
             if (hex == ToastConfig.AutoColor)
@@ -654,7 +658,7 @@ public partial class ToastSettings : UserControl
 
             ShowBoxOpacity();
         }, ShowBox);
-        FillColors(TextColorList, "Automatisch", TextColors, _config.StartTextColor, TextColors[0], hex => _config.StartTextColor = hex, ShowBox);
+        FillColors(TextColorList, Tr("Automatisch", "Automatic"), TextColors, _config.StartTextColor, TextColors[0], hex => _config.StartTextColor = hex, ShowBox);
         ShowBoxOpacity();
     }
 
@@ -664,7 +668,7 @@ public partial class ToastSettings : UserControl
     private void ShowBoxOpacity()
     {
         var percent = _config.StartBoxOpacity < 0 ? Math.Round(ToastDesigns.StartBoxOpacity(_start.Design) * 100) : _config.StartBoxOpacity;
-        BoxOpacityText.Text = percent < 1 ? "ohne Kasten" : $"{percent:0} %";
+        BoxOpacityText.Text = percent < 1 ? Tr("ohne Kasten", "no box") : $"{percent:0} %";
         var before = _loading;
         _loading = true;
         BoxOpacitySlider.Value = percent;
@@ -742,7 +746,7 @@ public partial class ToastSettings : UserControl
         {
             Height = 36,
             Margin = new Thickness(2, 0, 0, 8),
-            Content = "Eigene …",
+            Content = Tr("Eigene …", "Custom …"),
             Style = (Style)FindResource("ChipButton"),
         };
         // Mit Schwarz wäre der ganze Farbkreis schwarz
@@ -778,37 +782,44 @@ public partial class ToastSettings : UserControl
         var (good, text, button) = (false, "", false);
         if (!ToastMini.IsAvailable)
         {
-            text = "ClippyMini.exe fehlt im Programmordner. Installier Clippy bitte neu.";
+            text = Tr("ClippyMini.exe fehlt im Programmordner. Installier Clippy bitte neu.",
+                "ClippyMini.exe is missing from the program folder. Please reinstall Clippy.");
         }
         else if (!ToastMini.IsRunning && _miniStarting)
         {
-            text = "Das Mini-Programm startet …";
+            text = Tr("Das Mini-Programm startet …", "The mini program is starting …");
         }
         else if (!ToastMini.IsRunning)
         {
-            text = "Das Mini-Programm läuft gerade nicht. Schalte es hier aus und wieder ein.";
+            text = Tr("Das Mini-Programm läuft gerade nicht. Schalte es hier aus und wieder ein.",
+                "The mini program isn't running right now. Turn it off and on again here.");
         }
         else if (ToastMini.Load().Paused)
         {
-            text = "Pausiert: Im Tray-Menü ist „Einblendung zeigen“ ausgeschaltet.";
+            text = Tr("Pausiert: Im Tray-Menü ist „Einblendung zeigen“ ausgeschaltet.", "Paused: “Show pop-ups” is turned off in the tray menu.");
         }
         else if (!_config.Enabled && !_config.StartEnabled && !_config.MicEnabled)
         {
-            (good, text) = (true, "Läuft für die Aufnahme. Einblendungen sind alle aus.");
+            (good, text) = (true, Tr("Läuft für die Aufnahme. Einblendungen sind alle aus.", "Running for the recording. All pop-ups are off."));
         }
         else if (loaded && status.CanSignal)
         {
             // Mit nur der Mikro-Warnung kommt es darauf an, was unten beim Mikro steht
             var mic = status.Mic is not (MicState.Unknown or MicState.None);
-            (good, text) = _config.StartEnabled && !status.CanSignalStart ? (false, "OBS hat noch das alte Skript geladen. Starte OBS einmal neu, dann kommt auch „Recording: Spiel“.")
-                : _config.Enabled ? (true, "Alles bereit. Beim nächsten Clip siehst du die Einblendung.")
-                : _config.StartEnabled ? (true, "Alles bereit. Beim nächsten Spielstart siehst du die Einblendung.")
-                : mic ? (true, "Alles bereit für die Mikro-Warnung.")
-                : (false, "Die Mikro-Warnung geht so noch nicht, der Grund steht im Reiter „Mikro-Warnung“.");
+            (good, text) = _config.StartEnabled && !status.CanSignalStart ? (false, Tr("OBS hat noch das alte Skript geladen. Starte OBS einmal neu, dann kommt auch „Recording: Spiel“.",
+                "OBS still has the old script loaded. Restart OBS once, then “Recording: game” works too."))
+                : _config.Enabled ? (true, Tr("Alles bereit. Beim nächsten Clip siehst du die Einblendung.",
+                    "All set. You'll see the pop-up with your next clip."))
+                : _config.StartEnabled ? (true, Tr("Alles bereit. Beim nächsten Spielstart siehst du die Einblendung.",
+                    "All set. You'll see the pop-up the next time a game starts."))
+                : mic ? (true, Tr("Alles bereit für die Mikro-Warnung.", "All set for the mic warning."))
+                : (false, Tr("Die Mikro-Warnung geht so noch nicht, der Grund steht im Reiter „Mikro-Warnung“.",
+                    "The mic warning doesn't work like this yet, the reason is on the “Mic warning” tab."));
         }
         else if (own)
         {
-            text = "Die Aufnahme läuft gerade nicht. Schau unter „Aufnahme“ nach, was los ist.";
+            text = Tr("Die Aufnahme läuft gerade nicht. Schau unter „Aufnahme“ nach, was los ist.",
+                "The recording isn't running right now. Look under “Recording” to see what's going on.");
         }
         else
         {
@@ -817,11 +828,16 @@ public partial class ToastSettings : UserControl
             var running = ObsInstall.IsRunning();
             (good, text, button) = (script, running) switch
             {
-                (ObsScriptState.Ready, true) => (false, "OBS hat noch das alte Skript geladen. Starte OBS einmal neu, dann geht es.", false),
-                (ObsScriptState.Ready, false) => (true, "OBS ist gerade zu. Sobald es läuft, ist alles bereit.", false),
-                (ObsScriptState.NoCollection, _) => (false, "OBS wurde nicht gefunden. Richte es zuerst unter „Aufnahme“ ein.", false),
-                (_, true) => (false, "OBS muss Clippy noch Bescheid geben können. Mach OBS kurz zu, dann kannst du es hier eintragen.", false),
-                _ => (false, "OBS muss Clippy noch Bescheid geben können. Dafür kommt ein kleines Skript in deine OBS-Szenensammlung (vorher wird eine Kopie davon gemacht).", true),
+                (ObsScriptState.Ready, true) => (false, Tr("OBS hat noch das alte Skript geladen. Starte OBS einmal neu, dann geht es.",
+                    "OBS still has the old script loaded. Restart OBS once, then it works."), false),
+                (ObsScriptState.Ready, false) => (true, Tr("OBS ist gerade zu. Sobald es läuft, ist alles bereit.",
+                    "OBS is closed right now. As soon as it runs, everything is ready."), false),
+                (ObsScriptState.NoCollection, _) => (false, Tr("OBS wurde nicht gefunden. Richte es zuerst unter „Aufnahme“ ein.",
+                    "OBS wasn't found. Set it up under “Recording” first."), false),
+                (_, true) => (false, Tr("OBS muss Clippy noch Bescheid geben können. Mach OBS kurz zu, dann kannst du es hier eintragen.",
+                    "OBS still needs a way to notify Clippy. Close OBS briefly, then you can add it here."), false),
+                _ => (false, Tr("OBS muss Clippy noch Bescheid geben können. Dafür kommt ein kleines Skript in deine OBS-Szenensammlung (vorher wird eine Kopie davon gemacht).",
+                    "OBS still needs a way to notify Clippy. For that, a small script is added to your OBS scene collection (a copy is made first)."), true),
             };
         }
 
@@ -840,19 +856,26 @@ public partial class ToastSettings : UserControl
     {
         var (good, text) = own ? (loaded, mic) switch
         {
-            (false, _) => (false, "Sobald die Aufnahme läuft, siehst du hier, ob dein Mikro ankommt."),
-            (_, MicState.Ok) => (true, "Clippy hört dein Mikro."),
-            (_, MicState.Silent) => (false, "Vom Mikro kommt gerade nichts an."),
-            (_, MicState.None) => (false, "In der Aufnahme ist kein Mikro eingerichtet, deshalb gibt es nichts zu warnen."),
-            _ => (true, "Sobald ein Spiel läuft, siehst du hier, ob dein Mikro ankommt."),
+            (false, _) => (false, Tr("Sobald die Aufnahme läuft, siehst du hier, ob dein Mikro ankommt.",
+                "As soon as the recording runs, you'll see here if your mic comes through.")),
+            (_, MicState.Ok) => (true, Tr("Clippy hört dein Mikro.", "Clippy hears your mic.")),
+            (_, MicState.Silent) => (false, Tr("Vom Mikro kommt gerade nichts an.", "Nothing is coming from the mic right now.")),
+            (_, MicState.None) => (false, Tr("In der Aufnahme ist kein Mikro eingerichtet, deshalb gibt es nichts zu warnen.",
+                "No mic is set up in the recording, so there's nothing to warn about.")),
+            _ => (true, Tr("Sobald ein Spiel läuft, siehst du hier, ob dein Mikro ankommt.",
+                "As soon as a game is running, you'll see here if your mic comes through.")),
         } : (loaded, mic) switch
         {
-            (false, _) => (true, "Sobald OBS läuft, siehst du hier, ob dein Mikro ankommt."),
-            (_, MicState.Idle) => (true, "Sobald OBS aufnimmt oder der Replaypuffer läuft, siehst du hier, ob dein Mikro ankommt."),
-            (_, MicState.Ok) => (true, "OBS hört dein Mikro."),
-            (_, MicState.Silent) => (false, "Vom Mikro kommt gerade nichts in OBS an."),
-            (_, MicState.None) => (false, "In OBS ist kein Mikro eingerichtet, deshalb gibt es nichts zu warnen."),
-            _ => (false, "Das Skript in OBS kann das noch nicht. Starte OBS einmal neu. Bleibt das hier danach stehen, passt deine OBS-Version nicht."),
+            (false, _) => (true, Tr("Sobald OBS läuft, siehst du hier, ob dein Mikro ankommt.",
+                "As soon as OBS is running, you'll see here if your mic comes through.")),
+            (_, MicState.Idle) => (true, Tr("Sobald OBS aufnimmt oder der Replaypuffer läuft, siehst du hier, ob dein Mikro ankommt.",
+                "As soon as OBS records or the replay buffer runs, you'll see here if your mic comes through.")),
+            (_, MicState.Ok) => (true, Tr("OBS hört dein Mikro.", "OBS hears your mic.")),
+            (_, MicState.Silent) => (false, Tr("Vom Mikro kommt gerade nichts in OBS an.", "Nothing is reaching OBS from the mic right now.")),
+            (_, MicState.None) => (false, Tr("In OBS ist kein Mikro eingerichtet, deshalb gibt es nichts zu warnen.",
+                "No mic is set up in OBS, so there's nothing to warn about.")),
+            _ => (false, Tr("Das Skript in OBS kann das noch nicht. Starte OBS einmal neu. Bleibt das hier danach stehen, passt deine OBS-Version nicht.",
+                "The script in OBS can't do this yet. Restart OBS once. If this message stays afterwards, your OBS version isn't compatible.")),
         };
         MicDot.Fill = new SolidColorBrush(good ? Color.FromRgb(0x3F, 0xD0, 0x7A) : Color.FromRgb(0xFF, 0xB4, 0x54));
         if (MicText.Text != text)
@@ -871,7 +894,7 @@ public partial class ToastSettings : UserControl
                 var root = ObsConfigWriter.DefaultConfigRoot;
                 if (!ObsConfigWriter.EnsureScript(root, ObsScript, ObsScripts.DefaultTarget, ObsConfigReader.CurrentSelection(root).SceneCollectionFile))
                 {
-                    throw new IOException("Die Szenensammlung von OBS wurde nicht gefunden.");
+                    throw new IOException(Tr("Die Szenensammlung von OBS wurde nicht gefunden.", "The OBS scene collection wasn't found."));
                 }
             }
 
@@ -880,7 +903,8 @@ public partial class ToastSettings : UserControl
         catch (Exception ex)
         {
             Log.Error("Einblendung in OBS eintragen", ex);
-            await Dialogs.ErrorAsync($"Das Skript konnte nicht in OBS eingetragen werden:\n{ex.Message}");
+            await Dialogs.ErrorAsync(Tr($"Das Skript konnte nicht in OBS eingetragen werden:\n{ex.Message}",
+                $"The script couldn't be added to OBS:\n{ex.Message}"));
         }
     }
 
@@ -895,7 +919,8 @@ public partial class ToastSettings : UserControl
     {
         if (!ToastMini.IsAvailable)
         {
-            await Dialogs.ErrorAsync("ClippyMini.exe fehlt im Programmordner. Installier Clippy bitte neu.");
+            await Dialogs.ErrorAsync(Tr("ClippyMini.exe fehlt im Programmordner. Installier Clippy bitte neu.",
+                "ClippyMini.exe is missing from the program folder. Please reinstall Clippy."));
             return;
         }
 
@@ -905,7 +930,8 @@ public partial class ToastSettings : UserControl
             Flush();
             if (!await test())
             {
-                await Dialogs.ErrorAsync("Das Mini-Programm hat nicht geantwortet. Versuch es bitte noch einmal.");
+                await Dialogs.ErrorAsync(Tr("Das Mini-Programm hat nicht geantwortet. Versuch es bitte noch einmal.",
+                    "The mini program didn't respond. Please try again."));
             }
         }
         finally
@@ -1029,7 +1055,7 @@ public partial class ToastSettings : UserControl
     private ToastScene Scene(ToastConfig look)
     {
         var (a, b) = look.Colors();
-        var game = _clipGame.Length > 0 ? _clipGame : "Dein Spiel";
+        var game = _clipGame.Length > 0 ? _clipGame : Tr("Dein Spiel", "Your game");
         var start = ToastDesigns.Start.Any(d => d.Id == look.Design);
         return new ToastScene(a, b, look.DisplayText, start ? game : _config.SubLine(game, DateTime.Now), _wolf, _shot, "0:30", 0, 0);
     }

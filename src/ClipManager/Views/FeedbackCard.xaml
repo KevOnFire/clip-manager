@@ -2,6 +2,7 @@
     x:Class="ClipManager.Views.FeedbackCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:views="clr-namespace:ClipManager.Views"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}"
@@ -23,45 +24,45 @@
                         <RadioButton
                             x:Name="WishTile"
                             Margin="5,0"
-                            AutomationProperties.Name="Wunsch"
+                            AutomationProperties.Name="{l:Tr 'Wunsch', 'Wish'}"
                             Checked="Kind_Checked"
                             GroupName="FeedbackKind"
                             Style="{StaticResource ChoiceRadio}">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon FontSize="26" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Lightbulb24" />
                                 <StackPanel Margin="13,0,0,0">
-                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="Wunsch" />
-                                    <TextBlock Style="{StaticResource Small}" Text="Das fehlt mir noch" />
+                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{l:Tr 'Wunsch', 'Wish'}" />
+                                    <TextBlock Style="{StaticResource Small}" Text="{l:Tr 'Das fehlt mir noch', 'I\'m missing something'}" />
                                 </StackPanel>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton
                             x:Name="BugTile"
                             Margin="5,0"
-                            AutomationProperties.Name="Fehler"
+                            AutomationProperties.Name="{l:Tr 'Fehler', 'Bug'}"
                             Checked="Kind_Checked"
                             GroupName="FeedbackKind"
                             Style="{StaticResource ChoiceRadio}">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon FontSize="26" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Bug24" />
                                 <StackPanel Margin="13,0,0,0">
-                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="Fehler" />
-                                    <TextBlock Style="{StaticResource Small}" Text="Da geht was nicht" />
+                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{l:Tr 'Fehler', 'Bug'}" />
+                                    <TextBlock Style="{StaticResource Small}" Text="{l:Tr 'Da geht was nicht', 'Something doesn\'t work'}" />
                                 </StackPanel>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton
                             x:Name="PraiseTile"
                             Margin="5,0"
-                            AutomationProperties.Name="Lob"
+                            AutomationProperties.Name="{l:Tr 'Lob', 'Praise'}"
                             Checked="Kind_Checked"
                             GroupName="FeedbackKind"
                             Style="{StaticResource ChoiceRadio}">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon FontSize="26" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Symbol="Heart24" />
                                 <StackPanel Margin="13,0,0,0">
-                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="Lob" />
-                                    <TextBlock Style="{StaticResource Small}" Text="Das ist richtig gut" />
+                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{l:Tr 'Lob', 'Praise'}" />
+                                    <TextBlock Style="{StaticResource Small}" Text="{l:Tr 'Das ist richtig gut', 'This is really good'}" />
                                 </StackPanel>
                             </StackPanel>
                         </RadioButton>
@@ -74,7 +75,7 @@
                             Padding="12,10"
                             VerticalContentAlignment="Top"
                             AcceptsReturn="True"
-                            AutomationProperties.Name="Deine Nachricht"
+                            AutomationProperties.Name="{l:Tr 'Deine Nachricht', 'Your message'}"
                             FontSize="14"
                             TextChanged="Message_TextChanged"
                             TextWrapping="Wrap"
@@ -102,7 +103,7 @@
                         FontSize="16"
                         FontWeight="SemiBold"
                         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                        Text="Dazu" />
+                        Text="{l:Tr 'Dazu', 'Attach'}" />
                     <!-- Bilder -->
                     <WrapPanel Margin="0,8,0,0">
                         <ItemsControl x:Name="ImageList" Focusable="False">
@@ -151,28 +152,28 @@
                             Height="36"
                             Margin="0,0,10,0"
                             Click="AddImage_Click"
-                            Content="Bild anhängen"
+                            Content="{l:Tr 'Bild anhängen', 'Attach image'}"
                             Icon="{ui:SymbolIcon ImageAdd24}" />
                         <TextBlock
                             x:Name="ImageHint"
                             VerticalAlignment="Center"
                             Style="{StaticResource Small}"
-                            Text="oder einfach mit Strg+V einfügen, bis zu 3" />
+                            Text="{l:Tr 'oder einfach mit Strg+V einfügen, bis zu 3', 'or just paste with Ctrl+V, up to 3'}" />
                     </WrapPanel>
 
                     <ui:TextBox
                         x:Name="NameInput"
                         Margin="0,14,0,0"
-                        AutomationProperties.Name="Dein Discord-Name"
-                        PlaceholderText="Dein Discord-Name (freiwillig, falls es Rückfragen gibt)" />
+                        AutomationProperties.Name="{l:Tr 'Dein Discord-Name', 'Your Discord name'}"
+                        PlaceholderText="{l:Tr 'Dein Discord-Name (freiwillig, falls es Rückfragen gibt)', 'Your Discord name (optional, in case of questions)'}" />
 
-                    <views:SettingRow x:Name="InfoRow" Margin="0,10,0,0" Title="Infos zum PC mitschicken" IsFirst="True">
+                    <views:SettingRow x:Name="InfoRow" Margin="0,10,0,0" Title="{l:Tr 'Infos zum PC mitschicken', 'Include PC info'}" IsFirst="True">
                         <ui:ToggleSwitch x:Name="InfoCheck" IsChecked="True" />
                     </views:SettingRow>
                     <views:SettingRow
                         x:Name="LogPanel"
-                        Title="Fehler-Log mitschicken"
-                        Hint="Hilft beim Suchen. Dein Windows-Name und Clip-Namen werden vorher rausgenommen.">
+                        Title="{l:Tr 'Fehler-Log mitschicken', 'Include error log'}"
+                        Hint="{l:Tr 'Hilft beim Suchen. Dein Windows-Name und Clip-Namen werden vorher rausgenommen.', 'Helps with finding the cause. Your Windows name and clip names are removed first.'}">
                         <ui:ToggleSwitch x:Name="LogCheck" IsChecked="True" />
                     </views:SettingRow>
 
@@ -182,7 +183,7 @@
                             Margin="0,0,14,0"
                             Appearance="Primary"
                             Click="Send_Click"
-                            Content="Absenden"
+                            Content="{l:Tr 'Absenden', 'Send'}"
                             Icon="{ui:SymbolIcon Send24}"
                             IsEnabled="False" />
                         <TextBlock x:Name="SendHint" VerticalAlignment="Center" Style="{StaticResource Small}" />
@@ -209,19 +210,19 @@
                     FontSize="20"
                     FontWeight="SemiBold"
                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                    Text="Angekommen, danke!" />
+                    Text="{l:Tr 'Angekommen, danke!', 'Got it, thank you!'}" />
                 <TextBlock
                     MaxWidth="430"
                     Margin="0,8,0,18"
                     FontSize="14"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="Jede Nachricht wird gelesen. Wenn dein Wunsch eingebaut wird, siehst du ihn unter „Was ist neu“."
+                    Text="{l:Tr 'Jede Nachricht wird gelesen. Wenn dein Wunsch eingebaut wird, siehst du ihn unter „Was ist neu“.', 'Every message is read. If your wish gets built in, you\'ll see it under “What\'s new”.'}"
                     TextAlignment="Center"
                     TextWrapping="Wrap" />
                 <ui:Button
                     HorizontalAlignment="Center"
                     Click="New_Click"
-                    Content="Noch was schreiben"
+                    Content="{l:Tr 'Noch was schreiben', 'Write another one'}"
                     Icon="{ui:SymbolIcon Add24}" />
             </StackPanel>
         </Border>

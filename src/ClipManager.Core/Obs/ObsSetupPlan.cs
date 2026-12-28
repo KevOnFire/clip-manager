@@ -145,9 +145,9 @@ public static class ObsSetupPlan
 
     public static IReadOnlyList<ObsQualityPreset> Presets { get; } = new[]
     {
-        new ObsQualityPreset(ObsQuality.Small, "Spart Platz", "Reicht für die meisten Clips", 6000, 8000),
-        new ObsQualityPreset(ObsQuality.Medium, "Mittel", "Empfohlen, gute Qualität", 10000, 12000),
-        new ObsQualityPreset(ObsQuality.High, "Hoch", "Für 1440p und schnelle Spiele", 20000, 25000),
+        new ObsQualityPreset(ObsQuality.Small, Tr("Spart Platz", "Saves space"), Tr("Reicht für die meisten Clips", "Enough for most clips"), 6000, 8000),
+        new ObsQualityPreset(ObsQuality.Medium, Tr("Mittel", "Medium"), Tr("Empfohlen, gute Qualität", "Recommended, good quality"), 10000, 12000),
+        new ObsQualityPreset(ObsQuality.High, Tr("Hoch", "High"), Tr("Für 1440p und schnelle Spiele", "For 1440p and fast games"), 20000, 25000),
     };
 
     public static ObsQualityPreset PresetFor(ObsQuality quality) => Presets.First(p => p.Quality == quality);
@@ -200,13 +200,13 @@ public static class ObsSetupPlan
     {
         var list = new List<ObsTrack>
         {
-            new(1, "Alles", ObsAudioKind.Mix),
-            new(2, "Spiel", ObsAudioKind.Game),
+            new(1, Tr("Alles", "Everything"), ObsAudioKind.Mix),
+            new(2, Tr("Spiel", "Game"), ObsAudioKind.Game),
         };
 
         if (!string.IsNullOrWhiteSpace(options.MicrophoneId))
         {
-            list.Add(new(list.Count + 1, "Mikro", ObsAudioKind.Microphone));
+            list.Add(new(list.Count + 1, Tr("Mikro", "Mic"), ObsAudioKind.Microphone));
         }
 
         if (options.Discord)
@@ -256,53 +256,54 @@ public static class ObsSetupPlan
     /// <summary>Zusammenfassung für die Einstellungen (Bezeichnung, Wert): alles, was man im Assistenten wählen kann.</summary>
     public static IReadOnlyList<(string Label, string Value)> Summary(ObsSetupOptions o)
     {
-        static string OnOff(bool on) => on ? "an" : "aus";
+        static string OnOff(bool on) => on ? Tr("an", "on") : Tr("aus", "off");
         var preset = PresetFor(o.Quality);
         var bitrate = o.Bitrate > 0 ? o.Bitrate : preset.Bitrate;
         var encoder = o.Encoder switch
         {
             ObsEncoderKind.Nvidia => "NVIDIA (NVENC)",
             ObsEncoderKind.Amd => "AMD (AMF)",
-            _ => "Prozessor (x264)",
+            _ => Tr("Prozessor (x264)", "Processor (x264)"),
         };
         var (w, h) = OutputSize(o.BaseWidth, o.BaseHeight, o.OutputHeight);
         var resolution = o.BaseWidth > 0
-            ? (o.OutputHeight > 0 && h < o.BaseHeight ? $"{w}×{h} ({h}p)" : $"{w}×{h} (wie der Monitor)")
-            : "wie der Hauptmonitor";
-        var mic = o.MicrophoneId is null ? "keins"
-            : o.MicrophoneName ?? (o.MicrophoneId == "default" ? "Windows-Standard-Mikrofon" : "eigenes Gerät");
-        var media = o.MediaApps.Count == 0 ? "aus" : "an (" + string.Join(", ", o.MediaApps.Select(a => a.Name)) + ")";
-        var key = string.IsNullOrWhiteSpace(o.Hotkey) ? "keine"
+            ? (o.OutputHeight > 0 && h < o.BaseHeight ? $"{w}×{h} ({h}p)" : Tr($"{w}×{h} (wie der Monitor)", $"{w}×{h} (same as monitor)"))
+            : Tr("wie der Hauptmonitor", "same as the main monitor");
+        var mic = o.MicrophoneId is null ? Tr("keins", "none")
+            : o.MicrophoneName ?? (o.MicrophoneId == "default" ? Tr("Windows-Standard-Mikrofon", "Windows default microphone") : Tr("eigenes Gerät", "own device"));
+        var media = o.MediaApps.Count == 0 ? OnOff(false) : OnOff(true) + " (" + string.Join(", ", o.MediaApps.Select(a => a.Name)) + ")";
+        var key = string.IsNullOrWhiteSpace(o.Hotkey) ? Tr("keine", "none")
             : ObsHotkeys.Describe(o.HotkeyLabel ?? ObsHotkeys.LabelOf(o.Hotkey), o.HotkeyCtrl, o.HotkeyShift, o.HotkeyAlt);
-        var sound = string.IsNullOrWhiteSpace(o.ClipSound) ? "Standard"
+        var sound = string.IsNullOrWhiteSpace(o.ClipSound) ? Tr("Standard", "default")
             : System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(o.ClipSound.Replace('\\', '/').Split('/').Last()), @"^\d+\s+", "");
         var list = new List<(string, string)>();
         if (o.IsImported)
         {
-            list.Add(("Profil", o.ProfileName ?? o.ProfileDir ?? "–"));
-            list.Add(("Szenensammlung", o.SceneCollectionName ?? o.SceneCollectionFile ?? "–"));
+            list.Add((Tr("Profil", "Profile"), o.ProfileName ?? o.ProfileDir ?? "–"));
+            list.Add((Tr("Szenensammlung", "Scene collection"), o.SceneCollectionName ?? o.SceneCollectionFile ?? "–"));
         }
 
         list.AddRange(new List<(string, string)>
         {
-            ("Qualität", o.QualityText ?? $"{preset.Label} ({bitrate / 1000.0:0.#} Mbit/s)"),
-            ("Kodierer", encoder),
-            ("Monitor", o.MonitorId is null ? "keiner (nur Spielaufnahme)" : o.MonitorName ?? "gewählt"),
-            ("Monitor-Auflösung", o.BaseWidth > 0 ? $"{o.BaseWidth}×{o.BaseHeight}" : "automatisch"),
-            ("Aufnahme-Auflösung", resolution),
-            ("Bilder pro Sekunde", $"{o.Fps} FPS"),
-            ("Clip-Länge", o.ClipSeconds < 120 ? $"{o.ClipSeconds} Sekunden" : $"{o.ClipSeconds / 60.0:0.#} Minuten"),
-            ("Clip-Ordner", string.IsNullOrWhiteSpace(o.ClipFolder) ? "–" : o.ClipFolder),
-            ("Mikrofon", mic),
+            (Tr("Qualität", "Quality"), o.QualityText ?? $"{preset.Label} ({bitrate / 1000.0:0.#} Mbit/s)"),
+            (Tr("Kodierer", "Encoder"), encoder),
+            ("Monitor", o.MonitorId is null ? Tr("keiner (nur Spielaufnahme)", "none (game capture only)") : o.MonitorName ?? Tr("gewählt", "selected")),
+            (Tr("Monitor-Auflösung", "Monitor resolution"), o.BaseWidth > 0 ? $"{o.BaseWidth}×{o.BaseHeight}" : Tr("automatisch", "automatic")),
+            (Tr("Aufnahme-Auflösung", "Recording resolution"), resolution),
+            (Tr("Bilder pro Sekunde", "Frames per second"), $"{o.Fps} FPS"),
+            (Tr("Clip-Länge", "Clip length"), o.ClipSeconds < 120 ? Tr($"{o.ClipSeconds} Sekunden", $"{o.ClipSeconds} seconds") : Tr($"{o.ClipSeconds / 60.0:0.#} Minuten",
+                $"{o.ClipSeconds / 60.0:0.#} minutes")),
+            (Tr("Clip-Ordner", "Clip folder"), string.IsNullOrWhiteSpace(o.ClipFolder) ? "–" : o.ClipFolder),
+            (Tr("Mikrofon", "Microphone"), mic),
             ("Discord", OnOff(o.Discord)),
-            (o.IsImported ? "Programm-Ton" : "Spotify & Browser", media),
-            ("Spuren", string.Join(" · ", (o.ImportedTracks ?? Tracks(o)).Select(t => $"{t.Number} {t.Name}"))),
-            ("Clip-Taste", key),
-            ("Clip-Ton", sound),
-            ("Mit Windows starten", OnOff(o.AutostartWithWindows)),
-            ("Im Tray starten", OnOff(o.StartInTray)),
-            ("Als Admin starten", OnOff(o.RunAsAdmin)),
-            ("Replaypuffer automatisch", OnOff(o.StartReplayBuffer)),
+            (o.IsImported ? Tr("Programm-Ton", "Program audio") : "Spotify & Browser", media),
+            (Tr("Spuren", "Tracks"), string.Join(" · ", (o.ImportedTracks ?? Tracks(o)).Select(t => $"{t.Number} {t.Name}"))),
+            (Tr("Clip-Taste", "Clip hotkey"), key),
+            (Tr("Clip-Ton", "Clip sound"), sound),
+            (Tr("Mit Windows starten", "Start with Windows"), OnOff(o.AutostartWithWindows)),
+            (Tr("Im Tray starten", "Start in tray"), OnOff(o.StartInTray)),
+            (Tr("Als Admin starten", "Start as admin"), OnOff(o.RunAsAdmin)),
+            (Tr("Replaypuffer automatisch", "Replay buffer automatically"), OnOff(o.StartReplayBuffer)),
         });
         return list;
     }

@@ -37,7 +37,8 @@ public static class EffectRender
                 foreach (var effect in timeline.EffectsFor(track, rangeId).Where(e => e.Enabled))
                 {
                     var plugin = VstHost.Instance.Create(effect, out var error)
-                        ?? throw new InvalidOperationException($"Plugin „{effect.Name}“ ließ sich nicht laden: {error}");
+                        ?? throw new InvalidOperationException(Tr($"Plugin „{effect.Name}“ ließ sich nicht laden: {error}",
+                            $"Plugin “{effect.Name}” couldn't be loaded: {error}"));
                     var slot = new EffectSlot(effect.Id, effect.Name, plugin);
                     created.Add(slot);
                     chain.Add(slot);

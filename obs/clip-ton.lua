@@ -133,17 +133,27 @@ local function on_event(event)
     end
 end
 
+-- Sprache wie in OBS: Deutsch, sonst Englisch
+local function tr(german, english)
+    local ok, locale = pcall(function() return obs.obs_get_locale() end)
+    if ok and type(locale) == "string" and locale:sub(1, 2) ~= "de" then return english end
+    return german
+end
+
 function script_description()
-    return "<b>Clip-Ton</b><br>Spielt einen Ton ab, sobald ein Replay-Clip gespeichert wurde, "
-        .. "und startet den Replaypuffer automatisch mit OBS."
+    return tr("<b>Clip-Ton</b><br>Spielt einen Ton ab, sobald ein Replay-Clip gespeichert wurde, "
+        .. "und startet den Replaypuffer automatisch mit OBS.",
+        "<b>Clip sound</b><br>Plays a sound as soon as a replay clip has been saved, "
+        .. "and starts the replay buffer automatically with OBS.")
 end
 
 function script_properties()
     local props = obs.obs_properties_create()
-    obs.obs_properties_add_path(props, "sound", "Ton (.wav)", obs.OBS_PATH_FILE, "WAV-Dateien (*.wav)", "C:\\Windows\\Media")
-    obs.obs_properties_add_int_slider(props, "volume", "Lautstärke (%)", 0, 100, 1)
-    obs.obs_properties_add_button(props, "test", "Ton testen", function() play() return false end)
-    obs.obs_properties_add_bool(props, "auto_replay", "Replaypuffer beim Start von OBS automatisch starten")
+    obs.obs_properties_add_path(props, "sound", tr("Ton (.wav)", "Sound (.wav)"), obs.OBS_PATH_FILE, tr("WAV-Dateien (*.wav)", "WAV files (*.wav)"), "C:\\Windows\\Media")
+    obs.obs_properties_add_int_slider(props, "volume", tr("Lautstärke (%)", "Volume (%)"), 0, 100, 1)
+    obs.obs_properties_add_button(props, "test", tr("Ton testen", "Test sound"), function() play() return false end)
+    obs.obs_properties_add_bool(props, "auto_replay",
+        tr("Replaypuffer beim Start von OBS automatisch starten", "Start the replay buffer automatically when OBS starts"))
     return props
 end
 

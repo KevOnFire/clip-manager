@@ -65,7 +65,8 @@ public partial class ObsSetupWindow : FluentWindow
             content.Children.Add(new TextBlock { Text = preset.Label, FontWeight = FontWeights.SemiBold });
             content.Children.Add(new TextBlock
             {
-                Text = $"{preset.Bitrate / 1000} Mbit · ~{preset.MegabytesPerMinute} MB pro Minute",
+                Text = Tr($"{preset.Bitrate / 1000} Mbit · ~{preset.MegabytesPerMinute} MB pro Minute",
+                    $"{preset.Bitrate / 1000} Mbit · ~{preset.MegabytesPerMinute} MB per minute"),
                 FontSize = 12,
                 Opacity = 0.75,
                 TextWrapping = TextWrapping.Wrap,
@@ -96,13 +97,13 @@ public partial class ObsSetupWindow : FluentWindow
         {
             new Choice<ObsEncoderKind>(ObsEncoderKind.Nvidia, "NVIDIA NVENC H.264"),
             new Choice<ObsEncoderKind>(ObsEncoderKind.Amd, "AMD AMF H.264"),
-            new Choice<ObsEncoderKind>(ObsEncoderKind.Cpu, "Prozessor (x264)"),
+            new Choice<ObsEncoderKind>(ObsEncoderKind.Cpu, Tr("Prozessor (x264)", "Processor (x264)")),
         };
         EncoderCombo.SelectedIndex = 0;
-        EncoderHint.Text = "Grafikkarte wird geprüft …";
+        EncoderHint.Text = Tr("Grafikkarte wird geprüft …", "Checking graphics card …");
 
         LengthCombo.ItemsSource = new[] { 30, 60, 90, 120, 180, 300 }
-            .Select(s => new Choice<int>(s, s < 120 ? $"{s} Sekunden" : $"{s / 60} Minuten"))
+            .Select(s => new Choice<int>(s, s < 120 ? Tr($"{s} Sekunden", $"{s} seconds") : Tr($"{s / 60} Minuten", $"{s / 60} minutes")))
             .ToList();
         LengthCombo.SelectedIndex = 1;
         Select(LengthCombo, _previous?.ClipSeconds);
@@ -125,13 +126,15 @@ public partial class ObsSetupWindow : FluentWindow
 
         var hasDiscord = ObsInstall.HasDiscord();
         DiscordSwitch.IsChecked = _previous?.Discord ?? hasDiscord;
-        DiscordText.Text = hasDiscord ? "Gefunden, kommt auf eine eigene Spur" : "Nicht gefunden (trotzdem einschalten geht)";
+        DiscordText.Text = hasDiscord ? Tr("Gefunden, kommt auf eine eigene Spur", "Found, gets its own track") : Tr("Nicht gefunden (trotzdem einschalten geht)",
+            "Not found (you can still turn it on)");
 
         // Spotify (auch wenn nicht gefunden: ist schnell nachinstalliert) + alle installierten Browser auf einer Spur
         _mediaApps = new[] { ObsSetupPlan.Spotify }.Concat(ObsInstall.InstalledBrowsers()).ToList();
         MediaSwitch.IsChecked = _previous is null || _previous.MediaApps.Count > 0;
-        MediaText.Text = (ObsInstall.HasSpotify() ? "" : "Spotify nicht gefunden, wird trotzdem eingerichtet. ")
-            + "Zusammen auf einer Spur: " + string.Join(", ", _mediaApps.Select(a => a.Name));
+        MediaText.Text = (ObsInstall.HasSpotify() ? "" : Tr("Spotify nicht gefunden, wird trotzdem eingerichtet. ",
+            "Spotify not found, will be set up anyway. "))
+            + Tr("Zusammen auf einer Spur: ", "Together on one track: ") + string.Join(", ", _mediaApps.Select(a => a.Name));
 
         if (_previous is not null && !string.IsNullOrWhiteSpace(_previous.Hotkey))
         {
@@ -179,15 +182,19 @@ public partial class ObsSetupWindow : FluentWindow
             EncoderCombo.SelectedIndex = select ? (int)kind : (int)_previous!.Encoder;
             EncoderHint.Text = kind switch
             {
-                ObsEncoderKind.Nvidia => "Erkannt: NVIDIA-Grafikkarte. OBS nimmt damit über NVENC auf, das kostet im Spiel kaum Leistung.",
-                ObsEncoderKind.Amd => "Erkannt: AMD-Grafikkarte. OBS nimmt damit über AMF auf, das kostet im Spiel kaum Leistung.",
-                _ => "Keine passende Grafikkarte gefunden, OBS nimmt mit dem Prozessor auf. Das kann im Spiel etwas Leistung kosten.",
+                ObsEncoderKind.Nvidia => Tr("Erkannt: NVIDIA-Grafikkarte. OBS nimmt damit über NVENC auf, das kostet im Spiel kaum Leistung.",
+                    "Detected: NVIDIA graphics card. OBS records with it via NVENC, which costs hardly any performance in games."),
+                ObsEncoderKind.Amd => Tr("Erkannt: AMD-Grafikkarte. OBS nimmt damit über AMF auf, das kostet im Spiel kaum Leistung.",
+                    "Detected: AMD graphics card. OBS records with it via AMF, which costs hardly any performance in games."),
+                _ => Tr("Keine passende Grafikkarte gefunden, OBS nimmt mit dem Prozessor auf. Das kann im Spiel etwas Leistung kosten.",
+                    "No suitable graphics card found, OBS records with the processor. That can cost some performance in games."),
             };
         }
         catch (Exception ex)
         {
             Log.Error("Grafikkarte für OBS erkennen", ex);
-            EncoderHint.Text = "Grafikkarte konnte nicht geprüft werden. Wähl unten selbst aus.";
+            EncoderHint.Text = Tr("Grafikkarte konnte nicht geprüft werden. Wähl unten selbst aus.",
+                "The graphics card couldn't be checked. Please choose below.");
         }
     }
 
@@ -197,23 +204,26 @@ public partial class ObsSetupWindow : FluentWindow
         var running = ObsInstall.IsRunning();
 
         FoundDot.Fill = _obs is null ? Red : Green;
-        FoundTitle.Text = _obs is null ? "OBS nicht gefunden" : $"OBS Studio {_obs.VersionText}";
+        FoundTitle.Text = _obs is null ? Tr("OBS nicht gefunden", "OBS not found") : $"OBS Studio {_obs.VersionText}";
         FoundText.Text = _obs is null
-            ? "Installier OBS kurz (kostenlos) und starte es einmal, dann geht es hier weiter."
+            ? Tr("Installier OBS kurz (kostenlos) und starte es einmal, dann geht es hier weiter.",
+                "Install OBS (free) and start it once, then continue here.")
             : _obs.Executable;
         DownloadButton.Visibility = _obs is null ? Visibility.Visible : Visibility.Collapsed;
 
         RunningDot.Fill = running ? Yellow : Green;
-        RunningTitle.Text = running ? "OBS läuft gerade" : "OBS ist zu";
+        RunningTitle.Text = running ? Tr("OBS läuft gerade", "OBS is running") : Tr("OBS ist zu", "OBS is closed");
         RunningText.Text = running
-            ? "OBS muss für die Einrichtung kurz zu sein, sonst überschreibt es die Einstellungen beim Beenden."
-            : "Gut, so kann Clippy die Einstellungen schreiben.";
+            ? Tr("OBS muss für die Einrichtung kurz zu sein, sonst überschreibt es die Einstellungen beim Beenden.",
+                "OBS has to be closed briefly for the setup, otherwise it overwrites the settings when it exits.")
+            : Tr("Gut, so kann Clippy die Einstellungen schreiben.", "Good, now Clippy can write the settings.");
         CloseObsButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
 
         if (ObsConfigWriter.HasClippyProfile(ObsConfigWriter.DefaultConfigRoot))
         {
-            ProfileTitle.Text = "Clippy-Profil gibt es schon";
-            ProfileText.Text = "Es wird mit deinen neuen Angaben aktualisiert. Die alte Fassung kommt vorher in eine Sicherung.";
+            ProfileTitle.Text = Tr("Clippy-Profil gibt es schon", "Clippy profile already exists");
+            ProfileText.Text = Tr("Es wird mit deinen neuen Angaben aktualisiert. Die alte Fassung kommt vorher in eine Sicherung.",
+                "It will be updated with your new choices. The old version is backed up first.");
         }
 
         UpdateButtons();
@@ -247,20 +257,20 @@ public partial class ObsSetupWindow : FluentWindow
     private void UpdateButtons()
     {
         BackButton.Visibility = _step > 0 && !_done ? Visibility.Visible : Visibility.Hidden;
-        CancelButton.Content = _done ? "Schließen" : "Abbrechen";
+        CancelButton.Content = _done ? Tr("Schließen", "Close") : Tr("Abbrechen", "Cancel");
         if (_done)
         {
-            NextButton.Content = "OBS starten";
+            NextButton.Content = Tr("OBS starten", "Start OBS");
             NextButton.IsEnabled = _obs is not null && !ObsInstall.IsRunning();
         }
         else if (_step == 3)
         {
-            NextButton.Content = "Einrichten";
+            NextButton.Content = Tr("Einrichten", "Set up");
             NextButton.IsEnabled = CanWrite;
         }
         else
         {
-            NextButton.Content = "Weiter";
+            NextButton.Content = Tr("Weiter", "Next");
             NextButton.IsEnabled = _step != 0 || CanWrite;
         }
     }
@@ -342,7 +352,8 @@ public partial class ObsSetupWindow : FluentWindow
         var height = monitor?.Height ?? 0;
         var choices = ObsSetupPlan.OutputHeights(height)
             .Select(h => new Choice<int>(h, h == 0
-                ? monitor is null ? "Wie der Monitor" : $"Wie der Monitor ({monitor.Width}×{monitor.Height})"
+                ? monitor is null ? Tr("Wie der Monitor", "Same as the monitor") : Tr($"Wie der Monitor ({monitor.Width}×{monitor.Height})",
+                    $"Same as the monitor ({monitor.Width}×{monitor.Height})")
                 : $"{ObsSetupPlan.OutputSize(monitor?.Width ?? h * 16 / 9, height > 0 ? height : h, h).Width}×{h}"))
             .ToList();
         var old = (ResolutionCombo.SelectedItem as Choice<int>)?.Value ?? _previous?.OutputHeight ?? 0;
@@ -372,7 +383,8 @@ public partial class ObsSetupWindow : FluentWindow
 
         if (choice.Path is null)
         {
-            var dialog = new OpenFileDialog { Filter = "WAV-Dateien (*.wav)|*.wav", Title = "Eigenen Clip-Ton wählen" };
+            var dialog = new OpenFileDialog { Filter = Tr("WAV-Dateien (*.wav)|*.wav", "WAV files (*.wav)|*.wav"), Title = Tr("Eigenen Clip-Ton wählen",
+                "Choose your own clip sound") };
             if (dialog.ShowDialog(this) == true)
             {
                 _soundPath = dialog.FileName;
@@ -398,11 +410,11 @@ public partial class ObsSetupWindow : FluentWindow
         }
         else if (_pending is { } p)
         {
-            HotkeyButton.Content = ObsHotkeys.Describe(p.Key.Label, p.Ctrl, p.Shift, p.Alt) + "   ✓ klicken";
+            HotkeyButton.Content = ObsHotkeys.Describe(p.Key.Label, p.Ctrl, p.Shift, p.Alt) + Tr("   ✓ klicken", "   click ✓");
         }
         else
         {
-            HotkeyButton.Content = "Drück jetzt deine Taste …";
+            HotkeyButton.Content = Tr("Drück jetzt deine Taste …", "Press your key now …");
         }
 
         HotkeyButton.Appearance = _recording ? ControlAppearance.Primary : ControlAppearance.Secondary;
@@ -523,7 +535,7 @@ public partial class ObsSetupWindow : FluentWindow
         else
         {
             _pending = null;
-            HotkeyButton.Content = "Die Taste geht nicht, nimm eine andere";
+            HotkeyButton.Content = Tr("Die Taste geht nicht, nimm eine andere", "That key doesn't work, use another one");
         }
     }
 
@@ -564,7 +576,7 @@ public partial class ObsSetupWindow : FluentWindow
 
     private void PickFolder_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Wo sollen die Clips landen?" };
+        var dialog = new OpenFolderDialog { Title = Tr("Wo sollen die Clips landen?", "Where should the clips go?") };
         if (Directory.Exists(_clipFolder))
         {
             dialog.InitialDirectory = _clipFolder;
@@ -608,9 +620,12 @@ public partial class ObsSetupWindow : FluentWindow
 
             var key = ObsHotkeys.Describe(_hotkey.Label, _ctrl, _shift, _alt);
             DoneText.Text =
-                $"Profil und Szenensammlung „Clippy“ sind angelegt, {result.Tracks.Count} Tonspuren, Clip-Ton und Spiel-Erfassung sind eingebunden. "
-                + $"Clips landen in {_clipFolder}. Zum Clippen {key} drücken."
-                + (options.ScriptsFolder is null ? "\nHinweis: Die Skripte wurden nicht gefunden und fehlen deshalb." : "")
+                Tr($"Profil und Szenensammlung „Clippy“ sind angelegt, {result.Tracks.Count} Tonspuren, Clip-Ton und Spiel-Erfassung sind eingebunden. "
+                + $"Clips landen in {_clipFolder}. Zum Clippen {key} drücken.",
+                    $"Profile and scene collection “Clippy” are created, {result.Tracks.Count} audio tracks, clip sound and game detection are included. " +
+                    $"Clips go to {_clipFolder}. Press {key} to clip.")
+                + (options.ScriptsFolder is null ? Tr("\nHinweis: Die Skripte wurden nicht gefunden und fehlen deshalb.",
+                    "\nNote: The scripts weren't found and are therefore missing.") : "")
                 + (startProblem is null ? "" : "\n" + startProblem);
             DoneBox.Visibility = Visibility.Visible;
             _done = true;
@@ -619,7 +634,7 @@ public partial class ObsSetupWindow : FluentWindow
         catch (Exception ex)
         {
             Log.Error("OBS einrichten", ex);
-            DoneText.Text = "Das hat nicht geklappt: " + ex.Message;
+            DoneText.Text = Tr("Das hat nicht geklappt: ", "That didn't work: ") + ex.Message;
             DoneBox.Visibility = Visibility.Visible;
         }
     }
@@ -634,7 +649,7 @@ public partial class ObsSetupWindow : FluentWindow
         catch (Exception ex)
         {
             Log.Error("OBS starten", ex);
-            DoneText.Text = "OBS ließ sich nicht starten: " + ex.Message;
+            DoneText.Text = Tr("OBS ließ sich nicht starten: ", "OBS couldn't be started: ") + ex.Message;
         }
     }
 

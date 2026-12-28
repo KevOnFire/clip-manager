@@ -443,7 +443,7 @@ public partial class EditorView
             BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(3),
             Cursor = Cursors.SizeNWSE,
-            ToolTip = "Größe ändern (Shift: Seitenverhältnis behalten)",
+            ToolTip = Tr("Größe ändern (Shift: Seitenverhältnis behalten)", "Resize (Shift: keep aspect ratio)"),
         };
         resize.MouseLeftButtonDown += (_, e) =>
         {
@@ -463,7 +463,7 @@ public partial class EditorView
             Background = Brushes.White,
             CornerRadius = new CornerRadius(12),
             Cursor = Cursors.Hand,
-            ToolTip = "Drehen (Shift: in 15°-Schritten)",
+            ToolTip = Tr("Drehen (Shift: in 15°-Schritten)", "Rotate (Shift: in 15° steps)"),
             Effect = new System.Windows.Media.Effects.DropShadowEffect { ShadowDepth = 1, BlurRadius = 4, Opacity = 0.5 },
             Child = new Path
             {
@@ -753,7 +753,7 @@ public partial class EditorView
         SelectOverlay(null);
         VideoFrame.Cursor = Cursors.Pen;
         PencilButton.Background = (Brush)FindResource("AccentFillColorDefaultBrush");
-        OverlayHintText.Text = "Ins Video malen. Fertig: Stift-Knopf oder Esc";
+        OverlayHintText.Text = Tr("Ins Video malen. Fertig: Stift-Knopf oder Esc", "Draw on the video. When done: pen button or Esc");
         OverlayHintBar.Visibility = Visibility.Visible;
         BuildOverlayProps();
         UpdateZoomVisuals();
@@ -959,8 +959,8 @@ public partial class EditorView
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Bild einfügen",
-            Filter = "Bilder|" + string.Join(';', OverlayImages.Extensions.Select(x => "*" + x)) + "|Alle Dateien|*.*",
+            Title = Tr("Bild einfügen", "Add image"),
+            Filter = Tr("Bilder|", "Images|") + string.Join(';', OverlayImages.Extensions.Select(x => "*" + x)) + Tr("|Alle Dateien|*.*", "|All files|*.*"),
         };
         if (dialog.ShowDialog() != true)
         {
@@ -974,7 +974,7 @@ public partial class EditorView
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             Log.Error($"Bild \"{dialog.FileName}\" konnte nicht übernommen werden", ex);
-            _ = Dialogs.ErrorAsync($"Das Bild konnte nicht geladen werden: {ex.Message}");
+            _ = Dialogs.ErrorAsync(Tr($"Das Bild konnte nicht geladen werden: {ex.Message}", $"The image couldn't be loaded: {ex.Message}"));
             return null;
         }
     }
@@ -1049,8 +1049,8 @@ public partial class EditorView
                 if (!Palette.Contains(c, StringComparer.OrdinalIgnoreCase))
                 {
                     // Eigene Farbe: Rechtsklick → entfernen
-                    swatch.ToolTip = $"{c} · Rechtsklick zum Entfernen";
-                    var remove = new MenuItem { Header = "Farbe entfernen" };
+                    swatch.ToolTip = Tr($"{c} · Rechtsklick zum Entfernen", $"{c} · right-click to remove");
+                    var remove = new MenuItem { Header = Tr("Farbe entfernen", "Remove color") };
                     remove.Click += (_, _) =>
                     {
                         if (App.Settings.ForgetColor(value))
@@ -1081,7 +1081,7 @@ public partial class EditorView
                 Margin = new Thickness(0, 0, 10, 0),
                 Cursor = Cursors.Hand,
                 Focusable = false,
-                ToolTip = "Eigene Farbe (Farbkreis)",
+                ToolTip = Tr("Eigene Farbe (Farbkreis)", "Custom color (color wheel)"),
                 Template = SwatchTemplate(),
                 Background = new LinearGradientBrush(new GradientStopCollection
                 {
@@ -1099,13 +1099,13 @@ public partial class EditorView
         {
             var fill = new Wpf.Ui.Controls.Button
             {
-                Content = item.Fill ? "Gefüllt" : "Nur Rand",
+                Content = item.Fill ? Tr("Gefüllt", "Filled") : Tr("Nur Rand", "Outline only"),
                 Padding = new Thickness(8, 3, 8, 3),
                 Margin = new Thickness(0, 0, 8, 0),
                 FontSize = 12,
                 Focusable = false,
                 Appearance = item.Fill ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary,
-                ToolTip = "Zwischen gefüllt und nur Rand wechseln",
+                ToolTip = Tr("Zwischen gefüllt und nur Rand wechseln", "Switch between filled and outline only"),
             };
             fill.Click += (_, _) =>
             {
@@ -1117,18 +1117,20 @@ public partial class EditorView
 
         if (item is { Kind: OverlayKind.Blur })
         {
-            AddToggle("Viereck", "Unschärfe als Viereck", !item.Round, () => _timeline?.UpdateOverlay(item.Id, o => o.Round = false), new Thickness(0, 0, 2, 0));
-            AddToggle("Kreis", "Unschärfe als Kreis/Oval", item.Round, () => _timeline?.UpdateOverlay(item.Id, o => o.Round = true));
-            AddSlider("Unschärfe", OverlayItem.MinBlur, OverlayItem.MaxBlur, item.Blur, v => v.ToString("0"), (o, v) => o.Blur = v, item.Id);
+            AddToggle(Tr("Viereck", "Rectangle"), Tr("Unschärfe als Viereck", "Blur as rectangle"), !item.Round, () => _timeline?.UpdateOverlay(item.Id, o => o.Round = false), new Thickness(0, 0, 2, 0));
+            AddToggle(Tr("Kreis", "Circle"), Tr("Unschärfe als Kreis/Oval", "Blur as circle/oval"), item.Round, () => _timeline?.UpdateOverlay(item.Id, o => o.Round = true));
+            AddSlider(Tr("Unschärfe", "Blur"), OverlayItem.MinBlur, OverlayItem.MaxBlur, item.Blur, v => v.ToString("0"), (o, v) => o.Blur = v, item.Id);
         }
 
         if (item is { Kind: not OverlayKind.Pen })
         {
             AddToggle(
-                "Seitenverhältnis",
+                Tr("Seitenverhältnis", "Aspect ratio"),
                 item.LockAspect
-                    ? "Seitenverhältnis ist gesperrt: Größe ändern behält die Form. Klicken zum Entsperren"
-                    : "Seitenverhältnis sperren: Größe ändern behält die Form (geht auch mit Shift beim Ziehen)",
+                    ? Tr("Seitenverhältnis ist gesperrt: Größe ändern behält die Form. Klicken zum Entsperren",
+                        "Aspect ratio is locked: resizing keeps the shape. Click to unlock")
+                    : Tr("Seitenverhältnis sperren: Größe ändern behält die Form (geht auch mit Shift beim Ziehen)",
+                        "Lock aspect ratio: resizing keeps the shape (also works with Shift while dragging)"),
                 item.LockAspect,
                 () => _timeline?.UpdateOverlay(item.Id, o => o.LockAspect = !o.LockAspect),
                 icon: item.LockAspect ? Wpf.Ui.Controls.SymbolRegular.LockClosed16 : Wpf.Ui.Controls.SymbolRegular.LockOpen16);
@@ -1138,7 +1140,7 @@ public partial class EditorView
         {
             if (item != null)
             {
-                AddSlider("Dicke", 0.002, 0.03, item.Stroke, v => (v * 1000).ToString("0"), (o, v) => o.Stroke = v, item.Id);
+                AddSlider(Tr("Dicke", "Thickness"), 0.002, 0.03, item.Stroke, v => (v * 1000).ToString("0"), (o, v) => o.Stroke = v, item.Id);
             }
         }
 
@@ -1178,13 +1180,13 @@ public partial class EditorView
         if (item != null && _timeline != null && _timeline.Overlays.Count > 1)
         {
             var index = _timeline.Overlays.ToList().FindIndex(o => o.Id == item.Id);
-            AddPropButton("Nach vorne", "Eine Ebene nach vorne (Strg+↑)", index < _timeline.Overlays.Count - 1, () => _timeline.MoveOverlayLayer(item.Id, +1));
-            AddPropButton("Nach hinten", "Eine Ebene nach hinten (Strg+↓)", index > 0, () => _timeline.MoveOverlayLayer(item.Id, -1));
+            AddPropButton(Tr("Nach vorne", "To front"), Tr("Eine Ebene nach vorne (Strg+↑)", "One layer forward (Ctrl+↑)"), index < _timeline.Overlays.Count - 1, () => _timeline.MoveOverlayLayer(item.Id, +1));
+            AddPropButton(Tr("Nach hinten", "To back"), Tr("Eine Ebene nach hinten (Strg+↓)", "One layer back (Ctrl+↓)"), index > 0, () => _timeline.MoveOverlayLayer(item.Id, -1));
         }
 
         if (item != null)
         {
-            AddPropButton("Löschen", "Objekt löschen (Entf)", true, () =>
+            AddPropButton(Tr("Löschen", "Delete"), Tr("Objekt löschen (Entf)", "Delete object (Del)"), true, () =>
             {
                 _timeline?.RemoveOverlay(item.Id);
                 SelectOverlay(null);
@@ -1192,7 +1194,7 @@ public partial class EditorView
         }
         else
         {
-            OverlayPropsPanel.Children.Add(new TextBlock { Text = "Stiftfarbe", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 });
+            OverlayPropsPanel.Children.Add(new TextBlock { Text = Tr("Stiftfarbe", "Pen color"), Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 });
         }
     }
 
@@ -1392,9 +1394,11 @@ public partial class EditorView
     private void UpdateTracksHint()
     {
         TracksHint.Text = _showZoom
-            ? "Zoom · Raute anklicken = einstellen · Rechtsklick in die Spur = neuer Zoom"
+            ? Tr("Zoom · Raute anklicken = einstellen · Rechtsklick in die Spur = neuer Zoom",
+                "Zoom · click a diamond = adjust · right-click the track = new zoom")
             : _showObjects
-            ? "Objekte · Liste: oben = ganz vorne, zum Umsortieren ziehen · Balken ziehen = Zeit ändern"
+            ? Tr("Objekte · Liste: oben = ganz vorne, zum Umsortieren ziehen · Balken ziehen = Zeit ändern",
+                "Objects · List: top = frontmost, drag to reorder · drag a bar = change timing")
             : _audioHint.Length > 0 ? _audioHint : TracksHint.Text;
         TracksHint.ToolTip = TracksHint.Text;
         UpdateMasterFx();
@@ -1428,7 +1432,8 @@ public partial class EditorView
         {
             LayerList.Children.Add(new TextBlock
             {
-                Text = "Noch keine Objekte. Unten links im Video auf den Stift klicken.",
+                Text = Tr("Noch keine Objekte. Unten links im Video auf den Stift klicken.",
+                    "No objects yet. Click the pen at the bottom left of the video."),
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 12,
                 Margin = new Thickness(2, 4, 8, 0),
@@ -1451,7 +1456,7 @@ public partial class EditorView
                 BorderBrush = LayerBorderBrush(item.Id),
                 BorderThickness = new Thickness(1.5),
                 Cursor = Cursors.SizeNS,
-                ToolTip = "Ziehen zum Umsortieren (oben = ganz vorne)",
+                ToolTip = Tr("Ziehen zum Umsortieren (oben = ganz vorne)", "Drag to reorder (top = frontmost)"),
             };
             var dock = new DockPanel();
             var swatch = new Border
@@ -1635,8 +1640,8 @@ public partial class EditorView
         {
             // Sound: nur Bearbeiten (Karte) oder Löschen (Kev 13.12.2026)
             ShowMenu(
-                ("Bearbeiten", Wpf.Ui.Controls.SymbolRegular.Edit24, () => OpenSoundCard(id)),
-                ($"„{item.Label}“ löschen", Wpf.Ui.Controls.SymbolRegular.Delete24, () =>
+                (Tr("Bearbeiten", "Edit"), Wpf.Ui.Controls.SymbolRegular.Edit24, () => OpenSoundCard(id)),
+                (Tr($"„{item.Label}“ löschen", $"Delete “{item.Label}”"), Wpf.Ui.Controls.SymbolRegular.Delete24, () =>
                 {
                     _timeline?.RemoveOverlay(id);
                     SelectOverlay(null);
@@ -1647,16 +1652,16 @@ public partial class EditorView
         var index = _timeline.Overlays.ToList().FindIndex(o => o.Id == id);
         var items = new List<(string, Wpf.Ui.Controls.SymbolRegular, Action)>
         {
-            ($"„{item.Label}“ löschen", Wpf.Ui.Controls.SymbolRegular.Delete24, () =>
+            (Tr($"„{item.Label}“ löschen", $"Delete “{item.Label}”"), Wpf.Ui.Controls.SymbolRegular.Delete24, () =>
             {
                 _timeline?.RemoveOverlay(id);
                 SelectOverlay(null);
             }),
-            ("Doppeln", Wpf.Ui.Controls.SymbolRegular.Copy24, () => DuplicateOverlay(id)),
+            (Tr("Doppeln", "Duplicate"), Wpf.Ui.Controls.SymbolRegular.Copy24, () => DuplicateOverlay(id)),
         };
         if (index < _timeline.Overlays.Count - 1)
         {
-            items.Add(("Nach vorne", Wpf.Ui.Controls.SymbolRegular.ArrowUp24, () =>
+            items.Add((Tr("Nach vorne", "To front"), Wpf.Ui.Controls.SymbolRegular.ArrowUp24, () =>
             {
                 _timeline?.MoveOverlayLayer(id, +1);
                 BuildOverlayProps();
@@ -1665,14 +1670,14 @@ public partial class EditorView
 
         if (index > 0)
         {
-            items.Add(("Nach hinten", Wpf.Ui.Controls.SymbolRegular.ArrowDown24, () =>
+            items.Add((Tr("Nach hinten", "To back"), Wpf.Ui.Controls.SymbolRegular.ArrowDown24, () =>
             {
                 _timeline?.MoveOverlayLayer(id, -1);
                 BuildOverlayProps();
             }));
         }
 
-        items.Add(("Zum Anfang springen", Wpf.Ui.Controls.SymbolRegular.Previous24, () => Seek(TimeSpan.FromSeconds(item.Start))));
+        items.Add((Tr("Zum Anfang springen", "Jump to start"), Wpf.Ui.Controls.SymbolRegular.Previous24, () => Seek(TimeSpan.FromSeconds(item.Start))));
         ShowMenu(items.ToArray());
     }
 
@@ -1705,11 +1710,11 @@ public partial class EditorView
         if (!Features.Overlays)
         {
             ShowMenu(
-                ($"Rausschneiden ({length})", Wpf.Ui.Controls.SymbolRegular.Cut24, () => _timeline?.RemoveRange(start, end)),
-                ($"Nur das behalten ({length})", Wpf.Ui.Controls.SymbolRegular.ArrowStepIn24, () => _timeline?.KeepOnly(start, end)),
+                (Tr($"Rausschneiden ({length})", $"Cut out ({length})"), Wpf.Ui.Controls.SymbolRegular.Cut24, () => _timeline?.RemoveRange(start, end)),
+                (Tr($"Nur das behalten ({length})", $"Keep only this ({length})"), Wpf.Ui.Controls.SymbolRegular.ArrowStepIn24, () => _timeline?.KeepOnly(start, end)),
                 SpeedMenuItem(start, end),
                 GifMenuItem(start, end),
-                ("Ab hier abspielen", Wpf.Ui.Controls.SymbolRegular.Play24, () =>
+                (Tr("Ab hier abspielen", "Play from here"), Wpf.Ui.Controls.SymbolRegular.Play24, () =>
                 {
                     Seek(start);
                     SetPlaying(true);
@@ -1718,17 +1723,17 @@ public partial class EditorView
         }
 
         ShowMenu(
-            ($"Rausschneiden ({length})", Wpf.Ui.Controls.SymbolRegular.Cut24, () => _timeline?.RemoveRange(start, end)),
-            ($"Nur das behalten ({length})", Wpf.Ui.Controls.SymbolRegular.ArrowStepIn24, () => _timeline?.KeepOnly(start, end)),
+            (Tr($"Rausschneiden ({length})", $"Cut out ({length})"), Wpf.Ui.Controls.SymbolRegular.Cut24, () => _timeline?.RemoveRange(start, end)),
+            (Tr($"Nur das behalten ({length})", $"Keep only this ({length})"), Wpf.Ui.Controls.SymbolRegular.ArrowStepIn24, () => _timeline?.KeepOnly(start, end)),
             SpeedMenuItem(start, end),
             GifMenuItem(start, end),
-            ("Box hier einfügen", Wpf.Ui.Controls.SymbolRegular.RectangleLandscape24, () => AddOverlay(OverlayKind.Box, start, end)),
-            ("Kreis hier einfügen", Wpf.Ui.Controls.SymbolRegular.Oval24, () => AddOverlay(OverlayKind.Ellipse, start, end)),
-            ("Unschärfe hier einfügen", Wpf.Ui.Controls.SymbolRegular.Blur24, () => AddOverlay(OverlayKind.Blur, start, end)),
-            ("Text hier einfügen", Wpf.Ui.Controls.SymbolRegular.TextT24, () => AddOverlay(OverlayKind.Text, start, end)),
-            ("Bild hier einfügen …", Wpf.Ui.Controls.SymbolRegular.ImageAdd24, () => AddOverlay(OverlayKind.Image, start, end)),
-            ("Sound hier einfügen …", Wpf.Ui.Controls.SymbolRegular.MusicNote224, () => _ = AddSoundAsync(start, end)),
-            ("Ab hier abspielen", Wpf.Ui.Controls.SymbolRegular.Play24, () =>
+            (Tr("Box hier einfügen", "Add box here"), Wpf.Ui.Controls.SymbolRegular.RectangleLandscape24, () => AddOverlay(OverlayKind.Box, start, end)),
+            (Tr("Kreis hier einfügen", "Add circle here"), Wpf.Ui.Controls.SymbolRegular.Oval24, () => AddOverlay(OverlayKind.Ellipse, start, end)),
+            (Tr("Unschärfe hier einfügen", "Add blur here"), Wpf.Ui.Controls.SymbolRegular.Blur24, () => AddOverlay(OverlayKind.Blur, start, end)),
+            (Tr("Text hier einfügen", "Add text here"), Wpf.Ui.Controls.SymbolRegular.TextT24, () => AddOverlay(OverlayKind.Text, start, end)),
+            (Tr("Bild hier einfügen …", "Add image here …"), Wpf.Ui.Controls.SymbolRegular.ImageAdd24, () => AddOverlay(OverlayKind.Image, start, end)),
+            (Tr("Sound hier einfügen …", "Add sound here …"), Wpf.Ui.Controls.SymbolRegular.MusicNote224, () => _ = AddSoundAsync(start, end)),
+            (Tr("Ab hier abspielen", "Play from here"), Wpf.Ui.Controls.SymbolRegular.Play24, () =>
             {
                 Seek(start);
                 SetPlaying(true);

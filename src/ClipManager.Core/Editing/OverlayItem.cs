@@ -275,13 +275,13 @@ public sealed class OverlayItem
     public string Label => Kind switch
     {
         OverlayKind.Box => "Box",
-        OverlayKind.Ellipse => "Kreis",
-        OverlayKind.Blur => Round ? "Unschärfe (Kreis)" : "Unschärfe",
+        OverlayKind.Ellipse => Tr("Kreis", "Circle"),
+        OverlayKind.Blur => Round ? Tr("Unschärfe (Kreis)", "Blur (circle)") : Tr("Unschärfe", "Blur"),
         OverlayKind.Text => string.IsNullOrWhiteSpace(Text) ? "Text" : Text!.Trim(),
-        OverlayKind.Pen => "Stift",
-        OverlayKind.Image => "Bild",
+        OverlayKind.Pen => Tr("Stift", "Pen"),
+        OverlayKind.Image => Tr("Bild", "Image"),
         OverlayKind.Sound => string.IsNullOrWhiteSpace(SoundName) ? "Sound" : SoundName!,
-        _ => "Objekt",
+        _ => Tr("Objekt", "Object"),
     };
 }
 

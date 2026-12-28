@@ -21,7 +21,7 @@ public sealed record ExportPlan(
 {
     /// <summary>Kurzbeschreibung für die Oberfläche, z.B. "1080p60 · 7.400 kbit/s".</summary>
     public string Describe() =>
-        $"{Height}p{Math.Round(Fps)} · {VideoKbps.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))} kbit/s";
+        $"{Height}p{Math.Round(Fps)} · {VideoKbps.ToString("N0", Translation.Culture)} kbit/s";
 }
 
 /// <summary>

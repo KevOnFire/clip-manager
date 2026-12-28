@@ -200,7 +200,7 @@ public static class ObsConfigReader
                 var mask = simple ? 1 : Int("AdvOut", "RecTracks", 1);
                 var tracks = Enumerable.Range(1, 6)
                     .Where(n => (mask & (1 << (n - 1))) != 0)
-                    .Select(n => new ObsTrack(n, ini.Get("AdvOut", $"Track{n}Name") is { Length: > 0 } name ? name : $"Spur {n}",
+                    .Select(n => new ObsTrack(n, ini.Get("AdvOut", $"Track{n}Name") is { Length: > 0 } name ? name : Tr($"Spur {n}", $"Track {n}"),
                         n == 1 ? ObsAudioKind.Mix : ObsAudioKind.Game))
                     .ToList();
                 o = o with { ImportedTracks = tracks };
@@ -247,7 +247,7 @@ public static class ObsConfigReader
             }
             else if (simple)
             {
-                o = o with { QualityText = "Einfacher Modus" };
+                o = o with { QualityText = Tr("Einfacher Modus", "Simple mode") };
             }
         }
         catch (Exception)

@@ -30,16 +30,22 @@ public sealed record CalendarDay(DateOnly? Day, int Count, bool IsToday, bool Is
 
 /// <summary>
 /// Über die Suche zu einem Datum springen: versteht „12.11.“, „12.11.2025“, „12. nov“, „2026-11-12“, „november“,
-/// „gestern“ oder „samstag“ (der letzte) und sagt, zu welchem Tag mit Clips es geht.
+/// „gestern“ oder „samstag“ (der letzte), alles auch auf Englisch („nov 12“, „yesterday“), und sagt, zu welchem Tag mit Clips es geht.
 /// </summary>
 public static partial class DateJump
 {
-    private static readonly string[] Months =
+    private static readonly string[] GermanMonths =
         { "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember" };
 
+    private static readonly string[] EnglishMonths =
+        { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
+
     // Reihenfolge wie DayOfWeek
-    private static readonly string[] Weekdays =
-        { "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag" };
+    private static readonly string[] GermanWeekdays = { "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag" };
+
+    private static readonly string[] EnglishWeekdays = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+
+    private static string[] Months => Translation.English ? EnglishMonths : GermanMonths;
 
     [GeneratedRegex(@"^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$")]
     private static partial Regex IsoPattern();
@@ -50,14 +56,19 @@ public static partial class DateJump
     [GeneratedRegex(@"^(\d{1,2})[./]\s?(\d{1,2})(?:\.|[./]\s?(\d{4}|\d{2}))?$")]
     private static partial Regex DayMonthPattern();
 
-    [GeneratedRegex(@"^(?:(\d{1,2})\.?\s*)?([a-zäöü]{3,})\.?(?:\s+(\d{4}))?$")]
+    [GeneratedRegex(@"^(?:(\d{1,2})(?:\.|st|nd|rd|th)?\s*)?([a-zäöü]{3,})\.?(?:,?\s+(\d{4}))?$")]
     private static partial Regex NamePattern();
+
+    // Englisch steht der Monat oft vorne: „nov 12“, „november 12th, 2026“
+    [GeneratedRegex(@"^([a-zäöü]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$")]
+    private static partial Regex MonthFirstPattern();
 
     /// <summary>
     /// Getippten Text als Datum lesen, oder null. Ohne Jahr ist immer das letzte Mal gemeint
-    /// („31.12.“ am 27.12.2026 = 31.12.2025).
+    /// („31.12.“ am 27.12.2026 = 31.12.2025). <paramref name="slashMonthFirst"/>: „11/12“ ist der 12. November,
+    /// ohne Angabe so, wie Windows das Datum schreibt (nur auf Englisch).
     /// </summary>
-    public static DateRequest? Parse(string? text, DateOnly today)
+    public static DateRequest? Parse(string? text, DateOnly today, bool? slashMonthFirst = null)
     {
         var s = text?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(s))
@@ -67,12 +78,12 @@ public static partial class DateJump
 
         if (s.Length >= 3)
         {
-            if ("heute".StartsWith(s, StringComparison.Ordinal))
+            if (Begins(s, "heute", "today"))
             {
                 return Single(today);
             }
 
-            if ("gestern".StartsWith(s, StringComparison.Ordinal))
+            if (Begins(s, "gestern", "yesterday"))
             {
                 return Single(today.AddDays(-1));
             }
@@ -82,7 +93,7 @@ public static partial class DateJump
                 return Single(today.AddDays(-2));
             }
 
-            var weekday = s == "sonnabend" ? 6 : Array.FindIndex(Weekdays, w => w.StartsWith(s, StringComparison.OrdinalIgnoreCase));
+            var weekday = s == "sonnabend" ? 6 : IndexOf(s, GermanWeekdays, EnglishWeekdays);
             if (weekday >= 0)
             {
                 return Single(today.AddDays(-(((int)today.DayOfWeek - weekday + 7) % 7)));
@@ -101,14 +112,18 @@ public static partial class DateJump
 
         if (DayMonthPattern().Match(s) is { Success: true } dm)
         {
-            return Day(dm.Groups[3].Value, Int(dm.Groups[2]), Int(dm.Groups[1]), today);
+            var (day, month) = (Int(dm.Groups[1]), Int(dm.Groups[2]));
+            if (s.Contains('/') && (month > 12 || (day <= 12 && (slashMonthFirst ?? WindowsWritesMonthFirst()))))
+            {
+                (day, month) = (month, day);
+            }
+
+            return Day(dm.Groups[3].Value, month, day, today);
         }
 
         if (NamePattern().Match(s) is { Success: true } name)
         {
-            var word = name.Groups[2].Value;
-            var month = word.StartsWith("mrz", StringComparison.Ordinal) || word is "maerz" ? 3
-                : Array.FindIndex(Months, m => m.StartsWith(word, StringComparison.OrdinalIgnoreCase)) + 1;
+            var month = MonthOf(name.Groups[2].Value);
             if (month == 0)
             {
                 return null;
@@ -122,8 +137,30 @@ public static partial class DateJump
             return Month(name.Groups[3].Success ? Int(name.Groups[3]) : month > today.Month ? today.Year - 1 : today.Year, month);
         }
 
+        if (MonthFirstPattern().Match(s) is { Success: true } first && MonthOf(first.Groups[1].Value) is > 0 and var named)
+        {
+            return Day(first.Groups[3].Value, named, Int(first.Groups[2]), today);
+        }
+
         return null;
     }
+
+    private static bool Begins(string typed, params string[] words) => words.Any(w => w.StartsWith(typed, StringComparison.Ordinal));
+
+    /// <summary>Stelle des Worts in der deutschen oder englischen Liste, −1 = in keiner.</summary>
+    private static int IndexOf(string typed, string[] german, string[] english)
+    {
+        bool Fits(string word) => word.StartsWith(typed, StringComparison.OrdinalIgnoreCase);
+        var index = Array.FindIndex(german, Fits);
+        return index >= 0 ? index : Array.FindIndex(english, Fits);
+    }
+
+    /// <summary>1 bis 12, 0 = kein Monat.</summary>
+    private static int MonthOf(string word) =>
+        word.StartsWith("mrz", StringComparison.Ordinal) || word is "maerz" ? 3 : IndexOf(word, GermanMonths, EnglishMonths) + 1;
+
+    private static bool WindowsWritesMonthFirst() =>
+        Translation.English && System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern.StartsWith('M');
 
     /// <summary>Wie viele Clips an welchem Tag aufgenommen wurden.</summary>
     public static SortedDictionary<DateOnly, int> CountDays(IEnumerable<ClipFile> clips)
@@ -174,9 +211,10 @@ public static partial class DateJump
         return cells;
     }
 
-    /// <summary>„Do, 12. November 2026“, das Jahr nur wenn gewünscht.</summary>
-    public static string DayText(DateOnly day, bool withYear) =>
-        $"{Weekdays[(int)day.DayOfWeek][..2]}, {day.Day}. {Months[day.Month - 1]}{(withYear ? $" {day.Year}" : string.Empty)}";
+    /// <summary>„Do, 12. November 2026“ bzw. „Thu, November 12, 2026“, das Jahr nur wenn gewünscht.</summary>
+    public static string DayText(DateOnly day, bool withYear) => Tr(
+        $"{GermanWeekdays[(int)day.DayOfWeek][..2]}, {day.Day}. {GermanMonths[day.Month - 1]}{(withYear ? $" {day.Year}" : string.Empty)}",
+        $"{EnglishWeekdays[(int)day.DayOfWeek][..3]}, {EnglishMonths[day.Month - 1]} {day.Day}{(withYear ? $", {day.Year}" : string.Empty)}");
 
     public static string MonthText(DateOnly month) => $"{Months[month.Month - 1]} {month.Year}";
 
@@ -185,12 +223,13 @@ public static partial class DateJump
     /// <summary>Zweite Zeile im Vorschlag: „3 Clips“ oder wohin es stattdessen geht.</summary>
     public static string Hint(DateTarget? target, DateOnly today) => target switch
     {
-        null => "Keine Clips",
+        null => Tr("Keine Clips", "No clips"),
         { Exact: true } => Clips(target.Count),
-        _ => $"Keine Clips. Am nächsten dran: {DayText(target.Day, target.Day.Year != today.Year)} ({target.Count})",
+        _ => Tr($"Keine Clips. Am nächsten dran: {DayText(target.Day, target.Day.Year != today.Year)} ({target.Count})",
+            $"No clips. Closest: {DayText(target.Day, target.Day.Year != today.Year)} ({target.Count})"),
     };
 
-    public static string Clips(int count) => count == 1 ? "1 Clip" : $"{count} Clips";
+    public static string Clips(int count) => count == 1 ? Tr("1 Clip", "1 clip") : Tr($"{count} Clips", $"{count} clips");
 
     private static int Int(Group g) => int.Parse(g.Value);
 

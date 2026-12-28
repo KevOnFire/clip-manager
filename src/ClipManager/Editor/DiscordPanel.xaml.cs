@@ -40,13 +40,14 @@ public partial class DiscordPanel : UserControl
         foreach (var channel in DiscordChannels.All)
         {
             var server = channel.Server.Length > 0 ? channel.Server + " · " : string.Empty;
-            var chip = Chip(channel.Label, channel == Selected ? "ChipButtonActive" : "ChipButton", $"{server}max. {channel.ExportLimitMb} MB");
+            var chip = Chip(channel.Label, channel == Selected ? "ChipButtonActive" : "ChipButton", Tr($"{server}max. {channel.ExportLimitMb} MB",
+                $"{server}max. {channel.ExportLimitMb} MB"));
             chip.Click += (_, _) => Select(channel);
             chip.ContextMenu = Menu(channel);
             Chips.Children.Add(chip);
         }
 
-        var add = Chip("+ Channel", "ChipButtonAdd", "Channel hinzufügen");
+        var add = Chip("+ Channel", "ChipButtonAdd", Tr("Channel hinzufügen", "Add channel"));
         add.Click += (_, _) =>
         {
             if (DiscordChannels.Add(Window.GetWindow(this)) is { } added)
@@ -71,7 +72,7 @@ public partial class DiscordPanel : UserControl
 
     private ContextMenu Menu(DiscordChannel channel)
     {
-        var edit = new MenuItem { Header = "Bearbeiten …" };
+        var edit = new MenuItem { Header = Tr("Bearbeiten …", "Edit …") };
         edit.Click += (_, _) =>
         {
             if (DiscordChannels.Edit(channel, Window.GetWindow(this)) != null)
@@ -79,7 +80,7 @@ public partial class DiscordPanel : UserControl
                 Select(channel);
             }
         };
-        var remove = new MenuItem { Header = "Entfernen" };
+        var remove = new MenuItem { Header = Tr("Entfernen", "Remove") };
         remove.Click += async (_, _) =>
         {
             if (await DiscordChannels.RemoveAsync(channel))

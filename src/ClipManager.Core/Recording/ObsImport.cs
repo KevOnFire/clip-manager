@@ -150,7 +150,8 @@ public static class ObsImport
             config.Clip.Folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
             if (config.Clip.Folder.Length == 0)
             {
-                notes.Add("In OBS ist kein Ordner für die Clips eingestellt. Such dir unter „Clip“ einen aus.");
+                notes.Add(Tr("In OBS ist kein Ordner für die Clips eingestellt. Such dir unter „Clip“ einen aus.",
+                    "OBS has no folder set for clips. Pick one under “Clip”."));
             }
         }
 
@@ -171,7 +172,9 @@ public static class ObsImport
             var fromStream = id.Equals("none", StringComparison.OrdinalIgnoreCase);
             if (IsCustomOutput(ini))
             {
-                notes.Add("In OBS nimmst du über „Benutzerdefinierte Ausgabe (FFmpeg)“ auf. Das gibt es hier nicht, Clippy nimmt dafür deine Encoder-Einstellungen aus dem Bereich Streaming.");
+                notes.Add(Tr("In OBS nimmst du über „Benutzerdefinierte Ausgabe (FFmpeg)“ auf. Das gibt es hier nicht, Clippy nimmt dafür deine Encoder-Einstellungen aus dem Bereich Streaming.",
+                    "In OBS you record with “Custom Output (FFmpeg)”. That doesn't exist here, so Clippy uses your encoder settings from the Streaming " +
+                    "section instead."));
                 fromStream = true;
             }
 
@@ -184,7 +187,8 @@ public static class ObsImport
         if (config.Clip.Extension != "mkv" && config.Audio.Encoder.StartsWith("ffmpeg_pcm", StringComparison.Ordinal))
         {
             config.Audio.Encoder = "";
-            notes.Add("Unkomprimierter Ton (PCM) geht in MP4-Clips nicht überall, Clippy nimmt dafür AAC.");
+            notes.Add(Tr("Unkomprimierter Ton (PCM) geht in MP4-Clips nicht überall, Clippy nimmt dafür AAC.",
+                "Uncompressed audio (PCM) doesn't work everywhere in MP4 clips, so Clippy uses AAC instead."));
         }
 
         // Bei fester Bitrate rechnet OBS selbst aus, wie viel Speicher es braucht. Sonst gilt die eingestellte Grenze
@@ -330,7 +334,7 @@ public static class ObsImport
             map[i] = config.Audio.Tracks.Count;
             config.Audio.Tracks.Add(new RecordingTrack
             {
-                Name = TrackName(ini, i) ?? (i == 0 ? "Alles" : $"Spur {i + 1}"),
+                Name = TrackName(ini, i) ?? (i == 0 ? Tr("Alles", "Everything") : Tr($"Spur {i + 1}", $"Track {i + 1}")),
 
                 // Im einfachen Modus gilt die eingestellte Bitrate nur für „Wie Stream“, sonst nimmt OBS immer 192
                 Bitrate = asStream ? Number(ini, "SimpleOutput", "ABitrate", 160) : simple ? 192 : Number(ini, "AdvOut", $"Track{i + 1}Bitrate", 160),
@@ -348,7 +352,8 @@ public static class ObsImport
     {
         if (scenes is null)
         {
-            notes.Add("Die Szenensammlung ließ sich nicht lesen, deshalb fehlen Tonquellen und Filter.");
+            notes.Add(Tr("Die Szenensammlung ließ sich nicht lesen, deshalb fehlen Tonquellen und Filter.",
+                "The scene collection couldn't be read, so audio sources and filters are missing."));
             return;
         }
 
@@ -372,7 +377,7 @@ public static class ObsImport
         foreach (var source in fixedDevices.Concat(visible))
         {
             var id = Id(source);
-            var name = Value(source["name"], "Ton");
+            var name = Value(source["name"], Tr("Ton", "Audio"));
             switch (id)
             {
                 case RecordingSourceKind.Microphone or RecordingSourceKind.Speakers or RecordingSourceKind.Program:
@@ -382,15 +387,18 @@ public static class ObsImport
                     Add(config, source, RecordingSourceKind.Game, tracks, notes);
                     break;
                 case "game_capture" when source != game:
-                    notes.Add($"„{name}“: Clippy nimmt immer genau ein Spiel auf, eine zweite Spielaufnahme braucht es nicht.");
+                    notes.Add(Tr($"„{name}“: Clippy nimmt immer genau ein Spiel auf, eine zweite Spielaufnahme braucht es nicht.",
+                        $"“{name}”: Clippy always records exactly one game, so a second game capture isn't needed."));
                     break;
                 case "window_capture" when CapturesSound(source):
-                    notes.Add($"„{name}“ (Fensteraufnahme) kommt nicht mit. Den Ton eines Programms kannst du als eigene Tonquelle hinzufügen.");
+                    notes.Add(Tr($"„{name}“ (Fensteraufnahme) kommt nicht mit. Den Ton eines Programms kannst du als eigene Tonquelle hinzufügen.",
+                        $"“{name}” (window capture) isn't carried over. You can add a program's audio as its own audio source."));
                     break;
                 default:
                     if (OtherSound.Contains(id))
                     {
-                        notes.Add($"„{name}“ kommt nicht mit: Medien, Browser und Kameras gehören in eine Szene, die gibt es hier nicht.");
+                        notes.Add(Tr($"„{name}“ kommt nicht mit: Medien, Browser und Kameras gehören in eine Szene, die gibt es hier nicht.",
+                            $"“{name}” isn't carried over: media, browsers and cameras belong in a scene, which doesn't exist here."));
                     }
 
                     break;
@@ -399,13 +407,15 @@ public static class ObsImport
 
         if (hidden.Count > 0)
         {
-            notes.Add($"In OBS ausgeblendet und deshalb nicht dabei: {string.Join(", ", hidden.Select(h => $"„{h}“"))}.");
+            notes.Add(Tr($"In OBS ausgeblendet und deshalb nicht dabei: {string.Join(", ", hidden.Select(h => $"„{h}“"))}.",
+                $"Hidden in OBS and therefore not included: {string.Join(", ", hidden.Select(h => $"“{h}”"))}."));
         }
 
         if (config.Sources.All(s => s.ObsId != RecordingSourceKind.Game) && config.Video.Source != RecordingPicture.Monitor
             && config.Sources.All(s => s.ObsId != RecordingSourceKind.Speakers))
         {
-            notes.Add("In OBS wird der Ton des Spiels nicht aufgenommen, das bleibt so. Du kannst ihn unter „Tonquelle hinzufügen“ dazunehmen.");
+            notes.Add(Tr("In OBS wird der Ton des Spiels nicht aufgenommen, das bleibt so. Du kannst ihn unter „Tonquelle hinzufügen“ dazunehmen.",
+                "OBS doesn't record the game's audio, and it stays that way. You can add it under “Add audio source”."));
         }
     }
 
@@ -476,14 +486,16 @@ public static class ObsImport
 
         if (game is null && monitor is null)
         {
-            notes.Add("In deiner Szene ist weder eine Spiel- noch eine Bildschirmaufnahme, Clippy nimmt das Spiel auf.");
+            notes.Add(Tr("In deiner Szene ist weder eine Spiel- noch eine Bildschirmaufnahme, Clippy nimmt das Spiel auf.",
+                "Your scene has neither a game nor a display capture, so Clippy records the game."));
         }
 
         var overlays = visible.Where(s => Id(s) is "image_source" or "text_gdiplus" or "text_gdiplus_v2" or "text_gdiplus_v3" or "color_source" or "color_source_v3" or "slideshow" or "slideshow_v2")
-            .Select(s => $"„{Value(s["name"], "")}“").ToList();
+            .Select(s => Tr($"„{Value(s["name"], "")}“", $"“{Value(s["name"], "")}”")).ToList();
         if (overlays.Count > 0)
         {
-            notes.Add($"Bilder und Texte über dem Spiel kommen nicht mit: {string.Join(", ", overlays)}. Die gehen später im Editor.");
+            notes.Add(Tr($"Bilder und Texte über dem Spiel kommen nicht mit: {string.Join(", ", overlays)}. Die gehen später im Editor.",
+                $"Images and text over the game aren't carried over: {string.Join(", ", overlays)}. You can add those later in the editor."));
         }
     }
 
@@ -500,7 +512,7 @@ public static class ObsImport
 
     private static void Add(RecordingConfig config, JsonObject source, string obsId, Dictionary<int, int> tracks, List<string> notes)
     {
-        var name = Value(source["name"], "Ton");
+        var name = Value(source["name"], Tr("Ton", "Audio"));
         var mixers = Integer(source["mixers"], 0x3F);
         var settings = obsId == RecordingSourceKind.Game ? [] : (JsonObject?)(source["settings"] as JsonObject)?.DeepClone() ?? [];
         var strip = new RecordingSource
@@ -514,12 +526,14 @@ public static class ObsImport
         if (Integer(source["monitoring_type"], 0) == MonitorOnly)
         {
             strip.Muted = true;
-            notes.Add($"„{name}“ steht in OBS auf „Nur Monitoring“ und kommt dort nicht in den Clip. Hier ist die Quelle deshalb stumm.");
+            notes.Add(Tr($"„{name}“ steht in OBS auf „Nur Monitoring“ und kommt dort nicht in den Clip. Hier ist die Quelle deshalb stumm.",
+                $"“{name}” is set to “Monitor Only” in OBS and doesn't end up in the clip there. That's why the source is muted here."));
         }
 
         if (Flag(source["push-to-talk"]) || Flag(source["push-to-mute"]))
         {
-            notes.Add($"„{name}“: Die Sprechtaste aus OBS gibt es hier nicht, die Quelle nimmt immer auf.");
+            notes.Add(Tr($"„{name}“: Die Sprechtaste aus OBS gibt es hier nicht, die Quelle nimmt immer auf.",
+                $"“{name}”: Push-to-talk from OBS doesn't exist here, the source always records."));
         }
 
         foreach (var filter in (source["filters"] as JsonArray)?.OfType<JsonObject>() ?? [])
@@ -537,7 +551,8 @@ public static class ObsImport
             }
             else if (!VideoFilters.Contains(plain))
             {
-                notes.Add($"Filter „{filterName}“ auf „{name}“ kommt aus einem OBS-Zusatz und geht hier nicht.");
+                notes.Add(Tr($"Filter „{filterName}“ auf „{name}“ kommt aus einem OBS-Zusatz und geht hier nicht.",
+                    $"Filter “{filterName}” on “{name}” comes from an OBS add-on and doesn't work here."));
             }
         }
 

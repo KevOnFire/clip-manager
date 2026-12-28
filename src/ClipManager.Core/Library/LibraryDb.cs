@@ -445,7 +445,7 @@ public sealed class LibraryDb
         name = name.Trim();
         if (name.Length == 0)
         {
-            throw new ArgumentException("Name fehlt", nameof(name));
+            throw new ArgumentException(Tr("Name fehlt", "Name is missing"), nameof(name));
         }
 
         using var connection = Open();

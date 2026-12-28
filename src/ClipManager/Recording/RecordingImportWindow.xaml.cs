@@ -32,12 +32,14 @@ public partial class RecordingImportWindow : FluentWindow
         ProfileCombo.SelectedItem = Find(profiles, profile);
         ScenesCombo.SelectedItem = Find(scenes, collection);
 
-        KeepButton.Content = OwnRecorder.Config is null ? "Lieber neu einrichten" : "Meine Werte von vorher behalten";
+        KeepButton.Content = OwnRecorder.Config is null ? Tr("Lieber neu einrichten", "Set up from scratch instead") : Tr("Meine Werte von vorher behalten", "Keep my previous values");
         KeepButton.Visibility = switching ? Visibility.Visible : Visibility.Collapsed;
-        TakeButton.Content = switching ? "Übernehmen und umschalten" : "Übernehmen";
+        TakeButton.Content = switching ? Tr("Übernehmen und umschalten", "Import and switch") : Tr("Übernehmen", "Apply");
         AutostartPanel.Visibility = switching && OwnRecorder.ObsStartsWithWindows ? Visibility.Visible : Visibility.Collapsed;
-        AutostartHint.Text = "Sonst wollen beide gleichzeitig ans Spiel. Beim Zurückschalten geht es wieder an."
-            + (App.Settings.ObsSetup?.RunAsAdmin == true ? " Windows fragt dabei einmal nach, weil OBS bei dir als Admin startet." : "");
+        AutostartHint.Text = Tr("Sonst wollen beide gleichzeitig ans Spiel. Beim Zurückschalten geht es wieder an.",
+            "Otherwise both try to grab the game at the same time. When you switch back, it's turned on again.")
+            + (App.Settings.ObsSetup?.RunAsAdmin == true ? Tr(" Windows fragt dabei einmal nach, weil OBS bei dir als Admin startet.",
+                " Windows will ask once because your OBS starts as admin.") : "");
         Show(scenes.Count > 0);
         Loaded += async (_, _) => await FindNvidiaAsync();
     }
@@ -91,7 +93,8 @@ public partial class RecordingImportWindow : FluentWindow
         }
 
         TakeButton.IsEnabled = _read is not null;
-        ErrorText.Text = "Das Profil ließ sich nicht lesen. Starte OBS einmal und mach es wieder zu, dann nochmal versuchen.";
+        ErrorText.Text = Tr("Das Profil ließ sich nicht lesen. Starte OBS einmal und mach es wieder zu, dann nochmal versuchen.",
+            "The profile couldn't be read. Start OBS once and close it again, then try again.");
         ErrorText.Visibility = _read is null ? Visibility.Visible : Visibility.Collapsed;
         TakenGrid.Children.Clear();
         TakenGrid.RowDefinitions.Clear();
@@ -115,12 +118,13 @@ public partial class RecordingImportWindow : FluentWindow
         var notes = _read.Notes.ToList();
         if (_switching && App.Settings.ObsSetup?.RunAsAdmin == true)
         {
-            notes.Add("Als Admin aufnehmen geht hier noch nicht. Läuft ein Spiel selbst als Administrator, bekommt Clippy kein Bild davon.");
+            notes.Add(Tr("Als Admin aufnehmen geht hier noch nicht. Läuft ein Spiel selbst als Administrator, bekommt Clippy kein Bild davon.",
+                "Recording as admin doesn't work here yet. If a game itself runs as administrator, Clippy gets no picture from it."));
         }
 
         if (_switching && ObsInstall.IsRunning())
         {
-            notes.Add("OBS läuft gerade. Clippy fängt erst an, wenn du OBS zumachst.");
+            notes.Add(Tr("OBS läuft gerade. Clippy fängt erst an, wenn du OBS zumachst.", "OBS is running. Clippy only starts once you close OBS."));
         }
 
         NotesPanel.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

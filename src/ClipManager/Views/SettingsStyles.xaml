@@ -1,6 +1,7 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:local="clr-namespace:ClipManager.Views"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <!-- Bausteine der Einstellungen: Zeile mit Schalter rechts, kleines „i“, Ordner-Zeile, Auswahl-Kachel -->
@@ -16,9 +17,9 @@
                             x:Name="Knob"
                             Width="26"
                             Height="24"
-                            AutomationProperties.Name="Mehr dazu"
+                            AutomationProperties.Name="{l:Tr 'Mehr dazu', 'More about this'}"
                             Cursor="Hand"
-                            ToolTip="Mehr dazu">
+                            ToolTip="{l:Tr 'Mehr dazu', 'More about this'}">
                             <local:InfoToggle.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border

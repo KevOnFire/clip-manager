@@ -19,8 +19,6 @@ internal sealed record SpeedChoice(bool Apply, bool Reset, double Speed, double 
 /// </summary>
 internal static class SpeedDialog
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     // Zuletzt gewählte Werte (für die nächste neue Stelle).
     private static double _lastSpeed = 0.5;
     private static double _lastRampIn = SpeedRange.RampSeconds;
@@ -65,11 +63,12 @@ internal static class SpeedDialog
         var result = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) };
         panel.Children.Add(result);
 
-        var inSlider = AddSlider(panel, "Übergang am Anfang", current?.RampIn ?? _lastRampIn);
-        var outSlider = AddSlider(panel, "Übergang am Ende", current?.RampOut ?? _lastRampOut);
+        var inSlider = AddSlider(panel, Tr("Übergang am Anfang", "Transition at the start"), current?.RampIn ?? _lastRampIn);
+        var outSlider = AddSlider(panel, Tr("Übergang am Ende", "Transition at the end"), current?.RampOut ?? _lastRampOut);
         panel.Children.Add(new TextBlock
         {
-            Text = "So lange dauert es, bis das neue Tempo erreicht ist (und wieder zurück). 0 = sofort.",
+            Text = Tr("So lange dauert es, bis das neue Tempo erreicht ist (und wieder zurück). 0 = sofort.",
+                "This is how long it takes to reach the new speed (and to go back). 0 = instantly."),
             Opacity = 0.7,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -78,13 +77,14 @@ internal static class SpeedDialog
 
         var smooth = new CheckBox
         {
-            Content = "Flüssige Zeitlupe (Zwischenbilder berechnen)",
+            Content = Tr("Flüssige Zeitlupe (Zwischenbilder berechnen)", "Smooth slow motion (calculate in-between frames)"),
             IsChecked = current?.Smooth ?? _lastSmooth,
         };
         panel.Children.Add(smooth);
         var smoothHint = new TextBlock
         {
-            Text = "Sonst ruckelt starke Zeitlupe etwas. Nur im Export zu sehen, der dauert damit länger.",
+            Text = Tr("Sonst ruckelt starke Zeitlupe etwas. Nur im Export zu sehen, der dauert damit länger.",
+                "Otherwise strong slow motion stutters a bit. Only visible in the export, which takes longer with it."),
             Opacity = 0.7,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -93,7 +93,8 @@ internal static class SpeedDialog
         panel.Children.Add(smoothHint);
         panel.Children.Add(new TextBlock
         {
-            Text = "Der Ton wird mit gestreckt, bleibt aber in der Tonhöhe gleich (keine Mickymaus-Stimme).",
+            Text = Tr("Der Ton wird mit gestreckt, bleibt aber in der Tonhöhe gleich (keine Mickymaus-Stimme).",
+                "The audio is stretched along but keeps its pitch (no chipmunk voice)."),
             Opacity = 0.7,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -106,10 +107,11 @@ internal static class SpeedDialog
             var s = Current();
             big.Text = SpeedRange.Format(s);
             word.Text = s < 1
-                ? $"Zeitlupe, {(1 / s).ToString("0.#", German)}× so lang"
-                : s > 1 ? $"Zeitraffer, {s.ToString("0.##", German)}× so schnell" : "Normal";
+                ? Tr($"Zeitlupe, {(1 / s).ToString("0.#", Translation.Culture)}× so lang", $"Slow motion, {(1 / s).ToString("0.#", Translation.Culture)}× as long")
+                : s > 1 ? Tr($"Zeitraffer, {s.ToString("0.##", Translation.Culture)}× so schnell", $"Time-lapse, {s.ToString("0.##", Translation.Culture)}× as fast") : "Normal";
             var after = TimeSpan.FromSeconds(length.TotalSeconds / s);
-            result.Text = $"Die Stelle dauert danach ca. {TimeText.Format(after)} statt {TimeText.Format(length)} (ohne Übergänge gerechnet).";
+            result.Text = Tr($"Die Stelle dauert danach ca. {TimeText.Format(after)} statt {TimeText.Format(length)} (ohne Übergänge gerechnet).",
+                $"The section will then last about {TimeText.Format(after)} instead of {TimeText.Format(length)} (without transitions).");
             smooth.IsEnabled = s < 1;
             smoothHint.Opacity = s < 1 ? 0.7 : 0.35;
         }
@@ -121,9 +123,9 @@ internal static class SpeedDialog
         {
             Title = title,
             Content = panel,
-            PrimaryButtonText = "Übernehmen",
-            CloseButtonText = "Abbrechen",
-            SecondaryButtonText = "Wieder normal",
+            PrimaryButtonText = Tr("Übernehmen", "Apply"),
+            CloseButtonText = Tr("Abbrechen", "Cancel"),
+            SecondaryButtonText = Tr("Wieder normal", "Back to normal"),
             IsSecondaryButtonEnabled = current != null,
         };
 
@@ -170,7 +172,7 @@ internal static class SpeedDialog
             Margin = new Thickness(0, 0, 0, 10),
         };
 
-        static string Format(double s) => s <= 0 ? "sofort" : s.ToString("0.00", German) + " s";
+        static string Format(double s) => s <= 0 ? Tr("sofort", "instant") : s.ToString("0.00", Translation.Culture) + " s";
         valueText.Text = Format(slider.Value);
         slider.ValueChanged += (_, e) => valueText.Text = Format(e.NewValue);
         panel.Children.Add(header);

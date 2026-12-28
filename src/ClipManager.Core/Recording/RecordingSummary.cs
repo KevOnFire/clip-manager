@@ -5,20 +5,18 @@ namespace ClipManager.Core.Recording;
 /// <summary>Was beim Übernehmen aus OBS mitkommt, in Worten.</summary>
 public static class RecordingSummary
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     public static IReadOnlyList<(string Label, string Value)> Of(ObsImportResult import, IReadOnlyList<(string Id, string Name)> monitors)
     {
         var config = import.Config;
         var video = config.Video;
         var list = new List<(string, string)>
         {
-            ("Kodierer", $"{EncoderName(config.Encoder.Id)}, {RecordingPresets.Describe(config.Encoder)}"),
-            ("Bild", $"{video.OutputWidth}×{video.OutputHeight}, {video.Fps.ToString("0.##", German)} FPS, " + video.Source switch
+            (Tr("Kodierer", "Encoder"), $"{EncoderName(config.Encoder.Id)}, {RecordingPresets.Describe(config.Encoder)}"),
+            (Tr("Bild", "Video"), $"{video.OutputWidth}×{video.OutputHeight}, {video.Fps.ToString("0.##", Translation.Culture)} FPS, " + video.Source switch
             {
-                RecordingPicture.Game => "nur das Spiel",
-                RecordingPicture.Monitor => "ganzer Desktop",
-                _ => "Spiel, sonst der Desktop",
+                RecordingPicture.Game => Tr("nur das Spiel", "only the game"),
+                RecordingPicture.Monitor => Tr("ganzer Desktop", "whole desktop"),
+                _ => Tr("Spiel, sonst der Desktop", "game, otherwise the desktop"),
             }),
         };
         if (video.Source != RecordingPicture.Game && monitors.FirstOrDefault(m => m.Id == video.MonitorId).Name is { } monitor)
@@ -26,29 +24,30 @@ public static class RecordingSummary
             list.Add(("Monitor", monitor));
         }
 
-        list.Add(("Clip-Länge", $"{config.Clip.Seconds} Sekunden"));
-        list.Add(("Clip-Ordner", config.Clip.Folder.Length > 0 ? config.Clip.Folder : "keiner eingestellt"));
-        list.Add(("Clip-Taste", config.Hotkeys.Clip?.Text ?? "keine eingestellt"));
-        list.Add(("Spuren", string.Join(", ", config.Audio.Tracks.Select((t, i) => $"{i + 1} {t.Name}"))));
+        list.Add((Tr("Clip-Länge", "Clip length"), Tr($"{config.Clip.Seconds} Sekunden", $"{config.Clip.Seconds} seconds")));
+        list.Add((Tr("Clip-Ordner", "Clip folder"), config.Clip.Folder.Length > 0 ? config.Clip.Folder : Tr("keiner eingestellt", "none set")));
+        list.Add((Tr("Clip-Taste", "Clip hotkey"), config.Hotkeys.Clip?.Text ?? Tr("keine eingestellt", "none set")));
+        list.Add((Tr("Spuren", "Tracks"), string.Join(", ", config.Audio.Tracks.Select((t, i) => $"{i + 1} {t.Name}"))));
         foreach (var source in config.Sources)
         {
-            var parts = new List<string> { source.Muted ? "stumm" : Decibel(source) };
+            var parts = new List<string> { source.Muted ? Tr("stumm", "muted") : Decibel(source) };
             var tracks = Enumerable.Range(0, config.Audio.Tracks.Count).Where(source.IsOn).Select(t => (t + 1).ToString()).ToList();
-            parts.Add(tracks.Count == 0 ? "auf keiner Spur" : tracks.Count == 1 ? $"Spur {tracks[0]}" : $"Spuren {string.Join(", ", tracks)}");
+            parts.Add(tracks.Count == 0 ? Tr("auf keiner Spur", "on no track") : tracks.Count == 1 ? Tr($"Spur {tracks[0]}", $"Track {tracks[0]}") : Tr($"Spuren {string.Join(", ", tracks)}",
+                $"Tracks {string.Join(", ", tracks)}"));
             if (source.Sync != 0)
             {
-                parts.Add($"{source.Sync} ms verzögert");
+                parts.Add(Tr($"{source.Sync} ms verzögert", $"{source.Sync} ms delayed"));
             }
 
-            parts.AddRange(source.Filters.Select(f => f.Enabled ? f.Name : f.Name + " (aus)"));
+            parts.AddRange(source.Filters.Select(f => f.Enabled ? f.Name : f.Name + Tr(" (aus)", " (off)")));
             list.Add((source.Name, string.Join(", ", parts)));
         }
 
-        list.Add(("Clip-Ton", import.ClipSound is null ? "keiner" : Path.GetFileNameWithoutExtension(import.ClipSound.Replace('\\', '/')) + (import.ClipSoundVolume < 100 ? $", {import.ClipSoundVolume} %" : "")));
+        list.Add((Tr("Clip-Ton", "Clip sound"), import.ClipSound is null ? Tr("keiner", "none") : Path.GetFileNameWithoutExtension(import.ClipSound.Replace('\\', '/')) + (import.ClipSoundVolume < 100 ? $", {import.ClipSoundVolume} %" : "")));
         return list;
     }
 
-    public static string Decibel(RecordingSource source) => source.Decibel <= -60 ? "−∞ dB" : source.Decibel.ToString("0.0", German).Replace("-", "−") + " dB";
+    public static string Decibel(RecordingSource source) => source.Decibel <= -60 ? "−∞ dB" : source.Decibel.ToString("0.0", Translation.Culture).Replace("-", "−") + " dB";
 
     /// <summary>Kurzer Name für die üblichen Kodierer.</summary>
     public static string EncoderName(string id) => id switch
@@ -62,8 +61,8 @@ public static class RecordingSummary
         "obs_qsv11_v2" => "Intel QuickSync H.264",
         "obs_qsv11_hevc" => "Intel QuickSync HEVC",
         "obs_qsv11_av1" => "Intel QuickSync AV1",
-        "obs_x264" => "x264 (Prozessor)",
-        "" => "der beste für diesen PC",
+        "obs_x264" => Tr("x264 (Prozessor)", "x264 (processor)"),
+        "" => Tr("der beste für diesen PC", "the best one for this PC"),
         _ => id,
     };
 }

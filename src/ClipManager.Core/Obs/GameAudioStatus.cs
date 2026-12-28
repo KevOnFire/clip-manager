@@ -145,20 +145,22 @@ public sealed record GameAudioStatus(GameAudioState State, string Executable = "
     /// <summary>Text für die Kopfleiste.</summary>
     public string Text => State switch
     {
-        GameAudioState.Capturing when IsClippy => "Game-Audio: Clippy (nicht das Spiel!)",
+        GameAudioState.Capturing when IsClippy => Tr("Game-Audio: Clippy (nicht das Spiel!)", "Game audio: Clippy (not the game!)"),
         GameAudioState.Capturing => $"Game-Audio: {DisplayName}",
-        GameAudioState.NotCapturing => "Nimmt kein Game-Audio auf",
-        GameAudioState.ObsClosed => "OBS ist zu",
+        GameAudioState.NotCapturing => Tr("Nimmt kein Game-Audio auf", "Not capturing any game audio"),
+        GameAudioState.ObsClosed => Tr("OBS ist zu", "OBS is closed"),
         _ => "",
     };
 
     /// <summary>Tooltip mit Fenstertitel.</summary>
     public string Tooltip => State switch
     {
-        GameAudioState.Capturing => $"OBS nimmt gerade Bild und Ton von {Executable} auf" +
-            (string.IsNullOrEmpty(Title) ? "" : $"\nFenster: {Title}"),
-        GameAudioState.NotCapturing => "Die Spielaufnahme in OBS hängt gerade an keinem Programm, Spur 2 (Spiel) bleibt still.",
-        GameAudioState.ObsClosed => "OBS läuft gerade nicht (oder das Skript spiel-erfassung.lua ist nicht geladen).",
+        GameAudioState.Capturing => Tr($"OBS nimmt gerade Bild und Ton von {Executable} auf", $"OBS is capturing video and audio from {Executable}") +
+            (string.IsNullOrEmpty(Title) ? "" : "\n" + Tr($"Fenster: {Title}", $"Window: {Title}")),
+        GameAudioState.NotCapturing => Tr("Die Spielaufnahme in OBS hängt gerade an keinem Programm, Spur 2 (Spiel) bleibt still.",
+            "The game capture in OBS isn't attached to any program right now, track 2 (game) stays silent."),
+        GameAudioState.ObsClosed => Tr("OBS läuft gerade nicht (oder das Skript spiel-erfassung.lua ist nicht geladen).",
+            "OBS isn't running (or the script spiel-erfassung.lua isn't loaded)."),
         _ => "",
     };
 }

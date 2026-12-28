@@ -367,14 +367,14 @@ public static class ObsConfigWriter
         // Unten der ganze Monitor (falls ein Spiel nicht erfasst wird), darüber die Spielaufnahme.
         if (!string.IsNullOrWhiteSpace(options.MonitorId))
         {
-            Add("Bildschirm", "monitor_capture", new JsonObject
+            Add(Tr("Bildschirm", "Screen"), "monitor_capture", new JsonObject
             {
                 ["monitor_id"] = options.MonitorId,
                 ["capture_cursor"] = true,
             }, ObsAudioKind.Mix);
         }
 
-        Add("Spielaufnahme", "game_capture", new JsonObject
+        Add(Tr("Spielaufnahme", "Game capture"), "game_capture", new JsonObject
         {
             ["capture_mode"] = "any_fullscreen",
             ["capture_audio"] = true,
@@ -383,7 +383,7 @@ public static class ObsConfigWriter
 
         if (!string.IsNullOrWhiteSpace(options.MicrophoneId))
         {
-            Add("Mikrofon", "wasapi_input_capture", new JsonObject { ["device_id"] = options.MicrophoneId }, ObsAudioKind.Microphone);
+            Add(Tr("Mikrofon", "Microphone"), "wasapi_input_capture", new JsonObject { ["device_id"] = options.MicrophoneId }, ObsAudioKind.Microphone);
         }
 
         if (options.Discord)
@@ -392,7 +392,7 @@ public static class ObsConfigWriter
         }
 
         // Spotify und Browser: je eine Anwendungs-Audioaufnahme, alle auf derselben Spur.
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Bildschirm", "Spielaufnahme", "Mikrofon", "Discord", ObsSetupPlan.SceneName };
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Tr("Bildschirm", "Screen"), Tr("Spielaufnahme", "Game capture"), Tr("Mikrofon", "Microphone"), "Discord", ObsSetupPlan.SceneName };
         foreach (var app in options.MediaApps.DistinctBy(a => a.Exe, StringComparer.OrdinalIgnoreCase))
         {
             var name = app.Name;

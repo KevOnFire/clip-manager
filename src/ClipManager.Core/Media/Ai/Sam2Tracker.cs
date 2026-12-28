@@ -59,7 +59,7 @@ public sealed class Sam2Tracker : IDisposable
         {
             if (box is not { } b)
             {
-                throw new ArgumentException("Erstes Bild braucht einen Rahmen.", nameof(box));
+                throw new ArgumentException(Tr("Erstes Bild braucht einen Rahmen.", "The first frame needs a box."), nameof(box));
             }
 
             // Rahmen als zwei Punkte (Ecke oben links = 2, unten rechts = 3), wie SAM es macht

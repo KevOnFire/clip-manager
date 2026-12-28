@@ -62,7 +62,7 @@ public sealed record SpeedRange(TimeRange Range, double Speed, double RampIn = S
 
     /// <summary>Text wie "0,5×" oder "2×".</summary>
     public static string Format(double speed) =>
-        speed.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + "×";
+        speed.ToString("0.##", Translation.Culture) + "×";
 }
 
 /// <summary>Ein Stück mit festem Tempo (für Export und Vorschau).</summary>

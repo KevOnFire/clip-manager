@@ -2,6 +2,7 @@
     x:Class="ClipManager.Views.SplashSettingsCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     FocusVisualStyle="{x:Null}">
     <!-- Einstellungen → Design → Startbildschirm: aussuchen, Farben ändern/sortieren, anschauen -->
@@ -11,11 +12,11 @@
                 FontSize="16"
                 FontWeight="SemiBold"
                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                Text="Startbildschirm" />
+                Text="{l:Tr 'Startbildschirm', 'Splash screen'}" />
             <TextBlock
                 Margin="0,4,0,12"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="Was beim Öffnen von Clippy zu sehen ist. Anklicken wählt ihn aus."
+                Text="{l:Tr 'Was beim Öffnen von Clippy zu sehen ist. Anklicken wählt ihn aus.', 'What you see when Clippy opens. Click one to choose it.'}"
                 TextWrapping="Wrap" />
 
             <WrapPanel x:Name="TileList" Margin="0,0,0,4" />
@@ -39,7 +40,7 @@
                         HorizontalAlignment="Right"
                         VerticalAlignment="Bottom"
                         Click="ShowOnScreen_Click"
-                        Content="Auf dem Bildschirm zeigen"
+                        Content="{l:Tr 'Auf dem Bildschirm zeigen', 'Show on screen'}"
                         Icon="{ui:SymbolIcon Desktop24}" />
                 </Grid>
             </Border>
@@ -57,7 +58,7 @@
                 <TextBlock
                     Margin="0,2,0,10"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="Links ist oben im Logo, rechts ist unten. Anklicken ändert eine Farbe, Ziehen ändert die Reihenfolge, Rechtsklick entfernt sie."
+                    Text="{l:Tr 'Links ist oben im Logo, rechts ist unten. Anklicken ändert eine Farbe, Ziehen ändert die Reihenfolge, Rechtsklick entfernt sie.', 'Left is the top of the logo, right is the bottom. Click changes a color, drag changes the order, right-click removes it.'}"
                     TextWrapping="Wrap" />
                 <WrapPanel
                     x:Name="ColorList"
@@ -69,7 +70,7 @@
                 <TextBlock
                     Margin="0,8,0,8"
                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                    Text="Fertige Mischungen" />
+                    Text="{l:Tr 'Fertige Mischungen', 'Ready-made mixes'}" />
                 <WrapPanel x:Name="PresetList" />
             </StackPanel>
         </StackPanel>

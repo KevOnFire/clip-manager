@@ -42,16 +42,16 @@ public sealed record RecordingStatus
 
     public string Headline => State switch
     {
-        "starting" => "Aufnahme startet …",
-        "idle" when NoPicture => $"Kein Bild von {Game}",
-        "idle" when Game.Length > 0 => $"{Game} startet gerade …",
-        "idle" => "Wartet auf ein Spiel",
-        "capturing" => $"Nimmt auf: {What}",
-        "ending" => "Spiel ist zu",
-        "paused" => "Pausiert",
-        "obs" => "Pausiert, OBS läuft",
-        "failed" => "Aufnahme geht gerade nicht",
-        _ => "Aufnahme ist aus",
+        "starting" => Tr("Aufnahme startet …", "Recording is starting …"),
+        "idle" when NoPicture => Tr($"Kein Bild von {Game}", $"No picture from {Game}"),
+        "idle" when Game.Length > 0 => Tr($"{Game} startet gerade …", $"{Game} is starting …"),
+        "idle" => Tr("Wartet auf ein Spiel", "Waiting for a game"),
+        "capturing" => Tr($"Nimmt auf: {What}", $"Recording: {What}"),
+        "ending" => Tr("Spiel ist zu", "Game is closed"),
+        "paused" => Tr("Pausiert", "Paused"),
+        "obs" => Tr("Pausiert, OBS läuft", "Paused, OBS is running"),
+        "failed" => Tr("Aufnahme geht gerade nicht", "Can't record right now"),
+        _ => Tr("Aufnahme ist aus", "Recording is off"),
     };
 
     public static RecordingStatus Parse(string? text, DateTimeOffset now)

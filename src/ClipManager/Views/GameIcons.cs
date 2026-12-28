@@ -137,7 +137,7 @@ internal static class GameIcons
 
         if (!Icons.TryGetValue(key, out var icon))
         {
-            Icons[key] = icon = new GameIcon(key, game ?? "Eigenes Icon");
+            Icons[key] = icon = new GameIcon(key, game ?? Tr("Eigenes Icon", "Custom icon"));
             try
             {
                 if (Store.Find(key) is { } file)
@@ -158,7 +158,7 @@ internal static class GameIcons
     public static byte[] ReadChosen(string file)
     {
         var image = string.Equals(Path.GetExtension(file), ".exe", StringComparison.OrdinalIgnoreCase)
-            ? ShellIcons.FromFile(file) ?? throw new InvalidDataException("Kein Icon in der Datei")
+            ? ShellIcons.FromFile(file) ?? throw new InvalidDataException(Tr("Kein Icon in der Datei", "No icon in the file"))
             : Decode(File.ReadAllBytes(file));
         var scale = Math.Min(1.0, (double)MaxSize / Math.Min(image.PixelWidth, image.PixelHeight));
         return Png(scale < 1 ? new TransformedBitmap(image, new ScaleTransform(scale, scale)) : image);

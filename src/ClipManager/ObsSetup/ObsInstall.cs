@@ -37,7 +37,7 @@ internal sealed class ObsInstall
 
     public int MajorVersion => Version.Major > 0 ? Version.Major : 31;
 
-    public string VersionText => Version.Major > 0 ? $"{Version.Major}.{Version.Minor}.{Version.Build}" : "unbekannte Version";
+    public string VersionText => Version.Major > 0 ? $"{Version.Major}.{Version.Minor}.{Version.Build}" : Tr("unbekannte Version", "unknown version");
 
     /// <summary>OBS suchen: Eintrag des Installers in der Registry, sonst die üblichen Ordner (auch Steam).</summary>
     public static ObsInstall? Find()
@@ -172,11 +172,13 @@ internal sealed class ObsInstall
 
                 if (TaskExists())
                 {
-                    return "Die Admin-Aufgabe konnte nicht geändert werden (Nachfrage abgelehnt?). OBS startet weiter wie bisher mit Admin-Rechten.";
+                    return Tr("Die Admin-Aufgabe konnte nicht geändert werden (Nachfrage abgelehnt?). OBS startet weiter wie bisher mit Admin-Rechten.",
+                        "The admin task couldn't be changed (prompt declined?). OBS keeps starting with admin rights as before.");
                 }
 
                 SetAutostart(options.AutostartWithWindows, options);
-                return "Die Admin-Aufgabe konnte nicht angelegt werden (Nachfrage abgelehnt?). OBS startet ohne Admin-Rechte.";
+                return Tr("Die Admin-Aufgabe konnte nicht angelegt werden (Nachfrage abgelehnt?). OBS startet ohne Admin-Rechte.",
+                    "The admin task couldn't be created (prompt declined?). OBS starts without admin rights.");
             }
             finally
             {
@@ -187,7 +189,8 @@ internal sealed class ObsInstall
         if (TaskExists() && RunElevated("schtasks", $"/Delete /TN \"{ObsTask.Name}\" /F") != 0)
         {
             // Die Aufgabe bleibt und startet OBS weiter. Kein zweiter Autostart daneben, sonst startet OBS doppelt.
-            return "Die Admin-Aufgabe konnte nicht entfernt werden (Nachfrage abgelehnt?). OBS startet weiter mit Admin-Rechten.";
+            return Tr("Die Admin-Aufgabe konnte nicht entfernt werden (Nachfrage abgelehnt?). OBS startet weiter mit Admin-Rechten.",
+                "The admin task couldn't be removed (prompt declined?). OBS keeps starting with admin rights.");
         }
 
         SetAutostart(options.AutostartWithWindows, options);
@@ -285,7 +288,7 @@ internal sealed class ObsInstall
         ShellFiles.CreateShortcut(
             AutostartShortcut,
             Executable,
-            "OBS Studio mit Replaypuffer (eingerichtet von Clippy)",
+            Tr("OBS Studio mit Replaypuffer (eingerichtet von Clippy)", "OBS Studio with replay buffer (set up by Clippy)"),
             ObsSetupPlan.StartArguments(options.StartReplayBuffer, options.StartInTray),
             WorkingDirectory,
             options.StartInTray ? 7 : 1);
@@ -455,7 +458,7 @@ internal sealed class ObsInstall
                 // Nummer wie in Windows (\\.\DISPLAY2 → 2)
                 var digits = new string(info.Device.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
                 var number = digits.Length > 0 ? digits : (list.Count + 1).ToString();
-                var name = $"Monitor {number}: {width}×{height}" + (primary ? " (Hauptmonitor)" : "");
+                var name = $"Monitor {number}: {width}×{height}" + (primary ? Tr(" (Hauptmonitor)", " (main monitor)") : "");
                 list.Add(new MonitorChoice(id, name, width, height, primary));
                 return true;
             }, IntPtr.Zero);
@@ -473,8 +476,8 @@ internal sealed class ObsInstall
     {
         var list = new List<MicrophoneChoice>
         {
-            new(null, "Kein Mikrofon"),
-            new("default", "Windows-Standard-Mikrofon"),
+            new(null, Tr("Kein Mikrofon", "No microphone")),
+            new("default", Tr("Windows-Standard-Mikrofon", "Windows default microphone")),
         };
 
         try

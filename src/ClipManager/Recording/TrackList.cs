@@ -49,7 +49,7 @@ internal sealed class TrackList : StackPanel
 
         if (count < (_own ? RecordingConfig.MaxTracks : 16))
         {
-            var add = new Wpf.Ui.Controls.Button { Content = "Spur hinzufügen", Icon = new SymbolIcon(SymbolRegular.Add24), Margin = new Thickness(0, 4, 0, 0) };
+            var add = new Wpf.Ui.Controls.Button { Content = Tr("Spur hinzufügen", "Add track"), Icon = new SymbolIcon(SymbolRegular.Add24), Margin = new Thickness(0, 4, 0, 0) };
             add.Click += (_, _) => Add(count);
             Children.Add(add);
         }
@@ -79,8 +79,9 @@ internal sealed class TrackList : StackPanel
 
         var on = new ToggleSwitch
         {
-            Content = "Im Editor an", IsChecked = IsEnabled(track, count), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 4, 0),
-            ToolTip = "Ist diese Spur schon an, wenn du einen Clip öffnest? Umschalten geht dort jederzeit.",
+            Content = Tr("Im Editor an", "On in the editor"), IsChecked = IsEnabled(track, count), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 4, 0),
+            ToolTip = Tr("Ist diese Spur schon an, wenn du einen Clip öffnest? Umschalten geht dort jederzeit.",
+                "Is this track already on when you open a clip? You can switch it there at any time."),
         };
         on.Click += (_, _) =>
         {
@@ -96,12 +97,14 @@ internal sealed class TrackList : StackPanel
             var remove = new Wpf.Ui.Controls.Button
             {
                 Icon = new SymbolIcon(SymbolRegular.Dismiss24) { FontSize = 14 }, Width = 32, Height = 32, Padding = new Thickness(0), Appearance = ControlAppearance.Transparent,
-                VerticalAlignment = VerticalAlignment.Center, ToolTip = "Spur entfernen", Visibility = _own || track == count - 1 ? Visibility.Visible : Visibility.Hidden,
+                VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("Spur entfernen", "Remove track"), Visibility = _own || track == count - 1 ? Visibility.Visible : Visibility.Hidden,
             };
-            System.Windows.Automation.AutomationProperties.SetName(remove, $"Spur {track + 1} entfernen");
+            System.Windows.Automation.AutomationProperties.SetName(remove, Tr($"Spur {track + 1} entfernen", $"Remove track {track + 1}"));
             remove.Click += async (_, _) =>
             {
-                if (!_own || await Dialogs.ConfirmAsync("Spur entfernen?", $"{Title(track)} gibt es in neuen Clips dann nicht mehr. Die Quellen darauf bleiben im Mixer.", "Entfernen"))
+                if (!_own || await Dialogs.ConfirmAsync(Tr("Spur entfernen?", "Remove track?"), Tr($"{Title(track)} gibt es in neuen Clips dann nicht mehr. Die Quellen darauf bleiben im Mixer.",
+                    $"{Title(track)} will then no longer exist in new clips. The sources on it stay in the mixer."), Tr("Entfernen",
+                    "Remove")))
                 {
                     Remove(track);
                 }
@@ -115,7 +118,9 @@ internal sealed class TrackList : StackPanel
         return frame;
     }
 
-    private string Title(int track) => _own && Config!.Audio.Tracks[track].Name is { Length: > 0 } name ? $"„{name}“ (Spur {track + 1})" : $"Spur {track + 1}";
+    private string Title(int track) => _own && Config!.Audio.Tracks[track].Name is { Length: > 0 } name ? Tr($"„{name}“ (Spur {track + 1})",
+        $"“{name}” (track {track + 1})") : Tr($"Spur {track + 1}",
+        $"Track {track + 1}");
 
     private static bool IsEnabled(int track, int count) =>
         App.TrackEnabledByDefault.TryGetValue(track, out var on) ? on : ExportPlanner.DefaultAudioTracks(count).Contains(track);
@@ -127,10 +132,11 @@ internal sealed class TrackList : StackPanel
     {
         var button = new Button
         {
-            Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Farbe im Editor ändern",
+            Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = Tr("Farbe im Editor ändern",
+                "Change color in the editor"),
             VerticalAlignment = VerticalAlignment.Center, Template = Swatch(App.TrackColor(track), (track + 1).ToString(), 8),
         };
-        System.Windows.Automation.AutomationProperties.SetName(button, $"Farbe von Spur {track + 1}");
+        System.Windows.Automation.AutomationProperties.SetName(button, Tr($"Farbe von Spur {track + 1}", $"Color of track {track + 1}"));
         button.Click += (_, _) => ChooseColor(button, track);
         return button;
     }
@@ -166,7 +172,7 @@ internal sealed class TrackList : StackPanel
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = swatches, StaysOpenOnClick = true });
         if (App.TrackColors.ContainsKey(track))
         {
-            var reset = new System.Windows.Controls.MenuItem { Header = "Standardfarbe" };
+            var reset = new System.Windows.Controls.MenuItem { Header = Tr("Standardfarbe", "Default color") };
             reset.Click += (_, _) => Take(null);
             menu.Items.Add(reset);
         }
@@ -201,10 +207,12 @@ internal sealed class TrackList : StackPanel
         var name = _own ? Config!.Audio.Tracks[track].Name : App.TrackNames.GetValueOrDefault(track) ?? "";
         var box = new Wpf.Ui.Controls.TextBox
         {
-            Text = name, MaxLength = 40, ClearButtonEnabled = false, VerticalAlignment = VerticalAlignment.Center, PlaceholderText = track == 0 ? "z. B. Alles" : $"Spur {track + 1}",
-            ToolTip = "So heißt die Spur im Editor",
+            Text = name, MaxLength = 40, ClearButtonEnabled = false, VerticalAlignment = VerticalAlignment.Center, PlaceholderText = track == 0 ? Tr("z. B. Alles",
+                "e.g. Everything") : Tr($"Spur {track + 1}",
+                $"Track {track + 1}"),
+            ToolTip = Tr("So heißt die Spur im Editor", "This is the track's name in the editor"),
         };
-        System.Windows.Automation.AutomationProperties.SetName(box, $"Name von Spur {track + 1}");
+        System.Windows.Automation.AutomationProperties.SetName(box, Tr($"Name von Spur {track + 1}", $"Name of track {track + 1}"));
         box.LostKeyboardFocus += (_, _) =>
         {
             var wanted = box.Text.Trim();
@@ -256,7 +264,9 @@ internal sealed class TrackList : StackPanel
                 var on = source.IsOn(track);
                 chip.SetResourceReference(BackgroundProperty, on ? "AccentButtonBackground" : "GlassBrush");
                 chip.SetResourceReference(Control.ForegroundProperty, on ? "AccentButtonForeground" : "TextFillColorSecondaryBrush");
-                chip.ToolTip = on ? $"„{source.Name}“ ist auf dieser Spur. Klick = runternehmen" : $"„{source.Name}“ ist nicht auf dieser Spur. Klick = draufnehmen";
+                chip.ToolTip = on ? Tr($"„{source.Name}“ ist auf dieser Spur. Klick = runternehmen",
+                    $"“{source.Name}” is on this track. Click = remove") : Tr($"„{source.Name}“ ist nicht auf dieser Spur. Klick = draufnehmen",
+                    $"“{source.Name}” isn't on this track. Click = add");
                 System.Windows.Automation.AutomationProperties.SetName(chip, chip.ToolTip.ToString());
             }
 
@@ -280,7 +290,7 @@ internal sealed class TrackList : StackPanel
     {
         if (_own)
         {
-            Config!.Audio.Tracks.Add(new RecordingTrack { Name = $"Spur {count + 1}", Bitrate = Config.Audio.Tracks[0].Bitrate });
+            Config!.Audio.Tracks.Add(new RecordingTrack { Name = Tr($"Spur {count + 1}", $"Track {count + 1}"), Bitrate = Config.Audio.Tracks[0].Bitrate });
             Save();
             return;
         }

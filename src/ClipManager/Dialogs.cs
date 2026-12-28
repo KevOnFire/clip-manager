@@ -16,7 +16,7 @@ internal static class Dialogs
             Title = title,
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
             PrimaryButtonText = primaryButton,
-            CloseButtonText = "Abbrechen",
+            CloseButtonText = Tr("Abbrechen", "Cancel"),
             IsSecondaryButtonEnabled = false,
         };
         return await box.ShowDialogAsync() == UiMessageBoxResult.Primary;
@@ -31,7 +31,7 @@ internal static class Dialogs
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
             PrimaryButtonText = first,
             SecondaryButtonText = second,
-            CloseButtonText = "Abbrechen",
+            CloseButtonText = Tr("Abbrechen", "Cancel"),
         };
         return await box.ShowDialogAsync() switch
         {
@@ -58,7 +58,7 @@ internal static class Dialogs
     {
         var box = new UiMessageBox
         {
-            Title = "Das hat nicht geklappt",
+            Title = Tr("Das hat nicht geklappt", "That didn't work"),
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
             CloseButtonText = "OK",
             IsPrimaryButtonEnabled = false,
@@ -86,7 +86,7 @@ internal static class Dialogs
             Title = title,
             Content = panel,
             PrimaryButtonText = primaryButton,
-            CloseButtonText = "Abbrechen",
+            CloseButtonText = Tr("Abbrechen", "Cancel"),
             IsSecondaryButtonEnabled = false,
         };
         return await box.ShowDialogAsync() == UiMessageBoxResult.Primary ? input.Text : null;
@@ -98,7 +98,8 @@ internal static class Dialogs
         var panel = new StackPanel();
         if (entries.Count == 0)
         {
-            panel.Children.Add(new TextBlock { Text = AppUpdater.LastError ?? "Keine Einträge gefunden. Bist du online?", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = AppUpdater.LastError ?? Tr("Keine Einträge gefunden. Bist du online?",
+                "No entries found. Are you online?"), TextWrapping = TextWrapping.Wrap });
         }
 
         foreach (var entry in entries)
@@ -106,7 +107,7 @@ internal static class Dialogs
             var header = $"Version {entry.Version.ToString(3)}{(entry.IsBeta ? $" (Beta{(entry.Prs is { } prs ? " " + prs : "")})" : "")}";
             if (entry.Date is { } date)
             {
-                header += $"  ·  {date.ToLocalTime():dd.MM.yyyy}";
+                header += Tr($"  ·  {date.ToLocalTime():dd.MM.yyyy}", $"  ·  {date.ToLocalTime().ToString("dd MMM yyyy", Translation.Culture)}");
             }
 
             panel.Children.Add(new TextBlock
@@ -117,7 +118,7 @@ internal static class Dialogs
                 Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 18, 0, 6),
             });
 
-            var lines = entry.Lines.Count > 0 ? entry.Lines : new[] { "Kleine Verbesserungen." };
+            var lines = entry.Lines.Count > 0 ? entry.Lines : new[] { Tr("Kleine Verbesserungen.", "Small improvements.") };
             foreach (var line in lines)
             {
                 var bullet = line.StartsWith("• ", StringComparison.Ordinal);
@@ -145,7 +146,7 @@ internal static class Dialogs
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Padding = new Thickness(0, 0, 12, 0),
             },
-            CloseButtonText = "Schließen",
+            CloseButtonText = Tr("Schließen", "Close"),
             IsPrimaryButtonEnabled = false,
             IsSecondaryButtonEnabled = false,
         };

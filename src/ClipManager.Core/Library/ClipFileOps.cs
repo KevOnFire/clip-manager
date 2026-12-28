@@ -10,10 +10,10 @@ public static class ClipFileOps
         var name = Path.GetFileNameWithoutExtension(path);
         var ext = Path.GetExtension(path);
 
-        var target = Path.Combine(dir, $"{name} (Kopie){ext}");
+        var target = Path.Combine(dir, $"{name} ({Tr("Kopie", "Copy")}){ext}");
         for (var i = 2; File.Exists(target); i++)
         {
-            target = Path.Combine(dir, $"{name} (Kopie {i}){ext}");
+            target = Path.Combine(dir, $"{name} ({Tr("Kopie", "Copy")} {i}){ext}");
         }
 
         File.Copy(path, target);
@@ -26,24 +26,24 @@ public static class ClipFileOps
         var name = newName?.Trim() ?? string.Empty;
         if (name.Length == 0)
         {
-            return "Der Name darf nicht leer sein.";
+            return Tr("Der Name darf nicht leer sein.", "The name can't be empty.");
         }
 
         // Windows-Regeln gelten immer, auch wenn die Tests unter Linux laufen.
         const string invalid = "<>:\"/\\|?*";
         if (name.Any(c => invalid.Contains(c) || c < 32))
         {
-            return "Diese Zeichen sind nicht erlaubt: < > : \" / \\ | ? *";
+            return Tr("Diese Zeichen sind nicht erlaubt: < > : \" / \\ | ? *", "These characters aren't allowed: < > : \" / \\ | ? *");
         }
 
         if (name.EndsWith('.'))
         {
-            return "Der Name darf nicht mit einem Punkt enden.";
+            return Tr("Der Name darf nicht mit einem Punkt enden.", "The name can't end with a period.");
         }
 
         if (name.Length > 200)
         {
-            return "Der Name ist zu lang.";
+            return Tr("Der Name ist zu lang.", "The name is too long.");
         }
 
         return null;
@@ -68,7 +68,8 @@ public static class ClipFileOps
         var sameFile = string.Equals(target, path, StringComparison.OrdinalIgnoreCase);
         if (!sameFile && File.Exists(target))
         {
-            throw new IOException($"Es gibt schon einen Clip namens \"{Path.GetFileName(target)}\".");
+            throw new IOException(Tr($"Es gibt schon einen Clip namens \"{Path.GetFileName(target)}\".",
+                $"There is already a clip named \"{Path.GetFileName(target)}\"."));
         }
 
         File.Move(path, target);

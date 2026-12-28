@@ -20,8 +20,6 @@ namespace ClipManager.Editor;
 /// </summary>
 public partial class ExportWindow : FluentWindow
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     private readonly ClipFile _clip;
     private readonly EditTimeline _timeline;
     private readonly EditorView? _editor;
@@ -70,23 +68,24 @@ public partial class ExportWindow : FluentWindow
         var s = App.Settings;
         TargetCombo.ItemsSource = new[]
         {
-            new TargetItem(DiscordTier.Free, $"Discord ohne Nitro (max. {s.LimitFor(DiscordTier.Free)} MB)"),
+            new TargetItem(DiscordTier.Free, Tr($"Discord ohne Nitro (max. {s.LimitFor(DiscordTier.Free)} MB)",
+                $"Discord without Nitro (max. {s.LimitFor(DiscordTier.Free)} MB)")),
             new TargetItem(DiscordTier.NitroBasic, $"Discord Nitro Basic (max. {s.LimitFor(DiscordTier.NitroBasic)} MB)"),
             new TargetItem(DiscordTier.Nitro, $"Discord Nitro (max. {s.LimitFor(DiscordTier.Nitro)} MB)"),
-            new TargetItem(null, "Volle Qualität als Kopie (ohne Größenlimit)"),
+            new TargetItem(null, Tr("Volle Qualität als Kopie (ohne Größenlimit)", "Full quality as a copy (no size limit)")),
         };
         TargetCombo.DisplayMemberPath = nameof(TargetItem.Label);
         TargetCombo.SelectedIndex = saveMode ? 3 : s.ExportTargetIndex();
         if (saveMode)
         {
-            Title = "Speichern";
-            StartButton.Content = "Fertig machen";
+            Title = Tr("Speichern", "Save");
+            StartButton.Content = Tr("Fertig machen", "Get it ready");
         }
 
         _discord = discord;
         if (discord)
         {
-            Title = Bar.Title = "In Discord senden";
+            Title = Bar.Title = Tr("In Discord senden", "Send to Discord");
             TargetLabel.Visibility = Visibility.Collapsed;
             TargetCombo.Visibility = Visibility.Collapsed;
             SetupSend.Visibility = Visibility.Visible;
@@ -106,7 +105,7 @@ public partial class ExportWindow : FluentWindow
         _quickReplace = quickReplace;
         if (quickReplace)
         {
-            Title = "Schnellspeichern";
+            Title = Tr("Schnellspeichern", "Quick save");
         }
 
         // Das Fenster wächst und schrumpft mit jedem Schritt: Mitte beibehalten, sonst ragt „Fertig!“ unten aus dem Bildschirm.
@@ -172,11 +171,12 @@ public partial class ExportWindow : FluentWindow
         var ffmpeg = App.LocateFfmpeg();
         if (ffmpeg == null)
         {
-            PlanText.Text = "FFmpeg wurde nicht gefunden. Ohne FFmpeg kann nicht exportiert werden (siehe Einstellungen).";
+            PlanText.Text = Tr("FFmpeg wurde nicht gefunden. Ohne FFmpeg kann nicht exportiert werden (siehe Einstellungen).",
+                "FFmpeg was not found. You can't export without FFmpeg (see Settings).");
             return;
         }
 
-        PlanDetailText.Text = "Prüfe Clip und Grafikkarte …";
+        PlanDetailText.Text = Tr("Prüfe Clip und Grafikkarte …", "Checking clip and graphics card …");
         try
         {
             if (_info == null && ffmpeg.Ffprobe != null)
@@ -221,16 +221,17 @@ public partial class ExportWindow : FluentWindow
             : Exporter.FullQualityPlan(height, fps);
         var estimateMb = (plan.VideoKbps + plan.AudioKbps) * _outputDuration.TotalSeconds / 8192;
 
-        PlanText.Text = $"Länge {TimeText.Format(_outputDuration)} · {plan.Height}p{Math.Round(plan.Fps)} · ca. {estimateMb.ToString("0.0", German)} MB";
+        PlanText.Text = Tr($"Länge {TimeText.Format(_outputDuration)} · {plan.Height}p{Math.Round(plan.Fps)} · ca. {estimateMb.ToString("0.0", Translation.Culture)} MB",
+            $"Length {TimeText.Format(_outputDuration)} · {plan.Height}p{Math.Round(plan.Fps)} · approx. {estimateMb.ToString("0.0", Translation.Culture)} MB");
         var encoder = _encoder switch
         {
-            VideoEncoder.Nvidia => "NVIDIA-Grafikkarte",
-            VideoEncoder.Amd => "AMD-Grafikkarte",
-            _ => "Prozessor (langsamer)",
+            VideoEncoder.Nvidia => Tr("NVIDIA-Grafikkarte", "NVIDIA graphics card"),
+            VideoEncoder.Amd => Tr("AMD-Grafikkarte", "AMD graphics card"),
+            _ => Tr("Prozessor (langsamer)", "Processor (slower)"),
         };
         var trackText = _audio.Count == 0
-            ? "ohne Ton"
-            : "Ton: " + string.Join(", ", _audio.Select(t => App.Settings.TrackName(t.Index, _info?.AudioTracks.ElementAtOrDefault(t.Index)?.Title, _timeline.Tracks.Count)));
+            ? Tr("ohne Ton", "no audio")
+            : Tr("Ton: ", "Audio: ") + string.Join(", ", _audio.Select(t => App.Settings.TrackName(t.Index, _info?.AudioTracks.ElementAtOrDefault(t.Index)?.Title, _timeline.Tracks.Count)));
         var soundCount = SoundLayers().Count;
         if (soundCount > 0)
         {
@@ -239,13 +240,15 @@ public partial class ExportWindow : FluentWindow
 
         if (UsesEffects && _audio.Count > 0)
         {
-            trackText += " · mit VST-Plugins";
+            trackText += Tr(" · mit VST-Plugins", " · with VST plugins");
         }
 
-        PlanDetailText.Text = $"{plan.Describe()} · {trackText} · Kodiert mit {encoder}";
+        PlanDetailText.Text = Tr($"{plan.Describe()} · {trackText} · Kodiert mit {encoder}",
+            $"{plan.Describe()} · {trackText} · Encoded with {encoder}");
 
         WarningText.Visibility = plan.TooLongWarning ? Visibility.Visible : Visibility.Collapsed;
-        WarningText.Text = "Der Clip ist für dieses Limit ziemlich lang, die Qualität wird schlecht. Kürzer schneiden hilft.";
+        WarningText.Text = Tr("Der Clip ist für dieses Limit ziemlich lang, die Qualität wird schlecht. Kürzer schneiden hilft.",
+            "The clip is quite long for this limit, the quality will be poor. Cutting it shorter helps.");
     }
 
     private bool UsesEffects => App.Settings.VstPlugins && _timeline.HasActiveEffects;
@@ -319,11 +322,11 @@ public partial class ExportWindow : FluentWindow
         try
         {
             Directory.CreateDirectory(App.ExportTempFolder);
-            output = ExportCommand.OutputPath(App.ExportTempFolder, _clip.Path, limit == null ? "Schnitt" : "Discord");
+            output = ExportCommand.OutputPath(App.ExportTempFolder, _clip.Path, limit == null ? Tr("Schnitt", "Cut") : "Discord");
         }
         catch (Exception ex)
         {
-            await Dialogs.ErrorAsync($"Zielordner nicht nutzbar: {ex.Message}");
+            await Dialogs.ErrorAsync(Tr($"Zielordner nicht nutzbar: {ex.Message}", $"Target folder can't be used: {ex.Message}"));
             return false;
         }
 
@@ -357,7 +360,8 @@ public partial class ExportWindow : FluentWindow
             catch (Exception ex)
             {
                 Log.Error("Objekte konnten nicht für den Export gezeichnet werden", ex);
-                await Dialogs.ErrorAsync($"Die Objekte im Video konnten nicht vorbereitet werden: {ex.Message}");
+                await Dialogs.ErrorAsync(Tr($"Die Objekte im Video konnten nicht vorbereitet werden: {ex.Message}",
+                    $"The objects in the video couldn't be prepared: {ex.Message}"));
                 ShowAgain();
                 return false;
             }
@@ -369,17 +373,18 @@ public partial class ExportWindow : FluentWindow
         {
             try
             {
-                ProgressText.Text = "Plugins rechnen den Ton …";
+                ProgressText.Text = Tr("Plugins rechnen den Ton …", "Plugins are processing the audio …");
                 var mixProgress = new Progress<double>(f =>
                 {
                     ProgressBarControl.Value = f;
-                    ProgressText.Text = $"Plugins rechnen den Ton … {Math.Round(f * 100)} %";
+                    ProgressText.Text = Tr($"Plugins rechnen den Ton … {Math.Round(f * 100)} %",
+                        $"Plugins are processing the audio … {Math.Round(f * 100)}%");
                 });
                 _editor?.CaptureEffectStates();
                 premix = await EditorView.RenderEffectsMixAsync(_clip, _timeline, _ranges[0].Start, _ranges[^1].End, mixProgress, _cts.Token);
                 if (premix == null)
                 {
-                    throw new InvalidOperationException("Die Tonspuren konnten nicht geholt werden.");
+                    throw new InvalidOperationException(Tr("Die Tonspuren konnten nicht geholt werden.", "The audio tracks couldn't be extracted."));
                 }
             }
             catch (Exception ex)
@@ -390,7 +395,8 @@ public partial class ExportWindow : FluentWindow
                 if (ex is not OperationCanceledException)
                 {
                     Log.Error("Ton mit Plugins konnte nicht gerechnet werden", ex);
-                    await Dialogs.ErrorAsync($"Der Ton mit den VST-Plugins konnte nicht gerechnet werden.\n\n{Shorten(ex.Message)}");
+                    await Dialogs.ErrorAsync(Tr($"Der Ton mit den VST-Plugins konnte nicht gerechnet werden.\n\n{Shorten(ex.Message)}",
+                        $"The audio with the VST plugins couldn't be processed.\n\n{Shorten(ex.Message)}"));
                 }
 
                 return false;
@@ -423,7 +429,8 @@ public partial class ExportWindow : FluentWindow
                 // Grafikkarte hat gestreikt: einmal mit dem Prozessor probieren.
                 Log.Info("GPU-Export fehlgeschlagen, versuche CPU");
                 _encoder = VideoEncoder.Cpu;
-                ProgressText.Text = "Grafikkarte klappt nicht, versuche es mit dem Prozessor …";
+                ProgressText.Text = Tr("Grafikkarte klappt nicht, versuche es mit dem Prozessor …",
+                    "The graphics card didn't work, trying the processor …");
                 result = await Task.Run(() => new Exporter().RunAsync(request with { Encoder = VideoEncoder.Cpu }, progress, _cts.Token));
             }
         }
@@ -447,21 +454,21 @@ public partial class ExportWindow : FluentWindow
         if (result.OutputPath == null)
         {
             ShowAgain();
-            await Dialogs.ErrorAsync($"Export fehlgeschlagen.\n\n{Shorten(result.Error)}");
+            await Dialogs.ErrorAsync(Tr($"Export fehlgeschlagen.\n\n{Shorten(result.Error)}", $"Export failed.\n\n{Shorten(result.Error)}"));
             return false;
         }
 
         ProgressPanel.Visibility = Visibility.Collapsed;
 
         _outputPath = result.OutputPath;
-        var sizeText = (result.Bytes / (1024d * 1024)).ToString("0.0", German) + " MB";
-        DoneTitle.Text = result.Success ? "Fertig!" : "Fertig, aber etwas zu groß";
+        var sizeText = (result.Bytes / (1024d * 1024)).ToString("0.0", Translation.Culture) + " MB";
+        DoneTitle.Text = result.Success ? Tr("Fertig!", "Done!") : Tr("Fertig, aber etwas zu groß", "Done, but slightly too big");
         DoneText.Text = result.Success
             ? $"{sizeText}{(limit is { } l ? $" (Limit {l:0} MB)" : string.Empty)} · {result.Plan?.Describe()}"
             : $"{sizeText}. {result.Error}";
         if (limit != null)
         {
-            DoneText.Text += " · Zum Speichern unten wählen, wohin.";
+            DoneText.Text += Tr(" · Zum Speichern unten wählen, wohin.", " · To save it, choose where below.");
         }
         FileNameText.Text = Path.GetFileName(_outputPath);
         if (sendLimitMb == null || !result.Success)
@@ -499,7 +506,7 @@ public partial class ExportWindow : FluentWindow
 
     private static string Shorten(string? text)
     {
-        text ??= "Unbekannter Fehler";
+        text ??= Tr("Unbekannter Fehler", "Unknown error");
         return text.Length > 600 ? text[..600] + " …" : text;
     }
 
@@ -584,7 +591,7 @@ public partial class ExportWindow : FluentWindow
 
         var files = new System.Collections.Specialized.StringCollection { _outputPath };
         Clipboard.SetFileDropList(files);
-        DoneText.Text = "Kopiert. In Discord einfach Strg+V drücken.";
+        DoneText.Text = Tr("Kopiert. In Discord einfach Strg+V drücken.", "Copied. Just press Ctrl+V in Discord.");
     }
 
     private async void SaveAs_Click(object sender, RoutedEventArgs e)
@@ -598,7 +605,7 @@ public partial class ExportWindow : FluentWindow
         {
             FileName = Path.GetFileNameWithoutExtension(_clip.Path) + ".mp4",
             InitialDirectory = Directory.Exists(App.ExportFolder) ? App.ExportFolder : Path.GetDirectoryName(_clip.Path),
-            Filter = "MP4-Video|*.mp4",
+            Filter = Tr("MP4-Video|*.mp4", "MP4 video|*.mp4"),
             DefaultExt = ".mp4",
         };
         if (dialog.ShowDialog(this) != true)
@@ -608,7 +615,8 @@ public partial class ExportWindow : FluentWindow
 
         if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_clip.Path), StringComparison.OrdinalIgnoreCase))
         {
-            await Dialogs.ErrorAsync("Um das Original zu überschreiben, nimm bitte \"Original ersetzen\". Dann landet das alte im Papierkorb.");
+            await Dialogs.ErrorAsync(Tr("Um das Original zu überschreiben, nimm bitte \"Original ersetzen\". Dann landet das alte im Papierkorb.",
+                "To overwrite the original, please use \"Replace original\". Then the old one goes to the Recycle Bin."));
             return;
         }
 
@@ -619,7 +627,7 @@ public partial class ExportWindow : FluentWindow
     {
         if (_outputPath != null)
         {
-            await SaveToAsync(ExportCommand.OutputPath(Path.GetDirectoryName(_clip.Path)!, _clip.Path, "Kopie"));
+            await SaveToAsync(ExportCommand.OutputPath(Path.GetDirectoryName(_clip.Path)!, _clip.Path, Tr("Kopie", "Copy")));
         }
     }
 
@@ -631,12 +639,12 @@ public partial class ExportWindow : FluentWindow
             _savedPath = target;
             MarkSeen(target);
             ShowInExplorerButton.Visibility = Visibility.Visible;
-            DoneText.Text = $"Gespeichert: {target}";
+            DoneText.Text = Tr($"Gespeichert: {target}", $"Saved: {target}");
         }
         catch (Exception ex)
         {
             Log.Error($"Speichern nach \"{target}\" fehlgeschlagen", ex);
-            await Dialogs.ErrorAsync($"Speichern fehlgeschlagen: {ex.Message}");
+            await Dialogs.ErrorAsync(Tr($"Speichern fehlgeschlagen: {ex.Message}", $"Saving failed: {ex.Message}"));
         }
     }
 
@@ -653,17 +661,20 @@ public partial class ExportWindow : FluentWindow
         var target = Path.ChangeExtension(original, ".mp4");
         if (!string.Equals(target, original, StringComparison.OrdinalIgnoreCase) && File.Exists(target))
         {
-            await Dialogs.ErrorAsync($"Es gibt schon eine Datei \"{Path.GetFileName(target)}\". Nimm lieber \"Als Kopie speichern\".");
+            await Dialogs.ErrorAsync(Tr($"Es gibt schon eine Datei \"{Path.GetFileName(target)}\". Nimm lieber \"Als Kopie speichern\".",
+                $"There is already a file \"{Path.GetFileName(target)}\". Better use \"Save as copy\"."));
             return;
         }
 
         var warning = LimitMb != null
-            ? "\n\nAchtung: Das ist die verkleinerte Discord-Version. Für volle Qualität im Editor auf \"Speichern unter …\" gehen."
+            ? Tr("\n\nAchtung: Das ist die verkleinerte Discord-Version. Für volle Qualität im Editor auf \"Speichern unter …\" gehen.",
+                "\n\nCareful: This is the smaller Discord version. For full quality, use \"Save as …\" in the editor.")
             : string.Empty;
         var ok = !confirm || await Dialogs.ConfirmAsync(
-            "Original ersetzen?",
-            $"Das Original kommt in den Papierkorb (dort kannst du es zurückholen) und der geschnittene Clip nimmt seinen Platz ein.{warning}",
-            "Ersetzen");
+            Tr("Original ersetzen?", "Replace original?"),
+            Tr($"Das Original kommt in den Papierkorb (dort kannst du es zurückholen) und der geschnittene Clip nimmt seinen Platz ein.{warning}",
+                $"The original goes to the Recycle Bin (you can get it back from there) and the cut clip takes its place.{warning}"),
+            Tr("Ersetzen", "Replace"));
         if (!ok)
         {
             return;
@@ -674,7 +685,7 @@ public partial class ExportWindow : FluentWindow
         var part = target + ".neu";
         _replacing = true;
         ReplaceButton.IsEnabled = false;
-        DoneText.Text = "Original wird ersetzt …";
+        DoneText.Text = Tr("Original wird ersetzt …", "Replacing original …");
         try
         {
             await Task.Run(() => File.Copy(_outputPath, part, overwrite: true));
@@ -692,8 +703,11 @@ public partial class ExportWindow : FluentWindow
             DeleteFile(part);
             _replacing = false;
             await Dialogs.ErrorAsync(File.Exists(original)
-                ? $"Ersetzen hat nicht geklappt: {ex.Message}\n\nDein Original ist unverändert. Der neue Clip liegt noch hier: {_outputPath}"
-                : $"Ersetzen hat nicht geklappt: {ex.Message}\n\nDas Original liegt im Papierkorb, dort kannst du es wiederherstellen. Der neue Clip liegt noch hier: {_outputPath}");
+                ? Tr($"Ersetzen hat nicht geklappt: {ex.Message}\n\nDein Original ist unverändert. Der neue Clip liegt noch hier: {_outputPath}",
+                    $"Replacing didn't work: {ex.Message}\n\nYour original is unchanged. The new clip is still here: {_outputPath}")
+                : Tr($"Ersetzen hat nicht geklappt: {ex.Message}\n\nDas Original liegt im Papierkorb, dort kannst du es wiederherstellen. Der neue Clip liegt noch hier: {_outputPath}",
+                    $"Replacing didn't work: {ex.Message}\n\nThe original is in the Recycle Bin, you can restore it there. The new clip is still here: " +
+                    $"{_outputPath}"));
             if (OriginalReplaced)
             {
                 Close();
@@ -701,7 +715,7 @@ public partial class ExportWindow : FluentWindow
             else
             {
                 ReplaceButton.IsEnabled = true;
-                DoneText.Text = "Das Original ist unverändert.";
+                DoneText.Text = Tr("Das Original ist unverändert.", "The original is unchanged.");
             }
 
             return;

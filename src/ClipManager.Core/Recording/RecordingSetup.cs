@@ -63,7 +63,7 @@ public sealed record RecordingSetup
     /// <param name="trackRemoved">Eine Spur fällt weg: ihre Nummer und wie viele es bis eben waren (<see cref="Settings.AppSettings.RemoveTrack"/>).</param>
     public RecordingConfig Apply(RecordingConfig? before, (int Width, int Height) monitor, IReadOnlyList<ObsApp> mediaApps, Action<int, int>? trackRemoved = null)
     {
-        var config = before?.Copy() ?? new RecordingConfig { Audio = { Tracks = [new RecordingTrack { Name = "Alles" }] } };
+        var config = before?.Copy() ?? new RecordingConfig { Audio = { Tracks = [new RecordingTrack { Name = Tr("Alles", "Everything") }] } };
         var old = before is null ? null : From(before, monitor.Height, mediaApps);
 
         var video = config.Video;
@@ -84,12 +84,12 @@ public sealed record RecordingSetup
 
         if (config.Audio.Tracks.Count == 0)
         {
-            config.Audio.Tracks.Add(new RecordingTrack { Name = "Alles" });
+            config.Audio.Tracks.Add(new RecordingTrack { Name = Tr("Alles", "Everything") });
         }
 
         if (config.Sources.All(s => s.ObsId != RecordingSourceKind.Game))
         {
-            Add(config, "Spiel", ("Spiel", RecordingSourceKind.Game, []));
+            Add(config, Tr("Spiel", "Game"), (Tr("Spiel", "Game"), RecordingSourceKind.Game, []));
         }
 
         var mic = config.Sources.FirstOrDefault(IsMicrophone);
@@ -99,7 +99,7 @@ public sealed record RecordingSetup
         }
         else if (mic is null)
         {
-            Add(config, "Mikro", ("Mikro", RecordingSourceKind.Microphone, new JsonObject { ["device_id"] = Microphone }));
+            Add(config, Tr("Mikro", "Mic"), (Tr("Mikro", "Mic"), RecordingSourceKind.Microphone, new JsonObject { ["device_id"] = Microphone }));
         }
         else if (old?.Microphone != Microphone)
         {

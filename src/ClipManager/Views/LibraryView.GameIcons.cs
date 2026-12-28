@@ -78,7 +78,7 @@ public partial class LibraryView
         parent.Items.Clear();
         if (!App.Settings.GameIcons)
         {
-            parent.Items.Add(new MenuItem { Header = "Spiel-Icons sind in den Einstellungen aus", IsEnabled = false });
+            parent.Items.Add(new MenuItem { Header = Tr("Spiel-Icons sind in den Einstellungen aus", "Game icons are turned off in Settings"), IsEnabled = false });
             return;
         }
 
@@ -96,16 +96,17 @@ public partial class LibraryView
                 catch (Exception ex)
                 {
                     Log.Error("Icon konnte nicht geändert werden", ex);
-                    await Dialogs.ErrorAsync("Das Icon konnte nicht geändert werden. Nimm am besten ein PNG, ein JPG oder die .exe des Programms.");
+                    await Dialogs.ErrorAsync(Tr("Das Icon konnte nicht geändert werden. Nimm am besten ein PNG, ein JPG oder die .exe des Programms.",
+                        "The icon couldn't be changed. It's best to use a PNG, a JPG or the program's .exe."));
                 }
             };
             parent.Items.Add(item);
         }
 
-        Add("Bild oder Programm wählen …", Wpf.Ui.Controls.SymbolRegular.Image24, () => ChooseIconAsync(path, game));
+        Add(Tr("Bild oder Programm wählen …", "Choose image or program …"), Wpf.Ui.Controls.SymbolRegular.Image24, () => ChooseIconAsync(path, game));
         if (game != null)
         {
-            Add($"Bei „{game}“ nur den Buchstaben zeigen", Wpf.Ui.Controls.SymbolRegular.TextFont24, () =>
+            Add(Tr($"Bei „{game}“ nur den Buchstaben zeigen", $"Show only the letter for “{game}”"), Wpf.Ui.Controls.SymbolRegular.TextFont24, () =>
             {
                 GameIcons.SetLetterOnly(game);
                 SetClipIcon(path, null);
@@ -115,7 +116,7 @@ public partial class LibraryView
 
         if (_clipIcons.ContainsKey(path))
         {
-            Add(game != null ? $"Wieder das Icon von „{game}“ nehmen" : "Eigenes Icon entfernen", Wpf.Ui.Controls.SymbolRegular.ArrowReset24, () =>
+            Add(game != null ? Tr($"Wieder das Icon von „{game}“ nehmen", $"Use the icon of “{game}” again") : Tr("Eigenes Icon entfernen", "Remove custom icon"), Wpf.Ui.Controls.SymbolRegular.ArrowReset24, () =>
             {
                 SetClipIcon(path, null);
                 return Task.CompletedTask;
@@ -123,7 +124,7 @@ public partial class LibraryView
         }
         else if (game != null)
         {
-            Add($"Icon für „{game}“ neu suchen", Wpf.Ui.Controls.SymbolRegular.ArrowClockwise24, () =>
+            Add(Tr($"Icon für „{game}“ neu suchen", $"Search again for an icon for “{game}”"), Wpf.Ui.Controls.SymbolRegular.ArrowClockwise24, () =>
             {
                 GameIcons.SearchAgain(game);
                 return Task.CompletedTask;
@@ -136,8 +137,9 @@ public partial class LibraryView
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = game != null ? $"Icon für „{game}“ wählen" : "Icon wählen",
-            Filter = "Bilder und Programme|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.exe",
+            Title = game != null ? Tr($"Icon für „{game}“ wählen", $"Choose icon for “{game}”") : Tr("Icon wählen", "Choose icon"),
+            Filter = Tr("Bilder und Programme|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.exe",
+                "Images and programs|*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif;*.exe"),
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true)
         {
@@ -148,10 +150,11 @@ public partial class LibraryView
         var always = game == null
             ? false
             : await Dialogs.AskAsync(
-                "Icon ändern",
-                $"Soll „{game}“ ab jetzt immer dieses Icon haben? Das gilt für alle Clips davon, auch für neue.",
-                "Ja, immer",
-                "Nur dieser Clip");
+                Tr("Icon ändern", "Change icon"),
+                Tr($"Soll „{game}“ ab jetzt immer dieses Icon haben? Das gilt für alle Clips davon, auch für neue.",
+                    $"Should “{game}” always have this icon from now on? This applies to all its clips, including new ones."),
+                Tr("Ja, immer", "Yes, always"),
+                Tr("Nur dieser Clip", "Only this clip"));
         if (always == null)
         {
             return;

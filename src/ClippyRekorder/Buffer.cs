@@ -63,7 +63,8 @@ internal sealed unsafe class Buffer : IDisposable
             buffer.Dispose();
         }
 
-        throw new RecorderException("Weder die Grafikkarte noch der Prozessor kann gerade aufnehmen. Schließ andere Aufnahme-Programme und versuch es nochmal."
+        throw new RecorderException(Tr("Weder die Grafikkarte noch der Prozessor kann gerade aufnehmen. Schließ andere Aufnahme-Programme und versuch es nochmal.",
+            "Neither the graphics card nor the processor can record right now. Close other recording programs and try again.")
             + (problem.Length > 0 ? $" ({problem})" : ""));
     }
 
@@ -92,7 +93,8 @@ internal sealed unsafe class Buffer : IDisposable
         if (output == 0)
         {
             Obs.obs_encoder_release(video);
-            throw new RecorderException("Der Aufnahme-Kern ist unvollständig. Installier Clippy bitte neu.");
+            throw new RecorderException(Tr("Der Aufnahme-Kern ist unvollständig. Installier Clippy bitte neu.",
+                "The recording core is incomplete. Please reinstall Clippy."));
         }
 
         var buffer = new Buffer(output, saved) { EncoderId = encoderId };

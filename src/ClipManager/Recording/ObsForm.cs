@@ -43,7 +43,7 @@ internal sealed class ObsForm : StackPanel
     public HashSet<string> Only { get; } = [];
 
     /// <summary>Text, wenn es nichts zum Einstellen gibt.</summary>
-    public string EmptyText { get; set; } = "Hier gibt es nichts zum Einstellen.";
+    public string EmptyText { get; set; } = Tr("Hier gibt es nichts zum Einstellen.", "There's nothing to adjust here.");
 
     /// <summary>Seite für diese Einstellungen zeigen. Änderungen landen direkt in <paramref name="settings"/>.</summary>
     public async Task ShowAsync(string kind, string id, JsonObject settings)
@@ -80,7 +80,8 @@ internal sealed class ObsForm : StackPanel
         {
             if (Children.Count == 0)
             {
-                Children.Add(Hint(OwnRecorder.Link is { IsConnected: true } ? "Das gibt es auf diesem PC nicht." : "Das lässt sich einstellen, sobald die Aufnahme läuft."));
+                Children.Add(Hint(OwnRecorder.Link is { IsConnected: true } ? Tr("Das gibt es auf diesem PC nicht.", "Not available on this PC.") : Tr("Das lässt sich einstellen, sobald die Aufnahme läuft.",
+                    "You can adjust this as soon as the recording is running.")));
             }
 
             return;
@@ -263,7 +264,9 @@ internal sealed class ObsForm : StackPanel
             {
                 // Gibt es gerade nicht (Programm zu, Gerät abgesteckt), bleibt aber eingestellt
                 var window = editable ? ObsWindow.Parse(text) : default;
-                match = new Choice(window.Exe is { Length: > 0 } exe ? $"{window.Title} ({exe}), gerade zu" : $"{text} (gerade nicht da)", value!.DeepClone());
+                match = new Choice(window.Exe is { Length: > 0 } exe ? Tr($"{window.Title} ({exe}), gerade zu",
+                    $"{window.Title} ({exe}), currently closed") : Tr($"{text} (gerade nicht da)",
+                    $"{text} (not there right now)"), value!.DeepClone());
                 choices.Add(match);
                 combo.Items.Add(match);
             }
@@ -291,7 +294,7 @@ internal sealed class ObsForm : StackPanel
     {
         var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
-        var button = new Wpf.Ui.Controls.Button { Content = "Auswählen …", Margin = new Thickness(12, 0, 0, 0) };
+        var button = new Wpf.Ui.Controls.Button { Content = Tr("Auswählen …", "Choose …"), Margin = new Thickness(12, 0, 0, 0) };
         button.Click += (_, _) =>
         {
             string? path = null;
@@ -312,7 +315,7 @@ internal sealed class ObsForm : StackPanel
                 text.Text = path;
             }
         };
-        _show[name] = value => text.Text = ObsValue.Text(value) is { Length: > 0 } path ? path : "nichts gewählt";
+        _show[name] = value => text.Text = ObsValue.Text(value) is { Length: > 0 } path ? path : Tr("nichts gewählt", "nothing selected");
         var row = new DockPanel();
         DockPanel.SetDock(button, Dock.Right);
         row.Children.Add(button);
@@ -383,7 +386,6 @@ internal sealed class ObsForm : StackPanel
 /// <summary>Kleines Zahlenfeld mit Einheit. Übernimmt bei Enter oder beim Verlassen, Pfeil hoch/runter ändert um einen Schritt.</summary>
 internal sealed class NumberBox : TextBox
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private readonly double _min, _max;
     private readonly int _digits;
     private readonly string _unit;
@@ -455,5 +457,5 @@ internal sealed class NumberBox : TextBox
         }
     }
 
-    private void Show() => Text = (_value.ToString(_digits == 0 ? "0" : _digits == 1 ? "0.#" : "0.##", German).Replace("-", "−") + " " + _unit).Trim();
+    private void Show() => Text = (_value.ToString(_digits == 0 ? "0" : _digits == 1 ? "0.#" : "0.##", Translation.Culture).Replace("-", "−") + " " + _unit).Trim();
 }

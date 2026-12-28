@@ -13,7 +13,7 @@ public sealed record VstPluginInfo(string Path, string ClassId, string Name, str
             var parts = SubCategories.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(p => !p.Equals("Fx", StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            return parts.Count > 0 ? string.Join(", ", parts) : "Effekt";
+            return parts.Count > 0 ? string.Join(", ", parts) : Tr("Effekt", "Effect");
         }
     }
 }

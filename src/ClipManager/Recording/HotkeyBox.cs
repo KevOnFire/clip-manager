@@ -41,7 +41,7 @@ internal sealed partial class HotkeyBox : Button
 
     private void ShowKey()
     {
-        Content = _waiting ? "Drück jetzt deine Taste …" : _hotkey is { Key.Length: > 0 } key ? key.Text : "Keine Taste";
+        Content = _waiting ? Tr("Drück jetzt deine Taste …", "Press your key now …") : _hotkey is { Key.Length: > 0 } key ? key.Text : Tr("Keine Taste", "No key");
         Appearance = _waiting ? ControlAppearance.Primary : ControlAppearance.Secondary;
     }
 
@@ -113,7 +113,7 @@ internal sealed partial class HotkeyBox : Button
                 }
                 else
                 {
-                    Content = "Die Taste geht nicht, nimm eine andere";
+                    Content = Tr("Die Taste geht nicht, nimm eine andere", "That key doesn't work, use another one");
                 }
 
                 break;

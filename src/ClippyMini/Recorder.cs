@@ -108,7 +108,8 @@ internal static unsafe class Recorder
         if (!File.Exists(Exe))
         {
             Log.Write("Aufnahme fehlt: " + Exe);
-            State = ("failed", "", "Das Aufnahme-Programm fehlt. Installier Clippy bitte neu.");
+            State = ("failed", "", Tr("Das Aufnahme-Programm fehlt. Installier Clippy bitte neu.",
+                "The recording program is missing. Please reinstall Clippy."));
             return 0;
         }
 
@@ -129,7 +130,8 @@ internal static unsafe class Recorder
             if (CreateProcessW(Exe, p, IntPtr.Zero, IntPtr.Zero, 0, 0x08000020, IntPtr.Zero, Path.GetDirectoryName(Exe), &info, &process) == 0)
             {
                 Log.Write($"Aufnahme startet nicht: {Marshal.GetLastPInvokeError()}");
-                State = ("failed", "", "Das Aufnahme-Programm lässt sich nicht starten. Blockiert es vielleicht der Virenschutz?");
+                State = ("failed", "", Tr("Das Aufnahme-Programm lässt sich nicht starten. Blockiert es vielleicht der Virenschutz?",
+                    "The recording program can't be started. Is your antivirus blocking it?"));
                 return Retry();
             }
         }
@@ -292,7 +294,8 @@ internal static unsafe class Recorder
             return Retry();
         }
 
-        State = ("failed", "", State.Error.Length > 0 ? State.Error : "Die Aufnahme hat sich beendet und startet gleich neu.");
+        State = ("failed", "", State.Error.Length > 0 ? State.Error : Tr("Die Aufnahme hat sich beendet und startet gleich neu.",
+            "The recording stopped and will restart in a moment."));
         return Retry();
     }
 
@@ -379,13 +382,13 @@ internal static unsafe class Recorder
     /// <summary>So steht es im Menü und am Symbol neben der Uhr.</summary>
     public static string Describe() => State.Name switch
     {
-        "capturing" when State.Game.Length > 0 => $"Nimmt {State.Game} auf",
-        "capturing" => "Nimmt den Desktop auf",
-        "ending" => "Spiel ist zu, letzter Clip geht noch",
-        "idle" => "Wartet auf ein Spiel",
-        "paused" => "Aufnahme pausiert",
-        "obs" => "Pausiert, solange OBS läuft",
-        "failed" => "Aufnahme geht gerade nicht",
-        _ => "Aufnahme startet …",
+        "capturing" when State.Game.Length > 0 => Tr($"Nimmt {State.Game} auf", $"Recording {State.Game}"),
+        "capturing" => Tr("Nimmt den Desktop auf", "Recording the desktop"),
+        "ending" => Tr("Spiel ist zu, letzter Clip geht noch", "Game is closed, you can still save one last clip"),
+        "idle" => Tr("Wartet auf ein Spiel", "Waiting for a game"),
+        "paused" => Tr("Aufnahme pausiert", "Recording paused"),
+        "obs" => Tr("Pausiert, solange OBS läuft", "Paused while OBS is running"),
+        "failed" => Tr("Aufnahme geht gerade nicht", "Can't record right now"),
+        _ => Tr("Aufnahme startet …", "Recording is starting …"),
     };
 }

@@ -43,9 +43,11 @@ public partial class FeedbackCard : UserControl
     {
         MessageHint.Text = Kind switch
         {
-            FeedbackKind.Bug => "Was hast du gemacht und was ist dann passiert? Zum Beispiel: „Beim Exportieren bleibt der Balken bei 80 % stehen.“",
-            FeedbackKind.Praise => "Was gefällt dir an Clippy?",
-            _ => "Was soll Clippy können? Zum Beispiel: „Zwei Clips hintereinander zu einem Video zusammenfügen.“",
+            FeedbackKind.Bug => Tr("Was hast du gemacht und was ist dann passiert? Zum Beispiel: „Beim Exportieren bleibt der Balken bei 80 % stehen.“",
+                "What did you do and what happened then? For example: “When exporting, the bar gets stuck at 80%.”"),
+            FeedbackKind.Praise => Tr("Was gefällt dir an Clippy?", "What do you like about Clippy?"),
+            _ => Tr("Was soll Clippy können? Zum Beispiel: „Zwei Clips hintereinander zu einem Video zusammenfügen.“",
+                "What should Clippy be able to do? For example: “Join two clips into one video.”"),
         };
         LogPanel.Visibility = Kind == FeedbackKind.Bug ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -58,8 +60,8 @@ public partial class FeedbackCard : UserControl
         MessageHint.Visibility = MessageInput.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         FormPanel.IsEnabled = !_busy;
         SendButton.IsEnabled = IsReady && !_busy && _loadingImages == 0 && !string.IsNullOrWhiteSpace(MessageInput.Text);
-        SendButton.Content = _busy ? "Wird gesendet …" : "Absenden";
-        SendHint.Text = IsReady ? "Deine Clips bleiben bei dir." : "Das Absenden wird gerade noch eingerichtet.";
+        SendButton.Content = _busy ? Tr("Wird gesendet …", "Sending …") : Tr("Absenden", "Send");
+        SendHint.Text = IsReady ? Tr("Deine Clips bleiben bei dir.", "Your clips stay with you.") : Tr("Das Absenden wird gerade noch eingerichtet.", "Sending is still being set up.");
     }
 
     private void ShowImages()
@@ -77,7 +79,7 @@ public partial class FeedbackCard : UserControl
 
     private async void AddImage_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Bild anhängen", Filter = FeedbackImage.DialogFilter, Multiselect = true };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Tr("Bild anhängen", "Attach image"), Filter = FeedbackImage.DialogFilter, Multiselect = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
         {
             await AddFilesAsync(dialog.FileNames);
@@ -164,7 +166,9 @@ public partial class FeedbackCard : UserControl
 
         if (failed > 0)
         {
-            await Dialogs.ErrorAsync(failed == 1 ? "Diese Datei ist kein Bild, das Clippy lesen kann." : $"{failed} Dateien sind keine Bilder, die Clippy lesen kann.");
+            await Dialogs.ErrorAsync(failed == 1 ? Tr("Diese Datei ist kein Bild, das Clippy lesen kann.",
+                "This file isn't an image Clippy can read.") : Tr($"{failed} Dateien sind keine Bilder, die Clippy lesen kann.",
+                $"{failed} files aren't images Clippy can read."));
         }
     }
 
@@ -249,8 +253,8 @@ public partial class FeedbackCard : UserControl
 
         public string Label { get; private set; } = string.Empty;
 
-        public string RemoveLabel => $"{Label} entfernen";
+        public string RemoveLabel => Tr($"{Label} entfernen", $"Remove {Label}");
 
-        public void SetNumber(int number) => Label = $"Bild {number}";
+        public void SetNumber(int number) => Label = Tr($"Bild {number}", $"Image {number}");
     }
 }

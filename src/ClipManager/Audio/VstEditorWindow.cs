@@ -76,7 +76,8 @@ internal sealed class PluginViewHost : HwndHost
         _container = CreateWindowEx(0, ContainerClassName, null, WsChild | WsVisible | WsClipChildren, 0, 0, 100, 100, hwndParent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (_container == IntPtr.Zero)
         {
-            throw new InvalidOperationException($"Fenster für das Plugin konnte nicht angelegt werden (Fehler {Marshal.GetLastWin32Error()}).");
+            throw new InvalidOperationException(Tr($"Fenster für das Plugin konnte nicht angelegt werden (Fehler {Marshal.GetLastWin32Error()}).",
+                $"The plugin window couldn't be created (error {Marshal.GetLastWin32Error()})."));
         }
 
         _view.AttachTo(_container, _scale);
@@ -141,7 +142,8 @@ internal sealed class PluginViewHost : HwndHost
             };
             if (RegisterClassEx(ref wc) == 0 && Marshal.GetLastWin32Error() != 1410)
             {
-                throw new InvalidOperationException("Fensterklasse für Plugins konnte nicht angelegt werden.");
+                throw new InvalidOperationException(Tr("Fensterklasse für Plugins konnte nicht angelegt werden.",
+                    "The window class for plugins couldn't be created."));
             }
 
             _classRegistered = true;
