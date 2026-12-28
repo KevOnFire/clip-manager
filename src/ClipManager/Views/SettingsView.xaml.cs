@@ -1053,6 +1053,9 @@ public partial class SettingsView : UserControl
     private void GitHub_Click(object sender, RoutedEventArgs e) =>
         ShellFiles.OpenWithDefaultApp(UpdateChecker.RepositoryPage);
 
+    private void License_Click(object sender, RoutedEventArgs e) =>
+        ShellFiles.OpenWithDefaultApp(UpdateChecker.LicensePage);
+
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_release != null && Application.Current.MainWindow is MainWindow window)

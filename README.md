@@ -117,6 +117,16 @@ Wer OBS lieber selbst einstellt: Aufnahmeformat **Hybrid MP4** oder **MKV**, Rep
 | Strg + Mausrad | Zeitleiste vergrößern |
 | F | Vollbild (Esc beendet es) |
 
+## Lizenz
+
+**Original von [Kev (KevOnFire)](https://github.com/KevOnFire/clip-manager).** Clippy ist kostenlos und steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE):
+
+- **Erlaubt:** benutzen, weitergeben, umbauen und eigene Versionen (Forks) veröffentlichen, solange damit kein Geld verdient wird. Lizenz und Hinweis auf das Original müssen drinbleiben.
+- **Verboten:** Clippy oder eine eigene Version davon verkaufen oder in etwas Bezahltes einbauen.
+- **Deine Clips gehören dir:** Videos und Streams, die du mit Clippy machst, darfst du zu Geld machen.
+
+Ausgenommen sind das Aufnahme-Programm (`src/ClippyRekorder`) und die OBS-Skripte (`obs/*.lua`), die wegen OBS unter der GPL stehen, sowie Logo, Name und fremde Bibliotheken. Alles dazu: [lizenzen/HINWEISE.md](lizenzen/HINWEISE.md).
+
 ## Credits
 
 Credits to Yippie for the Logo and the Name.
