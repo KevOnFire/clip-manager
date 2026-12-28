@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-2.0-or-later
+-- Copyright 2026 Kev (KevOnFire). Läuft in OBS, steht deshalb unter der GPL wie OBS selbst.
+--
 -- Clip-Ton: spielt einen Ton ab, sobald OBS einen Replay-Clip gespeichert hat.
 -- Außerdem startet es auf Wunsch den Replaypuffer automatisch, sobald OBS fertig geladen ist.
 -- Einbinden: OBS -> Werkzeuge -> Skripte -> "+" -> diese Datei auswählen

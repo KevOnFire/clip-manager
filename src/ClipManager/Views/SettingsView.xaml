@@ -1132,13 +1132,18 @@
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
-                                        <ContentControl DockPanel.Dock="Right" VerticalAlignment="Center" Focusable="False">
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                                            <ui:Button
+                                                Margin="0,0,8,0"
+                                                Click="License_Click"
+                                                Content="Lizenz"
+                                                ToolTip="Was du mit Clippy darfst und was nicht" />
                                             <ui:Button
                                                 Click="GitHub_Click"
                                                 Content="GitHub"
                                                 Icon="{ui:SymbolIcon Open24}"
                                                 ToolTip="github.com/KevOnFire/clip-manager" />
-                                        </ContentControl>
+                                        </StackPanel>
                                         <StackPanel VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Style="{StaticResource CardTitle}" Text="Credits" />
@@ -1155,6 +1160,13 @@
                                             RenderOptions.BitmapScalingMode="HighQuality"
                                             Source="pack://application:,,,/Assets/clippy.png" />
                                         <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource Label}" Text="Original von Kev (KevOnFire)" TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Margin="0,3,0,8"
+                                                FontSize="13"
+                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                Text="Benutzen, weitergeben und umbauen ist kostenlos erlaubt, Clippy verkaufen nicht."
+                                                TextWrapping="Wrap" />
                                             <TextBlock Style="{StaticResource Label}" Text="Credits to Yippie for the Logo and the Name" TextWrapping="Wrap" />
                                             <TextBlock
                                                 Margin="0,3,0,0"

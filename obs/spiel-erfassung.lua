@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-2.0-or-later
+-- Copyright 2026 Kev (KevOnFire). Läuft in OBS, steht deshalb unter der GPL wie OBS selbst.
+--
 -- Spiel-Erfassung: zeigt, welches Programm die Spielaufnahme-Quelle gerade erfasst
 -- (Modus "Beliebige Vollbildanwendung erfassen"). Mit "Audio erfassen (Beta)" kommt der Ton
 -- genau von diesem Programm, also auch das, was auf Spur 2 (Spiel) landet.

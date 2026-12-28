@@ -8,6 +8,8 @@
     <RootNamespace>ClipManager</RootNamespace>
     <AssemblyName>ClipManager</AssemblyName>
     <Product>Clippy</Product>
+    <Authors>Kev (KevOnFire)</Authors>
+    <Copyright>© 2026 Kev (KevOnFire), nicht kommerziell (PolyForm Noncommercial 1.0.0)</Copyright>
     <!-- Die exe heißt weiter ClipManager.exe, damit ältere Versionen sich noch per Update-Knopf aktualisieren können. -->
     <ApplicationIcon>Assets\clippy.ico</ApplicationIcon>
     <!-- Die echte Versionsnummer setzt der GitHub-Build (0.<Laufnummer>.0). -->
@@ -44,6 +46,9 @@
   <ItemGroup>
     <!-- OBS-Skripte und Töne (Repo-Ordner obs/) kommen mit in den Programmordner. -->
     <None Include="..\..\obs\**\*" Link="obs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Lizenz von Clippy und Hinweise zu fremden Teilen: müssen bei jeder Weitergabe dabei sein -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lizenzen\**\*" Link="lizenzen\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Leichte KI fürs Verfolgen (VitTrack, OpenCV Zoo, Apache 2.0). SAM 2 wird erst bei Bedarf geladen. -->
     <None Update="Ki\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets\snitch.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

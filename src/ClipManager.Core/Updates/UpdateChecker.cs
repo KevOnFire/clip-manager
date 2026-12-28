@@ -62,6 +62,9 @@ public sealed class UpdateChecker
     /// <summary>Seite des Projekts auf GitHub (für den Link in den Einstellungen).</summary>
     public static string RepositoryPage => $"https://github.com/{Owner}/{Repository}";
 
+    /// <summary>Lizenz von Clippy auf GitHub (für den Knopf in den Einstellungen).</summary>
+    public static string LicensePage => $"{RepositoryPage}/blob/main/LICENSE";
+
     /// <summary>
     /// Gibt das neueste Release zurück oder null, wenn es keins gibt oder GitHub nicht erreichbar ist.
     /// Mit <paramref name="includeBeta"/> zählen auch Beta-Versionen (Vorabversionen aus offenen PRs).
