@@ -78,7 +78,6 @@ public partial class LibraryView : UserControl
         SharedLinks.Changed += OnLinksChanged;
         _longPressTimer.Tick += LongPress_Tick;
         PreviewMouseLeftButtonUp += (_, _) => EndDragSelect();
-        _previewTimer.Tick += (_, _) => UpdatePreviewProgress();
         FillShowBar(null);
         WatchDatePopup();
     }
@@ -965,15 +964,12 @@ public partial class LibraryView : UserControl
         ApplyFilter(resetPage: false);
     }
 
-    // ---------- Hover-Vorschau: Clip läuft klein und stumm in der Kachel ----------
+    // ---------- Hover-Vorschau: Clip läuft klein in der Kachel, nur Bilder, ganz ohne Ton (SilentPreview) ----------
 
     private DispatcherTimer? _hoverTimer;
     private Grid? _hoverGrid;
-    private MediaElement? _hoverPlayer;
+    private SilentPreview? _hoverPlayer;
     private ClipTileViewModel? _hoverTile;
-
-    // Fortschrittsbalken der Hover-Vorschau nachziehen
-    private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
     private void Thumb_MouseEnter(object sender, MouseEventArgs e)
     {
@@ -989,7 +985,7 @@ public partial class LibraryView : UserControl
         _hoverTimer.Tick += (_, _) =>
         {
             _hoverTimer?.Stop();
-            _ = StartPreviewAsync(grid);
+            StartPreview(grid);
         };
         _hoverTimer.Start();
     }
@@ -1002,102 +998,36 @@ public partial class LibraryView : UserControl
         }
     }
 
-    /// <summary>Bricht das Erstellen der abspielbaren Kopie ab, wenn die Maus vorher weitergeht.</summary>
-    private CancellationTokenSource? _hoverCopy;
-
-    /// <summary>WebM kann der Windows-Player nicht: erst die abspielbare Kopie holen, dann loslegen.</summary>
-    private async Task StartPreviewAsync(Grid grid)
+    private void StartPreview(Grid grid)
     {
-        if (grid.DataContext is not ClipTileViewModel tile)
+        if (!ReferenceEquals(grid, _hoverGrid) || grid.DataContext is not ClipTileViewModel tile || !File.Exists(tile.Clip.Path)
+            || App.LocateFfmpeg() is not { } ffmpeg)
         {
             return;
         }
 
-        var path = tile.Clip.Path;
-        if (PlayableCopies.IsNeededFor(path))
-        {
-            if (App.LocateFfmpeg() is not { } ffmpeg || !File.Exists(path))
-            {
-                return;
-            }
-
-            var cts = _hoverCopy = new CancellationTokenSource();
-            try
-            {
-                var copy = await App.PlayableCopies.GetOrCreateAsync(ffmpeg.Ffmpeg, tile.Clip, tile.Info, null, cts.Token);
-                if (copy == null || cts.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                path = copy;
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"Vorschau für \"{path}\" konnte nicht vorbereitet werden", ex);
-                return;
-            }
-        }
-
-        if (ReferenceEquals(grid.DataContext, tile))
-        {
-            StartPreview(grid, path);
-        }
-    }
-
-    private void StartPreview(Grid grid, string path)
-    {
-        if (!ReferenceEquals(grid, _hoverGrid) || grid.DataContext is not ClipTileViewModel tile || !File.Exists(tile.Clip.Path))
-        {
-            return;
-        }
-
-        var player = new MediaElement
-        {
-            LoadedBehavior = MediaState.Manual,
-            UnloadedBehavior = MediaState.Close,
-            IsMuted = true,
-            Volume = 0,
-            Stretch = Stretch.UniformToFill,
-            IsHitTestVisible = false,
-            Opacity = 0,
-        };
         // Geschnittener Clip: erst ab dem neuen Anfang, rausgeschnittene Teile werden übersprungen
         var kept = tile.KeptRanges;
-        var start = kept.Count > 0 ? kept[0].Start : TimeSpan.Zero;
-        player.MediaOpened += (_, _) =>
+        var player = new SilentPreview();
+        player.Shown += position =>
         {
-            if (start > TimeSpan.Zero)
-            {
-                player.Position = start;
-            }
-
-            player.Opacity = 1;
+            tile.IsPreviewing = true;
+            tile.PreviewProgress = ClipPreview.Progress(kept, position, tile.Info?.Duration ?? TimeSpan.Zero);
+        };
+        player.Failed += () =>
+        {
             if (ReferenceEquals(player, _hoverPlayer))
             {
-                tile.PreviewProgress = 0;
-                tile.IsPreviewing = true;
-                _previewTimer.Start();
+                StopPreviews();
             }
         };
-        player.MediaEnded += (_, _) =>
-        {
-            player.Position = start;
-            player.Play();
-        };
-        player.MediaFailed += (_, _) => StopPreviews();
-        player.Source = new Uri(path);
 
         // Über dem Vorschaubild, aber unter Dauer, Schere und Glasstreifen
         var index = Math.Min(2, grid.Children.Count);
         grid.Children.Insert(index, player);
         _hoverPlayer = player;
         _hoverTile = tile;
-        player.Play();
+        player.Start(ffmpeg, tile.Clip.Path, kept, HoverFrames.FpsFor(tile.Info?.Fps));
     }
 
     /// <summary>Hält die Hover-Vorschau an und gibt die Datei frei.</summary>
@@ -1105,19 +1035,14 @@ public partial class LibraryView : UserControl
     {
         _hoverTimer?.Stop();
         _hoverTimer = null;
-        _hoverCopy?.Cancel();
-        _hoverCopy = null;
         if (_hoverPlayer is { } player)
         {
             player.Stop();
-            player.Close();
-            player.Source = null;
             (player.Parent as Panel)?.Children.Remove(player);
         }
 
         _hoverPlayer = null;
         _hoverGrid = null;
-        _previewTimer.Stop();
         if (_hoverTile is { } tile)
         {
             tile.IsPreviewing = false;
@@ -1125,24 +1050,6 @@ public partial class LibraryView : UserControl
         }
 
         _hoverTile = null;
-    }
-
-    private void UpdatePreviewProgress()
-    {
-        if (_hoverPlayer is not { } player || _hoverTile is not { } tile
-            || ClipLength.Best(tile.Info?.Duration, player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan : null) is not { } length)
-        {
-            return;
-        }
-
-        var position = player.Position;
-        if (ClipPreview.JumpFrom(tile.KeptRanges, position) is { } jump)
-        {
-            player.Position = jump;
-            position = jump;
-        }
-
-        tile.PreviewProgress = ClipPreview.Progress(tile.KeptRanges, position, length);
     }
 
     /// <summary>Clip neben <paramref name="path"/> in der aktuellen Reihenfolge (Filter + Sortierung), sonst null.</summary>

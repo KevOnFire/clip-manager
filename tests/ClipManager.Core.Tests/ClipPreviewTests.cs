@@ -17,10 +17,6 @@ public class ClipPreviewTests
         var at = ClipPreview.ThumbnailAt(kept)!.Value;
         Assert.InRange(at.TotalSeconds, 12, 12.1);
 
-        // Hover: vorne → Anfang, mittendrin weiter, hinten → wieder zum Anfang
-        Assert.Equal(S(12), ClipPreview.JumpFrom(kept, S(0)));
-        Assert.Null(ClipPreview.JumpFrom(kept, S(20)));
-        Assert.Equal(S(12), ClipPreview.JumpFrom(kept, S(40)));
         Assert.Equal(0.5, ClipPreview.Progress(kept, S(26), S(60)), 3);
     }
 
@@ -29,7 +25,6 @@ public class ClipPreviewTests
     {
         Assert.Empty(ClipPreview.KeptRanges(null, S(60)));
         Assert.Null(ClipPreview.ThumbnailAt(Array.Empty<TimeRange>()));
-        Assert.Null(ClipPreview.JumpFrom(Array.Empty<TimeRange>(), S(5)));
         Assert.Equal(0.25, ClipPreview.Progress(Array.Empty<TimeRange>(), S(15), S(60)), 3);
 
         // Nur das Ende gekürzt: Vorschaubild bleibt an der Standardstelle
@@ -44,10 +39,6 @@ public class ClipPreviewTests
         timeline.Load(new ClipEditState { In = 5, Out = 50, Splits = { 20, 30 }, Removed = { 20 } });
         var kept = ClipPreview.KeptRanges(timeline.ToState(), S(60));
         Assert.Equal(new[] { new TimeRange(S(5), S(20)), new TimeRange(S(30), S(50)) }, kept);
-
-        Assert.Equal(S(30), ClipPreview.JumpFrom(kept, S(21)));
-        Assert.Null(ClipPreview.JumpFrom(kept, S(35)));
-        Assert.Equal(S(5), ClipPreview.JumpFrom(kept, S(55)));
 
         // Fortschritt zählt nur Behaltenes: 15 s + 5 s von 35 s
         Assert.Equal(20.0 / 35, ClipPreview.Progress(kept, S(35), S(60)), 3);

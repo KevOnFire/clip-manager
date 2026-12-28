@@ -50,33 +50,6 @@ public static class ClipPreview
         return first.Start + TimeSpan.FromSeconds(Math.Min(0.05, first.Duration.TotalSeconds / 2));
     }
 
-    /// <summary>
-    /// Hover-Vorschau: wohin springen, wenn die Stelle nicht (mehr) im behaltenen Teil liegt. Vor/zwischen den Teilen
-    /// zum nächsten Teil, hinter dem letzten wieder zum ersten. Null = weiterlaufen lassen.
-    /// </summary>
-    public static TimeSpan? JumpFrom(IReadOnlyList<TimeRange> kept, TimeSpan position)
-    {
-        if (kept.Count == 0)
-        {
-            return null;
-        }
-
-        foreach (var range in kept)
-        {
-            if (position < range.Start)
-            {
-                return range.Start;
-            }
-
-            if (position < range.End)
-            {
-                return null;
-            }
-        }
-
-        return kept[0].Start;
-    }
-
     /// <summary>Fortschritt der Hover-Vorschau (0..1) bezogen auf das geschnittene Ergebnis.</summary>
     public static double Progress(IReadOnlyList<TimeRange> kept, TimeSpan position, TimeSpan duration)
     {

@@ -60,7 +60,7 @@ public sealed class PlayableCopies
             return target;
         }
 
-        // Eigener Name pro Lauf: Kachel-Vorschau und Editor können gleichzeitig an derselben Kopie sitzen.
+        // Eigener Name pro Lauf: ein abgebrochener und ein neuer Lauf können kurz gleichzeitig an derselben Kopie sitzen.
         var partial = target[..^Extension.Length] + $".{Guid.NewGuid():N}.part.mp4";
         try
         {
