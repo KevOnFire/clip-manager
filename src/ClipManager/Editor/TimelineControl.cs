@@ -168,6 +168,7 @@ public sealed partial class TimelineControl : FrameworkElement
         ClipToBounds = true;
         AddVisualChild(_content);
         AddVisualChild(_playhead);
+        AddVisualChild(_cutLayer);
         _autoScroll.Tick += (_, _) => AutoScrollTick();
     }
 
@@ -193,6 +194,7 @@ public sealed partial class TimelineControl : FrameworkElement
         TrackRange,
         GifRange,
         DiscordSound,
+        Cut,
     }
 
     // Tempo-Stellen (Zeitlupe/Zeitraffer) als Band in der Zeitskala unter dem Filmstreifen.
@@ -344,6 +346,7 @@ public sealed partial class TimelineControl : FrameworkElement
             }
 
             _timeline = value;
+            CutMode = false;
             if (_timeline != null)
             {
                 _timeline.Changed += OnTimelineChanged;
@@ -476,15 +479,25 @@ public sealed partial class TimelineControl : FrameworkElement
         }
 
         RenderPlayhead();
+        if (_cutMode)
+        {
+            RenderCut();
+        }
+
         Rendered?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Neu gezeichnet (Zoom/Verschieben der Zeitleiste): z. B. Zoom-Karte an die Raute rücken.</summary>
     public event EventHandler? Rendered;
 
-    protected override int VisualChildrenCount => 2;
+    protected override int VisualChildrenCount => 3;
 
-    protected override Visual GetVisualChild(int index) => index == 0 ? _content : _playhead;
+    protected override Visual GetVisualChild(int index) => index switch
+    {
+        0 => _content,
+        1 => _playhead,
+        _ => _cutLayer,
+    };
 
     /// <summary>Nur den Abspielkopf neu zeichnen (läuft bei jedem Timer-Tick).</summary>
     private void RenderPlayhead()
@@ -968,6 +981,13 @@ public sealed partial class TimelineControl : FrameworkElement
             return;
         }
 
+        if (_cutMode)
+        {
+            CutMouseDown(point);
+            e.Handled = true;
+            return;
+        }
+
         if (SiblingAt(point) is { } sibling)
         {
             SiblingClicked?.Invoke(this, sibling);
@@ -1171,6 +1191,12 @@ public sealed partial class TimelineControl : FrameworkElement
             return;
         }
 
+        if (_cutMode && _drag == DragMode.None)
+        {
+            CutHover(point);
+            return;
+        }
+
         if (_drag == DragMode.None && SiblingAt(point) is { } sibling)
         {
             Cursor = Cursors.Hand;
@@ -1233,6 +1259,10 @@ public sealed partial class TimelineControl : FrameworkElement
         {
             case DragMode.Playhead:
                 SeekRequested?.Invoke(this, t);
+                return;
+
+            case DragMode.Cut:
+                CutDragTo(x);
                 return;
 
             case DragMode.ZoomMove:
@@ -1375,6 +1405,12 @@ public sealed partial class TimelineControl : FrameworkElement
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
+        if (_cutMode && _drag == DragMode.None)
+        {
+            _cutX = null;
+            RenderCut();
+        }
+
         if (!_thumbDrag)
         {
             SetThumbHot(false);
@@ -1391,6 +1427,13 @@ public sealed partial class TimelineControl : FrameworkElement
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseRightButtonDown(e);
+        if (_cutMode)
+        {
+            CutMode = false;
+            e.Handled = true;
+            return;
+        }
+
         var point = e.GetPosition(this);
         if (_timeline != null && _drag == DragMode.None && _showZoom && point.Y >= LanesTop)
         {
@@ -1494,6 +1537,9 @@ public sealed partial class TimelineControl : FrameworkElement
         var t = up is { } p ? TimeAt(p.X) : _selEnd;
         switch (mode)
         {
+            case DragMode.Cut:
+                FinishCut(up);
+                return;
             case DragMode.In:
                 _timeline?.SetIn(_dragValue);
                 break;

@@ -280,6 +280,15 @@ public sealed class AppSettings
     /// <summary>Zuletzt benutzter Channel (<see cref="Discord.DiscordChannel.Id"/>), beim nächsten Senden vorausgewählt.</summary>
     public string? LastDiscordChannel { get; set; }
 
+    /// <summary>Hochgeladene Clips mit ihrem Link („Deine Links“), neueste zuerst.</summary>
+    public List<Share.SharedLink> SharedLinks { get; set; } = new();
+
+    /// <summary>Wie lange ein neuer Link gehen soll (Stunden, 0 = für immer), zuletzt gewählt.</summary>
+    public int LinkHours { get; set; } = Share.ClipUploader.DefaultHours;
+
+    /// <summary>Der Hinweis, dass der Clip bei einem fremden Dienst landet, wurde schon bestätigt.</summary>
+    public bool LinkNoticeAccepted { get; set; }
+
     /// <summary>Welche Kombi zuletzt bei GitHub bestellt wurde (<see cref="Updates.BetaChoice.Signature"/>) und wann.</summary>
     public string? KombiRequestSignature { get; set; }
 

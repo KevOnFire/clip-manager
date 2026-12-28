@@ -3,12 +3,14 @@ using System.Windows.Controls;
 using ClipManager.Core;
 using ClipManager.Core.Discord;
 using ClipManager.Core.Editing;
+using ClipManager.Core.Library;
 using ClipManager.Core.Media;
+using ClipManager.Core.Share;
 using ClipManager.Editor;
 
 namespace ClipManager.Views;
 
-/// <summary>Rechtsklick auf einen Clip → „In Discord senden“, ohne ihn erst im Editor zu öffnen.</summary>
+/// <summary>Rechtsklick auf einen Clip → „In Discord senden“ oder „Link erstellen“, ohne ihn erst im Editor zu öffnen.</summary>
 public partial class LibraryView
 {
     private void MenuDiscord_SubmenuOpened(object sender, RoutedEventArgs e)
@@ -47,8 +49,64 @@ public partial class LibraryView
         parent.Items.Add(add);
     }
 
+    /// <summary>Rechtsklick → „Link erstellen“: Klick auf die Dauer lädt den Clip gleich hoch.</summary>
+    private void MenuLink_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender) || sender is not MenuItem parent || TileOf(sender) is not { } tile)
+        {
+            return;
+        }
+
+        parent.Items.Clear();
+        foreach (var hours in ClipUploader.Hours)
+        {
+            var item = new MenuItem { Header = ClipUploader.Label(hours), IsEnabled = ClipUploader.IsAvailable(hours) };
+            if (!item.IsEnabled)
+            {
+                item.ToolTip = ClipUploader.UnavailableText;
+                ToolTipService.SetShowOnDisabled(item, true);
+            }
+
+            item.Click += async (_, _) => await OpenSendWindowAsync(tile, (clip, info, timeline) =>
+                new ExportWindow(clip, info, timeline, ExportWay.Link, editor: null, linkHours: hours));
+            parent.Items.Add(item);
+        }
+    }
+
+    /// <summary>Link dazugekommen oder weg: Symbole auf den Kacheln anpassen.</summary>
+    private void OnLinksChanged(object? sender, EventArgs e)
+    {
+        foreach (var tile in PageTiles)
+        {
+            tile.HasLink = SharedLinks.For(tile.Clip.Path) != null;
+        }
+    }
+
+    /// <summary>Klick auf das Link-Symbol der Kachel kopiert den Link.</summary>
+    private async void TileLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (TileOf(sender) is not { } tile)
+        {
+            return;
+        }
+
+        if (SharedLinks.For(tile.Clip.Path) is not { } link)
+        {
+            tile.HasLink = false; // gerade abgelaufen
+            return;
+        }
+
+        tile.LinkText = SharedLinks.CopyWithText(link);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        tile.LinkText = null;
+    }
+
     /// <summary>Clip mit seinen gespeicherten Schnitten senden. Ohne Channel öffnet sich nur das Fenster zum Auswählen.</summary>
-    private async Task SendToDiscordAsync(ClipTileViewModel tile, DiscordChannel? channel)
+    private Task SendToDiscordAsync(ClipTileViewModel tile, DiscordChannel? channel) =>
+        OpenSendWindowAsync(tile, (clip, info, timeline) =>
+            new ExportWindow(clip, info, timeline, ExportWay.Discord, editor: null, sendTo: channel));
+
+    private async Task OpenSendWindowAsync(ClipTileViewModel tile, Func<ClipFile, MediaInfo, EditTimeline, ExportWindow> create)
     {
         try
         {
@@ -73,11 +131,13 @@ public partial class LibraryView
             }
 
             StopPreviews();
-            new ExportWindow(clip, info, timeline, saveMode: false, editor: null, discord: true, sendTo: channel) { Owner = Window.GetWindow(this) }.ShowDialog();
+            var window = create(clip, info, timeline);
+            window.Owner = Window.GetWindow(this);
+            window.ShowDialog();
         }
         catch (Exception ex)
         {
-            Log.Error($"\"{tile.Clip.Path}\" konnte nicht an Discord gesendet werden", ex);
+            Log.Error($"\"{tile.Clip.Path}\" konnte nicht gesendet werden", ex);
             await Dialogs.ErrorAsync(Tr($"Der Clip konnte nicht gesendet werden: {ex.Message}", $"The clip couldn't be sent: {ex.Message}"));
         }
     }

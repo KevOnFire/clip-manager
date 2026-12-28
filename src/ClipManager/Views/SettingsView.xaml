@@ -638,6 +638,25 @@
                                         Visibility="Collapsed" />
                                 </StackPanel>
                             </Border>
+
+                            <!-- Hochgeladene Clips -->
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Deine Links', 'Your links'}" />
+                                    <TextBlock
+                                        Margin="0,3,0,10"
+                                        FontSize="13"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{l:Tr 'Clips, die du mit „Link erstellen“ hochgeladen hast. Abgelaufene verschwinden von selbst.', 'Clips you uploaded with “Create link”. Expired ones disappear by themselves.'}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel x:Name="LinkList" />
+                                    <TextBlock
+                                        x:Name="LinkListEmpty"
+                                        Style="{StaticResource Label}"
+                                        Text="{l:Tr 'Noch keine Links.', 'No links yet.'}"
+                                        Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </views:ColumnsPanel>
                 </StackPanel>
