@@ -20,6 +20,9 @@ internal static class AdminSetup
     /// <summary>Eingeschaltet und eingerichtet.</summary>
     public static bool IsReady => RecorderAdmin.IsReady(Path.GetDirectoryName(OwnRecorder.ExePath)!);
 
+    /// <summary>Nach einem Update holt sich die Kopie die neue Aufnahme beim nächsten Start selbst, ohne Nachfrage.</summary>
+    public static bool RenewsItself => RecorderAdmin.CanRenew(Path.GetDirectoryName(OwnRecorder.ExePath)!);
+
     /// <summary>
     /// Nur Konten mit Adminrechten, bei denen Windows normalerweise trotzdem nachfragt. Sonst gibt es nichts zu gewinnen: Entweder dürfen
     /// Programme sowieso schon alles, oder die Aufgabe bekäme auch keine Adminrechte.
@@ -47,7 +50,7 @@ internal static class AdminSetup
         try
         {
             await Task.Run(WaitUntilStopped);
-            if (on && (again || !IsReady))
+            if (on && (again || !IsReady && !RenewsItself))
             {
                 var start = new ProcessStartInfo(Environment.ProcessPath!, $"{RecorderAdmin.Argument} an {sid}") { UseShellExecute = true, Verb = "runas" };
                 using var helper = Process.Start(start);

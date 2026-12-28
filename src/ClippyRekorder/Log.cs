@@ -19,10 +19,16 @@ internal static class Log
         {
             Directory.CreateDirectory(Files.LogFolder);
 
-            // Nach einem Absturz startet die Aufnahme neu: Das Protokoll davon soll dann noch da sein
-            if (File.Exists(FilePath))
+            // Nach einem Absturz startet die Aufnahme neu: Das Protokoll davon soll dann noch da sein,
+            // und die paar Läufe davor auch, denn nach einem schlechten Clip hat man meist schon wieder neu gestartet
+            var names = new[] { "protokoll.txt", "protokoll-davor.txt", "protokoll-davor-2.txt", "protokoll-davor-3.txt", "protokoll-davor-4.txt" }
+                .Select(n => Path.Combine(Files.LogFolder, n)).ToArray();
+            for (var i = names.Length - 1; i > 0; i--)
             {
-                File.Move(FilePath, Path.Combine(Files.LogFolder, "protokoll-davor.txt"), overwrite: true);
+                if (File.Exists(names[i - 1]))
+                {
+                    File.Move(names[i - 1], names[i], overwrite: true);
+                }
             }
 
             _file = new StreamWriter(new FileStream(FilePath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true };

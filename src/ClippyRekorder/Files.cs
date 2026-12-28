@@ -21,6 +21,12 @@ internal static class Files
     /// <summary>Schreibt die Aufnahme, Clippy und das Tray-Programm lesen nur.</summary>
     public static string Status { get; } = Path.Combine(Shared, "aufnahme-stand.txt");
 
+    /// <summary>Schreibt das Tray-Programm für die Kopie mit Adminrechten: wo Clippys Aufnahme liegt, siehe <see cref="Renewal"/>.</summary>
+    public static string NewVersion { get; } = Path.Combine(Shared, "aufnahme-quelle.txt");
+
+    /// <summary>Dorthin legt Clippy die Kopie, die mit Adminrechten läuft.</summary>
+    public static string AdminCopy { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Clippy Aufnahme");
+
     public static string LogFolder => Own;
 
     public static string Program { get; } = AppContext.BaseDirectory;

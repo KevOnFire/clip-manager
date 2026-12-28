@@ -44,6 +44,13 @@ internal static class Program
         Language.Load();
         Log.Start();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"Absturz: {e.ExceptionObject}");
+        if (OperatingSystem.IsWindows() && string.Equals(Path.TrimEndingDirectorySeparator(Files.Program), Files.AdminCopy, StringComparison.OrdinalIgnoreCase)
+            && Renewal.Run(Files.AdminCopy, Files.NewVersion))
+        {
+            // Der OBS-Kern ist hier noch nicht geladen. Das Tray-Programm startet gleich die neue
+            return Engine.ExitRestart;
+        }
+
         if (Settings.Load() is not { } settings)
         {
             Log.Write("Keine Einstellungen da, Clippy legt sie beim Einschalten an");

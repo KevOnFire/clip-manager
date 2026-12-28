@@ -25,6 +25,9 @@ internal static unsafe class Recorder
     // Mit Adminrechten startet eine Windows-Aufgabe die Aufnahme. Das Programm selbst dürfen wir dann nicht anfassen, nur nachsehen, ob es da ist
     private static bool _viaTask, _seen, _taskFailed, _pauseAgain;
 
+    // Nach einem Update holt sich die Kopie mit Adminrechten beim Start selbst die neue Fassung und geht dann zu. Einmal probieren reicht
+    private static bool _renewing, _renewTried;
+
     /// <summary>So lange darf die Aufgabe brauchen, bis die Aufnahme da ist.</summary>
     private const int TaskStartMs = 15000;
 
@@ -44,7 +47,7 @@ internal static unsafe class Recorder
     public static uint Start(IntPtr window, uint doneMessage)
     {
         (Wanted, _window, _doneMessage) = (true, window, doneMessage);
-        (_failures, _busy, _taskFailed) = (0, 0, false);
+        (_failures, _busy, _taskFailed, _renewTried) = (0, 0, false, false);
         return Launch();
     }
 
@@ -113,8 +116,8 @@ internal static unsafe class Recorder
             return 0;
         }
 
-        // Nach einem Update ist die Kopie mit Adminrechten vielleicht zu alt, dann geht es normal weiter, bis man in Clippy einmal bestätigt hat
-        if (!_taskFailed && ToastConfig.Load(ToastConfig.DefaultPath).RecordingAdmin && RecorderAdmin.IsReady(Path.GetDirectoryName(Exe)!) && LaunchTask())
+        // Geht das Erneuern der Kopie nach einem Update nicht, läuft es normal weiter, bis man in Clippy einmal bestätigt hat
+        if (!_taskFailed && ToastConfig.Load(ToastConfig.DefaultPath).RecordingAdmin && (IsCopyReady || PrepareRenewal()) && LaunchTask())
         {
             return 0;
         }
@@ -148,6 +151,31 @@ internal static unsafe class Recorder
     /// <summary>Läuft über die Aufgabe, <see cref="Watch"/> muss regelmäßig nachsehen.</summary>
     public static bool ViaTask => _viaTask;
 
+    private static bool IsCopyReady => RecorderAdmin.IsReady(Path.GetDirectoryName(Exe)!);
+
+    private static bool PrepareRenewal()
+    {
+        var folder = Path.GetDirectoryName(Exe)!;
+        if (_renewTried || !RecorderAdmin.CanRenew(folder))
+        {
+            return false;
+        }
+
+        _renewTried = true;
+        try
+        {
+            File.WriteAllText(RecorderAdmin.SourceFile, folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Neue Aufnahme nicht angeboten: {ex.Message}");
+            return false;
+        }
+
+        Log.Write("Die Aufnahme mit Adminrechten holt sich die neue Fassung");
+        return _renewing = true;
+    }
+
     private static bool LaunchTask()
     {
         // Noch eine von vorher da? Dann einfach die weiter beobachten
@@ -177,12 +205,27 @@ internal static unsafe class Recorder
             return 0;
         }
 
+        if (_renewing && IsCopyReady)
+        {
+            // Erneuert und dafür zugegangen, jetzt richtig starten
+            (_renewing, _viaTask) = (false, false);
+            return Launch();
+        }
+
         if (!_seen && Environment.TickCount64 - _started < TaskStartMs)
         {
             return 0;
         }
 
         _viaTask = false;
+        if (_renewing)
+        {
+            Log.Write("Die neue Fassung ließ sich nicht übernehmen, dann ohne Adminrechte");
+            _renewing = false;
+            _taskFailed = true;
+            return Launch();
+        }
+
         if (!_seen)
         {
             Log.Write("Die Aufnahme mit Adminrechten ist nicht gestartet, dann eben normal");
@@ -314,7 +357,7 @@ internal static unsafe class Recorder
 
     private static void Release()
     {
-        _viaTask = false;
+        (_viaTask, _renewing) = (false, false);
         if (_process != IntPtr.Zero)
         {
             UnregisterWaitEx(_wait, IntPtr.Zero);

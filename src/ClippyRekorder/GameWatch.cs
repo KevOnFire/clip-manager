@@ -62,7 +62,7 @@ internal sealed class GameWatch
             SetTarget(found, settings, scene);
         }
 
-        var hooked = Target is not null && (scene.Game == 0 || !OperatingSystem.IsWindows() || scene.IsGameHooked);
+        var hooked = Target is not null && (scene.Game == 0 || !OperatingSystem.IsWindows() || scene.IsGameHooked || scene.HasGameWindow);
         if (hooked && !IsHooked)
         {
             _hookedSince = now;

@@ -210,7 +210,7 @@ internal sealed class Engine
         _rebuild = true;
         _retryAt = 0;
         _error = "";
-        StopBuffer();
+        StopBuffer(slowDown: false); // Erst die Quellen weg, dann die Bildrate, siehe Scene.WaitUntilGone
         _mixer.Apply([], 0);
         _scene?.Dispose();
         _scene = null;
@@ -319,7 +319,7 @@ internal sealed class Engine
         }
     }
 
-    private void StopBuffer()
+    private void StopBuffer(bool slowDown = true)
     {
         if (_buffer is null)
         {
@@ -328,7 +328,11 @@ internal sealed class Engine
 
         _buffer.Dispose();
         _buffer = null;
-        SetSpeed(fast: false);
+        if (slowDown)
+        {
+            SetSpeed(fast: false);
+        }
+
         MeasureOnlyIfWanted();
         SendMic(_mic.Stop());
     }
@@ -529,6 +533,7 @@ internal sealed class Engine
                 ConnectSound(_scene);
             }
 
+            _scene.CheckPicture(_settings, _buffer is { IsActive: true }, now);
             _scene.ShowMonitor(!(_games.IsHooked && _scene.Game != 0) && (_buffer is not null || !NeedsGame || _games.IsHooked));
         }
 
