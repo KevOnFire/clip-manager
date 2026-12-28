@@ -43,6 +43,7 @@ Clippy nimmt deine Clips selbst auf oder überlässt das [OBS](https://obsprojec
 - **Export für Discord:** Clippy rechnet den Clip passend für dein Limit (ohne Nitro, Nitro Basic oder Nitro) und passt die Auflösung an. Schnell über die Grafikkarte (NVIDIA oder AMD), sonst über den Prozessor
 - **Direkt in Discord senden:** Channel einmal per Webhook einrichten, danach reichen ein paar Klicks. Oder den fertigen Clip reinziehen oder kopieren
 - **Bilder und GIFs:** das aktuelle Bild mit Strg+C kopieren oder aus einer kurzen Stelle ein GIF machen, das in Discord passt
+- **Discord-Sounds:** aus einer Stelle in einer Tonspur einen kurzen Sound fürs Soundboard machen, gleich in passender Länge und Lautstärke
 - **Speichern:** in voller Qualität als Kopie, unter neuem Namen oder anstelle des Originals
 
 ### Rund ums Aufnehmen

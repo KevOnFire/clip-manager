@@ -1365,6 +1365,7 @@ public partial class EditorView
         if (on)
         {
             SetShowZoom(false);
+            CloseDiscordSound();
         }
 
         var changed = _showObjects != on;

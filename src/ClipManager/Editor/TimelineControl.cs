@@ -192,6 +192,7 @@ public sealed partial class TimelineControl : FrameworkElement
         SpeedMove,
         TrackRange,
         GifRange,
+        DiscordSound,
     }
 
     // Tempo-Stellen (Zeitlupe/Zeitraffer) als Band in der Zeitskala unter dem Filmstreifen.
@@ -519,6 +520,7 @@ public sealed partial class TimelineControl : FrameworkElement
 
         head.Freeze();
         dc.DrawGeometry(PlayheadBrush, null, head);
+        DrawDiscordSoundPosition(dc);
     }
 
     private void RenderContent(DrawingContext dc)
@@ -629,6 +631,7 @@ public sealed partial class TimelineControl : FrameworkElement
         }
 
         DrawGifRange(dc, strip);
+        DrawDiscordSound(dc, strip);
         DrawSiblings(dc);
         DrawZoomBar(dc, width);
     }
@@ -1016,7 +1019,7 @@ public sealed partial class TimelineControl : FrameworkElement
             }
         }
 
-        if (GifMouseDown(point))
+        if (GifMouseDown(point) || DiscordSoundMouseDown(point))
         {
             CaptureMouse();
             ScrubbingChanged?.Invoke(this, true);
@@ -1242,6 +1245,10 @@ public sealed partial class TimelineControl : FrameworkElement
 
             case DragMode.GifRange:
                 GifDragTo(t);
+                return;
+
+            case DragMode.DiscordSound:
+                DiscordSoundDragTo(t);
                 return;
 
             case DragMode.LaneSelect:
@@ -1576,6 +1583,7 @@ public sealed partial class TimelineControl : FrameworkElement
                 break;
 
             case DragMode.GifRange:
+            case DragMode.DiscordSound:
                 if (_moved)
                 {
                     break;
@@ -1664,7 +1672,7 @@ public sealed partial class TimelineControl : FrameworkElement
             return OverlayBarAt(point) is { } bar ? (bar.Edge != 0 ? Cursors.SizeWE : Cursors.SizeAll) : Cursors.Hand;
         }
 
-        if (GifPartAt(point) is { } gifPart)
+        if ((GifPartAt(point) ?? DiscordSoundPartAt(point)) is { } gifPart)
         {
             return gifPart == 0 ? Cursors.SizeAll : Cursors.SizeWE;
         }

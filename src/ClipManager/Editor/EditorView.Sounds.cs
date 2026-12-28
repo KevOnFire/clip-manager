@@ -240,6 +240,7 @@ public partial class EditorView
 
         _soundCardFor = id;
         YieldGif();
+        CloseDiscordSound();
         BuildSoundCard();
         SoundCard.Visibility = Visibility.Visible;
         PositionSoundCard();

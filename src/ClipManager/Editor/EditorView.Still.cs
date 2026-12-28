@@ -503,9 +503,10 @@ public partial class EditorView
         _stillTimer.Stop();
         _stillCts?.Cancel();
         _gifCts?.Cancel();
+        ForgetDiscordSound();
         try
         {
-            Task.WaitAll(new[] { _stillTask, _gifTask, _zoomTrackTask, _colorSpace ?? Task.CompletedTask }, TimeSpan.FromSeconds(3));
+            Task.WaitAll(new[] { _stillTask, _gifTask, _discordSoundTask, _zoomTrackTask, _colorSpace ?? Task.CompletedTask }, TimeSpan.FromSeconds(3));
         }
         catch (AggregateException)
         {

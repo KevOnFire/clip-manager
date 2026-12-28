@@ -70,6 +70,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         InitSounds();
         InitStills();
         InitGif();
+        InitDiscordSound();
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _saveTimer.Tick += (_, _) => FlushEdits();
 
@@ -138,6 +139,11 @@ public partial class EditorView : System.Windows.Controls.UserControl
     private void SetTracksCollapsed(bool collapsed, bool animate)
     {
         _tracksCollapsed = collapsed;
+        if (collapsed)
+        {
+            CloseDiscordSound(); // der grüne Bereich ist nicht mehr zu sehen
+        }
+
         var seconds = animate && SystemParameters.ClientAreaAnimation ? 0.28 : 0;
         var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut };
 
@@ -1059,6 +1065,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         _videoEnded = false;
         if (playing)
         {
+            StopDiscordSound();
             // Beim Abspielen das Ergebnis zeigen, nicht den Rahmen zum Bearbeiten.
             StopZoomEditing();
         }
@@ -1257,6 +1264,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         OnZoomsChanged();
         OnEffectsChanged();
         OnGifTimelineChanged();
+        OnDiscordSoundTimelineChanged();
 
         // Speichern gebündelt (beim Ziehen kommen viele Änderungen pro Sekunde).
         _editsDirty = true;
@@ -1413,6 +1421,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
             case Key.Escape when _stillShown:
                 HideStillCard();
                 break;
+            case Key.Escape when _discordSoundOpen && !IsFullscreen:
+                CloseDiscordSound();
+                break;
             case Key.Escape when GifBusy:
                 _gifCts?.Cancel();
                 break;
@@ -1485,6 +1496,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         UpdateSeekSlider(Position);
         GifButton.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         UpdateGifVisibility();
+        UpdateDiscordSoundVisibility();
         PositionStillCard();
         FullscreenRequested?.Invoke(this, on);
     }
@@ -1624,6 +1636,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 : default,
             (Tr($"Aus dem ganzen Clip rausschneiden ({length})", $"Cut out of the whole clip ({length})"), Wpf.Ui.Controls.SymbolRegular.Cut24, () => _timeline?.RemoveRange(start, end)),
             SpeedMenuItem(start, end),
+            DiscordSoundMenuItem(track, start, end),
             (Tr("Ab hier abspielen", "Play from here"), Wpf.Ui.Controls.SymbolRegular.Play24, () =>
             {
                 Seek(start);
@@ -1946,6 +1959,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         _stillTimer.Stop();
         _stillCts?.Cancel();
         _gifCts?.Cancel();
+        ForgetDiscordSound();
         WatchMonitor(false);
         SetFullscreen(false);
         if (_timeline != null)

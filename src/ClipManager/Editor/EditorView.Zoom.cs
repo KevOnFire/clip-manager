@@ -149,6 +149,11 @@ public partial class EditorView
 
         _showZoom = on;
         TimelineView.ShowZoom = on;
+        if (on)
+        {
+            CloseDiscordSound();
+        }
+
         ZoomPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         ZoomModeButton.Appearance = on ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
         if (on)

@@ -511,6 +511,25 @@ public sealed class EditTimeline
     /// <summary>Spuren, die im Export und in der Vorschau zu hören sind.</summary>
     public IEnumerable<TrackEdit> AudibleTracks => _tracks.Where(t => t.Enabled && t.Volume > 0);
 
+    /// <summary>
+    /// Eigene Kopie, in der nur diese Spur zu hören ist (für einen Discord-Sound). Sie ist auch dann an, wenn sie im Editor
+    /// aus oder ganz leise gestellt ist: Wer in ihr eine Stelle aufzieht, will sie hören. Schnitte, stumme Stellen, Tempo und
+    /// Plugins bleiben, Objekte und eigene Sounds fehlen.
+    /// </summary>
+    public EditTimeline Solo(int track)
+    {
+        var state = ToState();
+        state.Overlays = null;
+        state.Zooms = null;
+        var copy = new EditTimeline(Duration);
+        copy.InitTracks(_tracks.Count, _defaultTracks.Where(t => t.Enabled).Select(t => t.Index));
+        copy.Load(state);
+        copy._tracks = copy._tracks
+            .Select(t => t with { Enabled = t.Index == track, Volume = t.Index == track && t.Volume <= 0 ? 1 : t.Volume })
+            .ToList();
+        return copy;
+    }
+
     private bool TracksEdited => !_tracks.SequenceEqual(_defaultTracks, TrackComparer.Instance);
 
     /// <summary>
