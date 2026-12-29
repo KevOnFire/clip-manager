@@ -63,6 +63,9 @@ public sealed class OverlayItem
 
     public string? Text { get; set; }
 
+    /// <summary>Text: Id der Schrift (<see cref="TextFonts"/>), null = Segoe UI wie früher.</summary>
+    public string? Font { get; set; }
+
     /// <summary>Bild: Pfad der Kopie im Programmordner (nicht das Original, das könnte verschwinden).</summary>
     public string? ImagePath { get; set; }
 

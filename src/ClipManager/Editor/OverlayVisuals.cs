@@ -133,17 +133,24 @@ internal static class OverlayVisuals
                 };
 
             case OverlayKind.Text:
+                var text = new TextBlock
+                {
+                    Text = string.IsNullOrEmpty(item.Text) ? " " : item.Text,
+                    FontSize = 48,
+                    Foreground = brush,
+                };
+                TextFontFaces.Apply(text, item.Font);
+                if (item.Font != null)
+                {
+                    // Schwünge ragen bei manchen Schriften über den Platz der Buchstaben hinaus (Pacifico ¼ der Höhe),
+                    // im Export würden sie sonst am Rand abgeschnitten.
+                    text.Padding = new Thickness(12, 7, 12, 2);
+                }
+
                 return new Viewbox
                 {
                     Stretch = Stretch.Uniform,
-                    Child = new TextBlock
-                    {
-                        Text = string.IsNullOrEmpty(item.Text) ? " " : item.Text,
-                        FontFamily = new FontFamily("Segoe UI"),
-                        FontWeight = FontWeights.Bold,
-                        FontSize = 48,
-                        Foreground = brush,
-                    },
+                    Child = text,
                     Effect = new DropShadowEffect
                     {
                         Color = Colors.Black,

@@ -231,6 +231,9 @@ public sealed class AppSettings
     /// <summary>Zuletzt selbst gewählte Farben für Objekte ("#RRGGBB"), neueste zuerst.</summary>
     public List<string> CustomColors { get; set; } = new();
 
+    /// <summary>Eigene Schriften für Text-Objekte (Ids aus <see cref="Editing.TextFonts.CustomId"/>), neueste zuletzt.</summary>
+    public List<string> CustomFonts { get; set; } = new();
+
     /// <summary>Entfernt eine selbst gewählte Farbe. True, wenn sie dabei war.</summary>
     public bool ForgetColor(string color) =>
         CustomColors.RemoveAll(c => string.Equals(c, Editing.OverlayItem.NormalizeColor(color), StringComparison.OrdinalIgnoreCase)) > 0;
