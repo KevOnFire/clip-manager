@@ -264,6 +264,7 @@ public partial class EditorView
         }
 
         SyncSoundCard();
+        _showFontName?.Invoke();
 
         if (_hoverOverlay != null && !seen.Contains(_hoverOverlay))
         {
@@ -996,6 +997,7 @@ public partial class EditorView
     private void BuildOverlayProps()
     {
         CloseFontPopup();
+        _showFontName = null;
         OverlayPropsPanel.Children.Clear();
         _overlayTextBox = null;
         var item = _selectedOverlay != null ? _timeline?.FindOverlay(_selectedOverlay) : null;

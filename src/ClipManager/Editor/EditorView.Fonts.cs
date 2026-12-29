@@ -19,6 +19,9 @@ public partial class EditorView
     private Popup? _fontPopup;
     private DateTime _fontPopupClosedAt;
 
+    /// <summary>Schriftnamen auf dem Knopf an den Text anpassen (auch nach Rückgängig).</summary>
+    private Action? _showFontName;
+
     /// <summary>Gewählte Gruppe: null = alle, sonst Name der <see cref="TextFontGroup"/> oder <see cref="OwnFonts"/>.</summary>
     private string? _fontGroup;
 
@@ -67,18 +70,19 @@ public partial class EditorView
         }
 
         ShowName();
+        _showFontName = ShowName;
         button.Click += (_, _) =>
         {
             // Klick auf den Knopf bei offener Auswahl: sie ging beim Drücken schon zu, nicht gleich wieder öffnen
             if ((DateTime.UtcNow - _fontPopupClosedAt).TotalMilliseconds >= 250)
             {
-                OpenFontPopup(button, id, ShowName);
+                OpenFontPopup(button, id);
             }
         };
         return button;
     }
 
-    private void OpenFontPopup(FrameworkElement anchor, string id, Action changed)
+    private void OpenFontPopup(FrameworkElement anchor, string id)
     {
         SetPlaying(false);
         var chips = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -124,7 +128,6 @@ public partial class EditorView
             if (_timeline?.FindOverlay(id) is { } item && item.Font != font)
             {
                 _timeline.UpdateOverlay(id, o => o.Font = font);
-                changed();
             }
 
             Build(keepScroll: true);
