@@ -189,4 +189,27 @@ public class TrackDefaultTests
         s.LastExportTarget = "Quatsch";
         Assert.Equal(1, s.ExportTargetIndex());
     }
+
+    [Fact]
+    public void Recorder_NewUsersGetClippy_OthersKeepObs()
+    {
+        var fresh = new AppSettings();
+        Assert.True(fresh.DecideRecorder());
+        Assert.False(fresh.RecordWithObs);
+
+        // Ein später hinzugefügter Ordner ändert nichts mehr
+        fresh.ClipFolders.Add("D:\\Clips");
+        Assert.False(fresh.DecideRecorder());
+        Assert.False(fresh.RecordWithObs);
+
+        var withFolder = new AppSettings { ClipFolders = { "D:\\Clips" } };
+        var withObs = new AppSettings { ObsSetup = new ClipManager.Core.Obs.ObsSetupOptions() };
+        var wentBack = new AppSettings { OwnRecording = new OwnRecordingMemory(false, "", 100) };
+        var recording = new AppSettings { ClipFolders = { "D:\\Clips" }, OwnRecording = new OwnRecordingMemory(true, "", 100) };
+        foreach (var (settings, obs) in new[] { (withFolder, true), (withObs, true), (wentBack, true), (recording, false) })
+        {
+            Assert.True(settings.DecideRecorder());
+            Assert.Equal(obs, settings.RecordWithObs);
+        }
+    }
 }

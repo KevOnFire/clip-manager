@@ -33,6 +33,22 @@ internal static class OwnRecorder
     /// <summary>Clippy nimmt selbst auf (sonst OBS).</summary>
     public static bool IsOn => _isOn ??= ToastMini.Load().Recording;
 
+    /// <summary>
+    /// „Clippy selbst“ ist ausgewählt. Für neue Nutzer gilt das von Anfang an, aufgenommen wird aber erst, wenn sie es eingerichtet haben
+    /// (<see cref="IsOn"/>): Ungefragt nimmt Clippy weder Bildschirm noch Mikro auf.
+    /// </summary>
+    public static bool IsChosen => IsOn || IsAvailable && App.Settings.RecordWithObs == false;
+
+    /// <summary>Merken, wer die Clips macht.</summary>
+    public static void Choose(bool obs)
+    {
+        if (App.Settings.RecordWithObs != obs)
+        {
+            App.Settings.RecordWithObs = obs;
+            App.SaveSettings();
+        }
+    }
+
     /// <summary>Einstellungen, null = noch nie eingerichtet. Nach dem Ändern <see cref="Save"/> aufrufen.</summary>
     public static RecordingConfig? Config => _config ??= RecordingConfig.Load(RecordingConfig.DefaultPath);
 
@@ -102,6 +118,11 @@ internal static class OwnRecorder
     /// <param name="toast">Clip-Einblendung an oder aus, null = wie zuletzt.</param>
     public static void TurnOn(string? clipSound, int? clipSoundVolume, bool? toast = null)
     {
+        if (!IsOn)
+        {
+            ForgetPause();
+        }
+
         ToastMini.Change(c =>
         {
             c.Recording = true;
@@ -112,8 +133,22 @@ internal static class OwnRecorder
             c.Enabled = toast ?? c.Enabled;
         });
         _isOn = true;
+        Choose(obs: false);
         Log.Info("Aufnahme: Clippy nimmt selbst auf");
         Switched?.Invoke();
+    }
+
+    /// <summary>Eine Pause überlebt Neustarts (die Aufnahme legt dafür diese Datei an). Wer sie neu einschaltet, will aber aufnehmen.</summary>
+    private static void ForgetPause()
+    {
+        try
+        {
+            File.Delete(Path.Combine(DataFolder, "aufnahme-pause.txt"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Alte Pause der Aufnahme vergessen", ex);
+        }
     }
 
     /// <summary>Wieder OBS. Die Einstellungen bleiben, für den Fall, dass man zurückkommt.</summary>
@@ -122,6 +157,7 @@ internal static class OwnRecorder
         Flush();
         ToastMini.Change(c => c.Recording = false);
         _isOn = false;
+        Choose(obs: true);
         Log.Info("Aufnahme: wieder OBS");
         Switched?.Invoke();
     }

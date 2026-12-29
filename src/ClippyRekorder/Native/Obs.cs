@@ -230,6 +230,10 @@ internal static unsafe partial class Obs
     [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool obs_sceneitem_set_visible(nint item, [MarshalAs(UnmanagedType.U1)] bool visible);
 
+    /// <summary>0 = ganz hinten</summary>
+    [LibraryImport(Lib)]
+    public static partial void obs_sceneitem_set_order_position(nint item, int position);
+
     // ---------- Bild ansehen (Peek), alles nur zwischen enter und leave ----------
 
     /// <summary>GS_BGRA</summary>

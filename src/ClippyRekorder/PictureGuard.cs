@@ -4,18 +4,30 @@ namespace ClippyRekorder;
 /// Bleibt das Bild vom Bildschirm schwarz, nimmt OBS ihn auf dem anderen Weg auf (DXGI oder Windows Graphics Capture). Welcher bei welchem
 /// Spiel und Treiber schwarz bleibt, lässt sich vorher nicht sagen. Ist wirklich alles schwarz (Ladebildschirm, Sperrbildschirm), schadet
 /// das Wechseln nicht, es wird dann aber immer seltener.
+/// Auf WGC bleibt es nur so lange wie nötig, denn manche Windows zeichnen dabei einen gelben Rahmen (<see cref="Border"/>): Hat DXGI wieder
+/// ein Bild, geht es zurück.
 /// </summary>
-internal sealed class MonitorGuard(int method)
+/// <param name="avoidWgc">WGC hätte einen Rahmen: nie damit anfangen und länger warten, damit er nicht bei jedem Ladebildschirm aufblitzt.</param>
+internal sealed class MonitorGuard(int method, bool avoidWgc = false)
 {
     public const int Dxgi = 1, Wgc = 2;
 
-    private const long BlackFor = 4000, FirstPause = 30000, LongestPause = 600000;
+    private const long FirstPause = 30000, LongestPause = 600000;
+
+    private const long FirstProbe = 2000, NextProbe = 10000, StableFor = 60000;
+
+    private readonly long _blackFor = avoidWgc ? 15000 : 4000;
+
+    /// <summary>Hat der Nutzer selbst WGC eingestellt, bleibt es dabei.</summary>
+    private readonly bool _wantsWgc = method == Wgc && !avoidWgc;
+
+    private long _probeAt = -1, _probePause = NextProbe, _backSince = -1;
 
     private long _blackSince = -1, _waitUntil, _pause = FirstPause;
     private int _tries;
 
     /// <summary>Wie in OBS: 0 = sucht OBS aus, am PC meistens DXGI.</summary>
-    public int Method { get; private set; } = method;
+    public int Method { get; private set; } = avoidWgc ? Dxgi : method;
 
     /// <summary>Seit dem letzten Wechsel war noch kein Bild da.</summary>
     public bool IsTrying { get; private set; }
@@ -32,6 +44,15 @@ internal sealed class MonitorGuard(int method)
 
         if (!isBlack)
         {
+            if (IsTrying && Method == Wgc && !_wantsWgc)
+            {
+                _probeAt = now + (_probePause == NextProbe ? FirstProbe : _probePause);
+            }
+            else if (_backSince >= 0 && now - _backSince >= StableFor)
+            {
+                (_probePause, _backSince) = (NextProbe, -1);
+            }
+
             (_blackSince, _tries, _pause, _waitUntil, IsTrying) = (-1, 0, FirstPause, 0, false);
             return false;
         }
@@ -41,13 +62,13 @@ internal sealed class MonitorGuard(int method)
             _blackSince = now;
         }
 
-        if (now - _blackSince < BlackFor || now < _waitUntil)
+        if (now - _blackSince < _blackFor || now < _waitUntil)
         {
             return false;
         }
 
         Method = Method == Wgc ? Dxgi : Wgc;
-        (_blackSince, IsTrying) = (now, true);
+        (_blackSince, IsTrying, _probeAt, _backSince) = (now, true, -1, -1);
         if (++_tries % 2 == 0)
         {
             // Beide Wege sind schwarz, dann ist es wohl der Bildschirm selbst
@@ -56,6 +77,27 @@ internal sealed class MonitorGuard(int method)
         }
 
         return true;
+    }
+
+    /// <summary>Der Bildschirm ist gerade gesperrt: Was davor war, zählt nicht.</summary>
+    public void Forget() => _blackSince = -1;
+
+    /// <summary>WGC läuft, und es ist Zeit nachzusehen, ob DXGI wieder ein Bild hat.</summary>
+    public bool ShouldProbe(long now) => Method == Wgc && !IsTrying && _probeAt >= 0 && now >= _probeAt;
+
+    /// <summary>Ergebnis davon. Klappt es, gilt ab jetzt wieder DXGI, sonst wird immer seltener nachgesehen.</summary>
+    public void Probed(bool works, long now)
+    {
+        // Auch nach einem Erfolg erst einmal länger warten: Ist DXGI gleich wieder schwarz, soll es nicht hin und her gehen
+        _probePause = Math.Min(_probePause * 2, LongestPause);
+        if (works)
+        {
+            (Method, _blackSince, _probeAt, _backSince) = (Dxgi, -1, -1, now);
+        }
+        else
+        {
+            _probeAt = now + _probePause;
+        }
     }
 }
 

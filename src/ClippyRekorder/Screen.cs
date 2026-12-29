@@ -32,6 +32,9 @@ internal static unsafe class Screen
     /// <summary>Kennung, unter der OBS den Hauptmonitor kennt.</summary>
     public static string PrimaryId() => OperatingSystem.IsWindows() ? IdOf(Primary) : "";
 
+    /// <summary>Kennung des Monitors, auf dem dieses Fenster ist.</summary>
+    public static string IdOfWindow(nint window) => IdOf(Win32.MonitorFromWindow(window, 2));
+
     private static nint Primary => Win32.MonitorFromPoint(0, 1);
 
     private static (int, int) AreaOf(nint monitor)
