@@ -123,6 +123,20 @@
         </UniformGrid>
         <TextBlock x:Name="SwitchHint" Margin="0,0,0,12" Foreground="#FFFFB454" TextWrapping="Wrap" Visibility="Collapsed" />
 
+        <!-- Neu hier: ausgewählt, aber noch nicht eingerichtet -->
+        <Border x:Name="FirstSetupBox" Style="{StaticResource Card}" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Noch kurz einrichten', 'Quick setup first'}" />
+                <TextBlock Style="{StaticResource Hint}" Text="{l:Tr 'Vier kurze Schritte: Bild, Ton, Clip-Taste, fertig. Bis dahin nimmt Clippy nichts auf.', 'Four short steps: picture, sound, clip hotkey, done. Until then Clippy records nothing.'}" />
+                <ui:Button
+                    HorizontalAlignment="Left"
+                    Appearance="Primary"
+                    Click="FirstSetup_Click"
+                    Content="{l:Tr 'Aufnahme einrichten …', 'Set up recording …'}"
+                    Icon="{ui:SymbolIcon Wand24}" />
+            </StackPanel>
+        </Border>
+
         <StackPanel x:Name="OwnPage" Visibility="Collapsed">
             <!-- Etwas klappt nicht -->
             <Border

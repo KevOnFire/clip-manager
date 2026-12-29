@@ -442,6 +442,11 @@ public partial class App : Application
                 Settings.NewClipsSince = DateTime.UtcNow;
                 SaveSettings();
             }
+            if (Settings.DecideRecorder())
+            {
+                SaveSettings();
+            }
+
             (Db, var damagedLibrary) = LibraryDb.OpenOrStartOver(Path.Combine(DataFolder, "library.db"), DateTime.Now);
             var damagedRecording = RecordingConfig.PutAsideIfDamaged(RecordingConfig.DefaultPath, DateTime.Now);
 
