@@ -9,7 +9,8 @@ public enum TourSpot
 /// <summary>Eine Station der Tour.</summary>
 /// <param name="InEditor">Im Editor (mit dem Beispiel-Clip), sonst in der Bibliothek.</param>
 /// <param name="Do">Was man dafür selbst tun soll, null = nur lesen.</param>
-public sealed record TourStep(TourSpot Spot, bool InEditor, string Title, string Text, string? Do = null);
+/// <param name="Alone">Text für „Zeig mir, wo das ist“, wenn der normale vom Beispiel-Clip handelt.</param>
+public sealed record TourStep(TourSpot Spot, bool InEditor, string Title, string Text, string? Do = null, string? Alone = null);
 
 /// <summary>Stationen der Tour durch Clippy. Wo man selbst klicken soll, geht es danach von allein weiter.</summary>
 public static class Tour
@@ -39,11 +40,15 @@ public static class Tour
         new(TourSpot.Ends, true, Tr("Anfang wegschneiden", "Trim the start"),
             Tr("Ganz vorne lädt nur das Spiel, das braucht keiner. Mit dem gelben Griff rechts kürzt du genauso das Ende.",
                 "At the very start the game is just loading, nobody needs that. The yellow handle on the right trims the end the same way."),
-            Tr("Zieh den gelben Griff ganz links ein Stück nach rechts", "Drag the yellow handle on the far left a bit to the right")),
+            Tr("Zieh den gelben Griff ganz links ein Stück nach rechts", "Drag the yellow handle on the far left a bit to the right"),
+            Tr("Die gelben Griffe kürzen Anfang und Ende. Mit der rechten Maustaste ziehst du eine Stelle auf, zum Beispiel für Zeitlupe.",
+                "The yellow handles trim the start and the end. Drag with the right mouse button to pick a part, for example for slow motion.")),
         new(TourSpot.Cut, true, Tr("Mittendrin was rausschneiden", "Cut something out of the middle"),
             Tr("In der Mitte ist das Spiel pausiert. Mit der Schere ist die Stelle sofort weg, mit Strg+Z ist sie wieder da.",
                 "In the middle the game is paused. With the scissors that part is gone right away, Ctrl+Z brings it back."),
-            Tr("Drück S und zieh mit der Schere über die Pause", "Press S and drag the scissors across the pause")),
+            Tr("Drück S und zieh mit der Schere über die Pause", "Press S and drag the scissors across the pause"),
+            Tr("S drücken oder „Rausschneiden“ anklicken und mit der Schere über die Stelle ziehen. Mit Strg+Z ist sie wieder da.",
+                "Press S or click “Cut out” and drag the scissors across the part. Ctrl+Z brings it back.")),
         new(TourSpot.Track, true, Tr("Jede Stimme einzeln", "Every voice on its own"),
             Tr("Spiel, Mikro, Discord und Musik liegen auf eigenen Spuren. Mit dem Regler wird eine Spur leiser, ohne Haken ist sie weg.",
                 "Game, mic, Discord and music are on their own tracks. The slider turns a track down, without the check mark it's gone."),
@@ -59,8 +64,8 @@ public static class Tour
             Tr("Größe wählen, und Clippy macht den Clip klein genug für Discord. Danach reinziehen, direkt senden oder als Link teilen. Dein Original bleibt, wie es ist.",
                 "Choose a size and Clippy makes the clip small enough for Discord. Then drag it in, send it directly or share it as a link. Your original stays as it is.")),
         new(TourSpot.Help, false, Tr("Falls du mal hängst", "If you ever get stuck"),
-            Tr("Hinter dem Fragezeichen steht die Anleitung mit allem, was Clippy kann. Sie geht auch von überall mit F1 auf.",
-                "Behind the question mark is the guide with everything Clippy can do. F1 opens it from anywhere, too.")),
+            Tr("Hinter dem Fragezeichen steht die Anleitung mit allem, was Clippy kann. Sie geht auch mit F1 auf.",
+                "Behind the question mark is the guide with everything Clippy can do. F1 opens it, too.")),
     ];
 
     public static TourStep Of(TourSpot spot) => Steps.First(s => s.Spot == spot);

@@ -639,7 +639,12 @@ public partial class MainWindow : FluentWindow
         editor.FullscreenRequested += (_, on) => SetFullscreen(on);
         editor.NeighborRequested += (_, dir) => OpenNeighbor(editor, dir);
         editor.ClipDeleted += (_, path) => OpenAfterDelete(editor, path);
-        editor.SiblingFinder = _library.SiblingsOf;
+        if (clip.Path != App.Sample.Path)
+        {
+            // In der Tour nicht: Sonst käme man vom Beispiel aus in einen echten Clip
+            editor.SiblingFinder = _library.SiblingsOf;
+        }
+
         editor.SiblingRequested += (_, req) => OpenSibling(editor, req.Clip, req.Position);
         editor.SetNeighbors(_library.Neighbor(clip.Path, -1) != null, _library.Neighbor(clip.Path, 1) != null);
         _editor = editor;
@@ -788,7 +793,12 @@ public partial class MainWindow : FluentWindow
         window.SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         window.PreviewKeyDown += (_, e) =>
         {
-            if (window.Content is EditorView editor)
+            if (e.Key == Key.F1)
+            {
+                ShowGuide(); // beendet das Vollbild
+                e.Handled = true;
+            }
+            else if (window.Content is EditorView editor)
             {
                 editor.HandleKey(e);
             }

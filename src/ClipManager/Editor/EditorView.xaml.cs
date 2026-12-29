@@ -1834,7 +1834,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
     private async void TrackName_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount != 2 || (sender as FrameworkElement)?.DataContext is not TrackRowViewModel row)
+        // Nicht in der Tour: Der Name gilt für alle Clips
+        if (e.ClickCount != 2 || ClipPath == App.Sample.Path || (sender as FrameworkElement)?.DataContext is not TrackRowViewModel row)
         {
             return;
         }

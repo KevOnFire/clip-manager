@@ -30,6 +30,11 @@ public sealed class SampleClip(string source, string folder, LibraryDb db)
     /// <summary>Wegräumen, auch was von einer abgebrochenen Tour noch daliegt. Hält noch jemand die Datei fest, klappt es beim nächsten Start.</summary>
     public void Remove()
     {
+        if (Path is { } last)
+        {
+            db.RemovePath(last); // auch wenn jemand die Datei schon selbst gelöscht hat
+        }
+
         Path = null;
         if (!Directory.Exists(folder))
         {

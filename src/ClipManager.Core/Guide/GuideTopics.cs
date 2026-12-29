@@ -82,11 +82,11 @@ public static class GuideTopics
                     Tr("Datum eintippen („gestern“, „12.11.“), dann springt die Liste zu dem Tag. Der Kalender im Feld kann das auch.", "Type a date (“yesterday”, “Nov 12”) and the list jumps to that day. The calendar in the field can do that, too."),
                     Tr("Darunter ein Spiel oder einen Ordner auswählen, um nur diese Clips zu sehen.", "Below it, choose a game or a folder to see only those clips."),
                 ], TourSpot.Search, Tr("suche datum kalender spiel filter", "search date calendar game filter")),
-            new("ordnung", library, Tr("Ordnung halten", "Keep things tidy"), Tr("Favoriten, Kategorien und Verstecken ändern nichts an der Datei.", "Favorites, categories and hiding don't change the file."),
+            new("ordnung", library, Tr("Ordnung halten", "Keep things tidy"), Tr("Favoriten, Kategorien und Verstecken merkt sich nur Clippy, die Datei bleibt, wie sie ist.", "Only Clippy remembers favorites, categories and hiding, the file stays as it is."),
                 [
                     Tr("Der Stern auf dem Clip macht ihn zum Favoriten.", "The star on a clip makes it a favorite."),
-                    Tr("Rechtsklick auf einen Clip: in eine Kategorie legen, umbenennen oder verstecken.", "Right-click a clip: put it into a category, rename or hide it."),
-                    Tr("Mit dem Kästchen oben rechts wählst du viele Clips auf einmal aus.", "With the checkbox at the top right you select many clips at once."),
+                    Tr("Rechtsklick auf einen Clip: umbenennen, verstecken oder löschen. Gelöschte Clips landen im Papierkorb.", "Right-click a clip: rename, hide or delete it. Deleted clips go to the Recycle Bin."),
+                    Tr("Mit dem Kästchen oben rechts wählst du viele Clips auf einmal aus und legst sie in eine Kategorie.", "With the checkbox at the top right you select many clips at once and put them into a category."),
                 ], TourSpot.Star, Tr("favorit kategorie löschen verstecken umbenennen", "favorite category delete hide rename")),
             new(Cut, cut, Tr("Kürzen und rausschneiden", "Trim and cut out"), Tr("Dein Original bleibt immer, wie es ist.", "Your original always stays as it is."),
                 [
@@ -127,16 +127,16 @@ public static class GuideTopics
             new("channel", share, Tr("In einen Channel senden", "Send to a channel"), Tr("Ohne Umweg über Discord.", "Without going through Discord."),
                 [
                     Tr("Einmal einrichten: Einstellungen → Export → Discord-Channels.", "Set it up once: Settings → Export → Discord channels."),
-                    Tr("Danach im Export-Fenster auf „Discord“ und den Channel anklicken.", "Then click “Discord” in the export window and choose the channel."),
+                    Tr("Danach im Editor auf „Exportieren“, Größe wählen, dann „Discord“ und den Channel anklicken.", "Then click “Export” in the editor, choose a size, then “Discord” and the channel."),
                     Tr("Noch schneller: Rechtsklick auf einen Clip → „In Discord senden“.", "Even faster: right-click a clip → “Send to Discord”."),
                 ], TourSpot.Export, Tr("webhook server", "webhook server")),
             new("link", share, Tr("Link zum Clip", "Link to a clip"), Tr("Für Leute ohne Discord, oder wenn der Clip groß bleiben soll.", "For people without Discord, or when the clip should stay big."),
                 [
-                    Tr("Im Export-Fenster auf „Link“.", "In the export window, click “Link”."),
+                    Tr("Im Editor auf „Exportieren“, Größe wählen, dann „Link“.", "Click “Export” in the editor, choose a size, then “Link”."),
                     Tr("Hochladen. Jeder mit dem Link kann den Clip sehen.", "Upload it. Anyone with the link can see the clip."),
                     Tr("Der Link steht danach auch am Clip in der Bibliothek.", "Afterwards the link is also on the clip in the library."),
                 ], TourSpot.Export, Tr("catbox hochladen url", "catbox upload url")),
-            new(Keys, lookUp, Tr("Tastenkürzel", "Keyboard shortcuts"), Tr("Gelten im Editor, F1 geht überall.", "These work in the editor, F1 works everywhere."), [], null, Tr("kürzel tasten", "shortcut keys")),
+            new(Keys, lookUp, Tr("Tastenkürzel", "Keyboard shortcuts"), Tr("Gelten im Editor, F1 auch in Bibliothek und Einstellungen.", "These work in the editor, F1 in the library and settings too."), [], null, Tr("kürzel tasten", "shortcut keys")),
         ];
     }
 }

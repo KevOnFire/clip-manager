@@ -1,3 +1,4 @@
+using ClipManager.Core.Editing;
 using ClipManager.Core.Guide;
 using ClipManager.Core.Library;
 using ClipManager.Core.Recording;
@@ -144,5 +145,201 @@ public class GuideTests
         sample.Create(now);
         new SampleClip(source, folder, db).Remove();
         Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
+    public void SampleClip_RemovesEverythingFromDatabase_ButNothingElse()
+    {
+        using var dir = new TempDir();
+        var (sample, db, folder) = NewSample(dir);
+        var own = Path.Combine(dir.Path, "Valorant 2026-12-01 20-00-00.mp4");
+        var path = sample.Create(SampleTime);
+        var category = db.AddCategory("Beste");
+        foreach (var clip in new[] { path, own })
+        {
+            FillDatabase(db, clip, category.Id);
+        }
+
+        sample.Remove();
+        Assert.Equal([own], db.GetEditedPaths());
+        Assert.Equal([own], db.GetSeen());
+        Assert.Equal([own], db.GetFavorites());
+        Assert.Equal([own], db.GetHidden());
+        Assert.Equal([own], db.GetDisplayNames().Keys);
+        Assert.Equal([own], db.GetGames().Keys);
+        Assert.Equal([own], db.GetClipIcons().Keys);
+        Assert.Equal([own], db.GetCategoryMembers()[category.Id]);
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    /// <summary>
+    /// Die Datei ist schon weg (im Explorer gelöscht, vom Virenscanner geholt): Die Einträge müssen trotzdem verschwinden. Sonst gilt „Einen
+    /// Clip schneiden“ in den ersten Schritten als erledigt, obwohl nur am Beispiel geübt wurde.
+    /// </summary>
+    [Fact]
+    public void SampleClip_FileAlreadyGone_StillCleansDatabase()
+    {
+        using var dir = new TempDir();
+        var (sample, db, _) = NewSample(dir);
+        var path = sample.Create(SampleTime);
+        db.SaveEdit(path, new ClipEditState());
+        db.MarkSeen([path]);
+        File.Delete(path);
+
+        sample.Remove();
+        Assert.Empty(db.GetEditedPaths());
+        Assert.Empty(db.GetSeen());
+        Assert.Empty(db.GetGames());
+    }
+
+    /// <summary>Nur Windows sperrt die Datei wirklich, unter Linux klappt das Löschen sofort. Beides darf nicht abstürzen.</summary>
+    [Fact]
+    public void SampleClip_LockedFile_DoesNotThrow_AndGoesNextTime()
+    {
+        using var dir = new TempDir();
+        var (sample, db, folder) = NewSample(dir);
+        var path = sample.Create(SampleTime);
+        db.SetFavorite(path, true);
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            sample.Remove();
+            Assert.Null(sample.Folder);
+            Assert.Empty(db.GetFavorites());
+
+            // Neue Tour, obwohl der alte Clip noch daliegt
+            var next = sample.Create(SampleTime.AddSeconds(1));
+            Assert.NotEqual(path, next);
+            Assert.True(File.Exists(next));
+        }
+
+        sample.Remove();
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
+    public void SampleClip_KeepsForeignFilesInFolder()
+    {
+        using var dir = new TempDir();
+        var (sample, _, folder) = NewSample(dir);
+        Directory.CreateDirectory(Path.Combine(folder, "Unterordner"));
+        var note = Path.Combine(folder, "notiz.txt");
+        var deeper = Path.Combine(folder, "Unterordner", "fremd.mp4");
+        File.WriteAllText(note, "x");
+        File.WriteAllText(deeper, "x");
+
+        sample.Create(SampleTime);
+        sample.Remove();
+        Assert.Equal([note], Directory.GetFiles(folder));
+        Assert.True(File.Exists(deeper));
+    }
+
+    /// <summary>Fehlt die mitgelieferte Datei, meldet das Fenster den Fehler. Die Bibliothek darf dann keinen Tour-Ordner einlesen.</summary>
+    [Fact]
+    public void SampleClip_MissingSource_LeavesNoTour()
+    {
+        using var dir = new TempDir();
+        var (sample, db, _) = NewSample(dir);
+        sample.Create(SampleTime);
+        File.Delete(Path.Combine(dir.Path, "Größe & Übung.mp4"));
+
+        Assert.ThrowsAny<IOException>(() => sample.Create(SampleTime.AddSeconds(1)));
+        Assert.Null(sample.Path);
+        Assert.Null(sample.Folder);
+        Assert.Empty(db.GetGames());
+    }
+
+    /// <summary>Beim Start wird beides entschieden: Egal in welcher Reihenfolge, das eine darf das andere nicht verfälschen.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Welcome_AndRecorder_DoNotDependOnOrder(bool recorderFirst)
+    {
+        foreach (var (settings, isNew) in new[]
+        {
+            (new AppSettings(), true),
+            (new AppSettings { LastRunVersion = "0.300.0", ClipFolders = { "D:\\Clips" } }, false),
+            (new AppSettings { ObsSetup = new ClipManager.Core.Obs.ObsSetupOptions() }, false),
+            (new AppSettings { OwnRecording = new OwnRecordingMemory(false, "", 1) }, false),
+        })
+        {
+            if (recorderFirst)
+            {
+                settings.DecideRecorder();
+            }
+
+            Assert.Equal(isNew, settings.DecideWelcome());
+            settings.DecideRecorder();
+            Assert.Equal(!isNew, settings.RecordWithObs);
+        }
+    }
+
+    /// <summary>Einstellungen von vor diesem Feature kennen die Felder noch nicht.</summary>
+    [Fact]
+    public void Welcome_OldSettingsFile_IsNotNew()
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "settings.json");
+        File.WriteAllText(path, """{ "LastRunVersion": "0.300.0" }""");
+        var settings = new SettingsStore(path).Load();
+        Assert.Null(settings.WelcomePending);
+        Assert.False(settings.TourSeen);
+        Assert.False(settings.DecideWelcome());
+    }
+
+    [Fact]
+    public void FirstSteps_AllDoneReachesCount()
+    {
+        var settings = new AppSettings { ClipFolders = { "D:\\Clips" }, TourSeen = true };
+        settings.RememberExportTarget(null); // volle Qualität zählt auch
+        Assert.Equal(FirstSteps.Count, FirstSteps.Of(settings, hasClip: true, hasCut: true).Done);
+    }
+
+    [Fact]
+    public void Tour_StaysWhenNothingFollowsOnPage()
+    {
+        var last = Tour.Steps.Count - 1;
+        Assert.Equal(last, Tour.NextOnPage(last, inEditor: true));
+    }
+
+    /// <summary>Was die Texte versprechen, muss Clippy auch können.</summary>
+    [Fact]
+    public void Texts_MatchWhatClippyDoes()
+    {
+        var search = GuideTopics.All.Single(t => t.Id == "suchen").Steps.Single(s => s.StartsWith("Datum", StringComparison.Ordinal));
+        foreach (var text in new[] { search, Tour.Of(TourSpot.Search).Text })
+        {
+            var dates = System.Text.RegularExpressions.Regex.Matches(text, "„([^“]+)“").Select(m => m.Groups[1].Value).ToList();
+            Assert.NotEmpty(dates);
+            Assert.All(dates, d => Assert.NotNull(DateJump.Parse(d, new DateOnly(2026, 12, 29))));
+        }
+
+        // Die Beispiele aus der englischen Fassung
+        Assert.All(new[] { "yesterday", "Nov 12" }, d => Assert.NotNull(DateJump.Parse(d, new DateOnly(2026, 12, 29))));
+
+        var limit = AppSettings.DefaultLimits()[DiscordTier.Free];
+        Assert.Contains(GuideTopics.All.Single(t => t.Id == GuideTopics.Export).Steps, s => s.Contains($" {limit} MB", StringComparison.Ordinal));
+    }
+
+    private static readonly DateTime SampleTime = new(2026, 12, 29, 20, 15, 3);
+
+    private static (SampleClip Sample, LibraryDb Db, string Folder) NewSample(TempDir dir)
+    {
+        var source = Path.Combine(dir.Path, "Größe & Übung.mp4");
+        File.WriteAllText(source, "x");
+        var db = new LibraryDb(Path.Combine(dir.Path, "library.db"));
+        var folder = Path.Combine(dir.Path, "Beispiel für Jörg");
+        return (new SampleClip(source, folder, db), db, folder);
+    }
+
+    private static void FillDatabase(LibraryDb db, string path, long category)
+    {
+        db.SaveEdit(path, new ClipEditState());
+        db.MarkSeen([path]);
+        db.SetFavorite(path, true);
+        db.SetHidden([path], true);
+        db.SetDisplayName(path, "Übung");
+        db.SetGame([path], "Valorant");
+        db.SetClipIcon(path, "x.png");
+        db.SetInCategory(category, [path], true);
     }
 }

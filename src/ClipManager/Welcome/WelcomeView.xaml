@@ -209,6 +209,15 @@
                                 </StackPanel>
                             </DockPanel>
                         </Border>
+                        <Border x:Name="ObsAutostartRow" Style="{StaticResource Row}">
+                            <DockPanel>
+                                <ui:ToggleSwitch x:Name="ObsAutostartSwitch" AutomationProperties.Name="{l:Tr 'OBS nicht mehr mit Windows starten', 'Stop starting OBS with Windows'}" DockPanel.Dock="Right" IsChecked="True" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'OBS nicht mehr mit Windows starten', 'Stop starting OBS with Windows'}" />
+                                    <TextBlock Style="{StaticResource RowValue}" Text="{l:Tr 'Solange OBS läuft, macht die Aufnahme von Clippy Pause.', 'While OBS is running, Clippy\'s recording is paused.'}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         <TextBlock x:Name="ErrorText" Margin="0,6,0,0" Foreground="#FFFF9A90" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
 
@@ -225,6 +234,7 @@
                 <ui:Button x:Name="BackButton" Padding="16,8" Click="Back_Click" Content="{l:Tr 'Zurück', 'Back'}" DockPanel.Dock="Left" />
                 <ui:Button x:Name="NextButton" Padding="20,8" Appearance="Primary" Click="Next_Click" DockPanel.Dock="Right" />
                 <Button x:Name="QuietButton" Click="Quiet_Click" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" />
+                <Button x:Name="NotYetButton" Click="NotYet_Click" Content="{l:Tr 'Noch nicht aufnehmen', 'Don\'t record yet'}" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" />
             </DockPanel>
         </Grid>
     </Grid>

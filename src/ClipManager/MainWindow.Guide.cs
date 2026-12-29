@@ -82,6 +82,11 @@ public partial class MainWindow
     /// <summary>F1 geht überall. Während Tour oder Anleitung offen sind, bekommen die Seiten darunter keine Tasten.</summary>
     private bool HandleGuideKey(KeyEventArgs e)
     {
+        if (Keyboard.FocusedElement is Recording.HotkeyBox { IsWaiting: true })
+        {
+            return false;
+        }
+
         if (e.Key == Key.F1)
         {
             ShowGuide();
@@ -120,6 +125,13 @@ public partial class MainWindow
     private bool _tourRead;
     private int _tourHover;
 
+    /// <summary>Eine einzelne Stelle direkt im Editor zeigen, der schon offen ist, ohne Beispiel-Clip.</summary>
+    private bool _tourHere;
+
+    /// <summary>Wo man vor der Tour war: dieser Clip im Editor, oder die Einstellungen.</summary>
+    private string? _tourFromClip;
+    private bool _tourFromSettings;
+
     private bool TourSingle => _tourTopic is not null;
 
     private async Task StartTourAsync(TourSpot? only = null, string? topic = null)
@@ -130,10 +142,24 @@ public partial class MainWindow
         }
 
         var tour = _tour = new TourOverlay();
+        var first = only is { } spot ? Tour.Steps.ToList().FindIndex(s => s.Spot == spot) : 0;
         _tourTopic = only is null ? null : topic ?? GuideTopics.Start;
+        _tourHere = TourSingle && _editor is not null && Tour.Steps[first].InEditor;
+        (_tourFromClip, _tourFromSettings) = (_tourHere ? null : _editor?.ClipPath, ReferenceEquals(PageHost.Content, _settings));
+        (_tourAt, _tourRead, _tourDoneAt) = (first, false, null);
         tour.EndClicked += () => _ = EndTourAsync(finished: false);
         tour.BackClicked += () => GoToStep(_tourAt - 1);
         tour.NextClicked += NextStep;
+        _tourTimer.Tick -= Tour_Tick;
+        _tourTimer.Tick += Tour_Tick;
+        if (_tourHere)
+        {
+            GuideLayer.Children.Add(tour);
+            GoToStep(first);
+            _tourTimer.Start();
+            return;
+        }
+
         try
         {
             App.Sample.Create(DateTime.Now);
@@ -147,20 +173,30 @@ public partial class MainWindow
         }
 
         GuideLayer.Children.Add(tour);
-        _tourTimer.Tick -= Tour_Tick;
-        _tourTimer.Tick += Tour_Tick;
         await ShowLibrary();
         await _library.ShowSampleAsync(App.Sample.Path!);
         if (ReferenceEquals(_tour, tour))
         {
-            GoToStep(only is { } spot ? Tour.Steps.ToList().FindIndex(s => s.Spot == spot) : 0);
+            GoToStep(first);
             _tourTimer.Start();
         }
     }
 
     private void GoToStep(int index)
     {
-        if (_tour is null || index < 0 || App.Sample.Path is not { } sample)
+        if (_tour is null || index < 0)
+        {
+            return;
+        }
+
+        if (_tourHere)
+        {
+            _editor?.PrepareSpot(Tour.Steps[index].Spot);
+            ShowCard(null);
+            return;
+        }
+
+        if (App.Sample.Path is not { } sample)
         {
             return;
         }
@@ -192,7 +228,7 @@ public partial class MainWindow
 
             _editor!.PrepareSpot(step.Spot);
         }
-        else if (_editor is not null)
+        else if (!ReferenceEquals(PageHost.Content, _library))
         {
             _ = ShowLibrary();
         }
@@ -208,7 +244,7 @@ public partial class MainWindow
         var step = Tour.Steps[_tourAt];
         if (TourSingle)
         {
-            _tour!.Show(new TourCard(step.Title, step.Text, null, "", Tr("Alles klar", "Got it"), CanGoBack: false, CanEnd: false));
+            _tour!.Show(new TourCard(step.Title, step.Alone ?? step.Text, null, "", Tr("Alles klar", "Got it"), CanGoBack: false, CanEnd: false));
             return;
         }
 
@@ -220,6 +256,11 @@ public partial class MainWindow
 
     private void NextStep()
     {
+        if (_tour is not { IsReady: true })
+        {
+            return;
+        }
+
         if (TourSingle || _tourAt == Tour.Steps.Count - 1)
         {
             _ = EndTourAsync(finished: !TourSingle);
@@ -249,6 +290,11 @@ public partial class MainWindow
         }
 
         var step = Tour.Steps[_tourAt];
+        if (step.InEditor && !_tourHere && !SampleOpen)
+        {
+            GoToStep(_tourAt); // Irgendwie aus dem Beispiel-Clip herausgekommen: zurück, die Tour soll keinen eigenen Clip ändern
+        }
+
         tour.Place(SpotsNow(step));
 
         // Selbst weitergeklickt (in der hellen Stelle liegt ja der echte Knopf): dort weitermachen
@@ -360,12 +406,12 @@ public partial class MainWindow
             case Key.Enter or Key.Right when reading && !e.IsRepeat:
                 NextStep();
                 break;
-            case Key.Left when reading && !TourSingle && !e.IsRepeat:
+            case Key.Left when reading && !TourSingle && _tour is { IsReady: true } && !e.IsRepeat:
                 GoToStep(_tourAt - 1);
                 break;
 
             // Was man im Editor zum Mitmachen braucht. Vollbild, Clip wechseln und Löschen gehen solange nicht
-            case Key.Space or Key.OemComma or Key.OemPeriod when SampleOpen && !ctrl:
+            case Key.Space or Key.OemComma or Key.OemPeriod when (SampleOpen || _tourHere) && !ctrl:
             case Key.Left or Key.Right or Key.I or Key.O or Key.S when SampleOpen && !ctrl && !reading:
             case Key.Z when SampleOpen && ctrl:
                 return false;
@@ -392,9 +438,28 @@ public partial class MainWindow
             App.SaveSettings();
         }
 
+        if (_tourHere)
+        {
+            ShowGuide(topic!);
+            return;
+        }
+
         await ShowLibrary(); // macht den Editor zu und gibt den Clip frei
         App.Sample.Remove();
-        await _library.RefreshAsync();
+        await _library.LeaveSampleAsync();
+        if (_tour is null && ReferenceEquals(PageHost.Content, _library))
+        {
+            // Dahin zurück, wo man vorher war
+            if (_library.Find(_tourFromClip) is { } clip)
+            {
+                OpenEditor(clip, null);
+            }
+            else if (_tourFromSettings)
+            {
+                ShowSettings();
+            }
+        }
+
         if (topic is not null)
         {
             ShowGuide(topic);

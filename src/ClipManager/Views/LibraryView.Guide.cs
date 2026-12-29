@@ -18,9 +18,30 @@ public partial class LibraryView
 
     private void Help_Click(object sender, RoutedEventArgs e) => MainWindow.ShowGuideFrom(this);
 
+    private (object? Tag, int Sort, string Search, GameChoice Game)? _beforeSample;
+
+    /// <summary>Tour vorbei: Reiter, Sortierung, Suche und Spiel wie vorher.</summary>
+    public Task LeaveSampleAsync()
+    {
+        if (_beforeSample is { } before)
+        {
+            _beforeSample = null;
+            _searchTimer.Stop();
+            SearchBox.Text = before.Search;
+            _searchTimer.Stop();
+            SortCombo.SelectedIndex = before.Sort;
+            _gameChoice = before.Game;
+            _showTag = before.Tag ?? "all";
+            FillShowBar(_showTag);
+        }
+
+        return RefreshAsync();
+    }
+
     /// <summary>Alles anzeigen, neueste zuerst, damit der Beispiel-Clip vorne steht.</summary>
     public async Task ShowSampleAsync(string path)
     {
+        _beforeSample ??= (ShowTag, SortCombo.SelectedIndex, SearchBox.Text, _gameChoice);
         SetSelecting(false);
         _searchTimer.Stop();
         SearchBox.Text = "";

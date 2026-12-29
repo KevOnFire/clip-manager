@@ -1826,6 +1826,11 @@ public partial class LibraryView : UserControl
     private void LongPress_Tick(object? sender, EventArgs e)
     {
         _longPressTimer.Stop();
+        if (App.Sample.Path is not null)
+        {
+            return; // In der Tour würde ein Klick danach nur noch auswählen
+        }
+
         if (_pressTile is not { } tile || Mouse.LeftButton != MouseButtonState.Pressed)
         {
             return;

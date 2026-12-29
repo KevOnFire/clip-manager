@@ -27,6 +27,9 @@ internal sealed partial class HotkeyBox : Button
         ShowKey();
     }
 
+    /// <summary>Wartet gerade auf eine Taste, dann gehört ihm jede (auch F1).</summary>
+    public bool IsWaiting => _waiting;
+
     public event Action<RecordingHotkey?>? Edited;
 
     /// <summary>Belegt eine andere Funktion diese Taste schon? Dann nennt es deren Namen, und das Feld wartet auf eine andere Taste.</summary>

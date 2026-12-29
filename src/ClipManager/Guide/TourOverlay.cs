@@ -79,6 +79,8 @@ public sealed class TourOverlay : Canvas
         _end.Click += (_, _) => EndClicked?.Invoke();
         _back.Click += (_, _) => BackClicked?.Invoke();
         _next.Click += (_, _) => NextClicked?.Invoke();
+        Background = _dark.Fill;
+        _card.Visibility = Visibility.Hidden;
         Children.Add(_dark);
         Children.Add(_block);
         Children.Add(_spots);
@@ -86,10 +88,16 @@ public sealed class TourOverlay : Canvas
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_doText, System.Windows.Automation.AutomationLiveSetting.Polite);
     }
 
+    /// <summary>Die erste Karte ist da. Bis dahin (Bibliothek lädt noch) ist einfach alles dunkel und gesperrt.</summary>
+    public bool IsReady { get; private set; }
+
     public event Action? EndClicked, BackClicked, NextClicked;
 
     public void Show(TourCard card)
     {
+        IsReady = true;
+        Background = null;
+        _card.Visibility = Visibility.Visible;
         (_title.Text, _text.Text, _place.Text, _next.Content) = (card.Title, card.Text, card.Place, card.Next);
         _back.Visibility = card.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
         _end.Visibility = card.CanEnd ? Visibility.Visible : Visibility.Collapsed;

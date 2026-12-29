@@ -170,6 +170,7 @@ public partial class WelcomeView : UserControl
     {
         BackButton.Visibility = _page == Page.Hello ? Visibility.Collapsed : Visibility.Visible;
         var turnOn = _way == Way.Clippy && !OwnRecorder.IsOn;
+        NotYetButton.Visibility = _page == Page.Done && turnOn ? Visibility.Visible : Visibility.Collapsed;
         NextButton.Content = _page switch
         {
             Page.Hello => Tr("Los geht's", "Let's go"),
@@ -207,7 +208,7 @@ public partial class WelcomeView : UserControl
         switch (_page)
         {
             case Page.Hello:
-                Finished?.Invoke(false);
+                Leave();
                 break;
             case Page.Done:
                 await FinishAsync(tour: false);
@@ -218,6 +219,22 @@ public partial class WelcomeView : UserControl
                 break;
         }
     }
+
+    private void NotYet_Click(object sender, RoutedEventArgs e) => Leave();
+
+    /// <summary>Raus, ohne an der Aufnahme etwas zu ändern.</summary>
+    private void Leave()
+    {
+        if (OwnRecorder.IsOn && OwnRecorder.Config is not null)
+        {
+            // Zwischendurch etwas aus OBS übernommen? Es bleiben die Spuren der laufenden Aufnahme
+            OwnRecorder.PassTrackNamesOn();
+        }
+
+        Finished?.Invoke(false);
+    }
+
+    private void Lock(bool on) => NextButton.IsEnabled = BackButton.IsEnabled = QuietButton.IsEnabled = NotYetButton.IsEnabled = !on;
 
     // ---------- Willkommen ----------
 
@@ -428,6 +445,7 @@ public partial class WelcomeView : UserControl
     {
         ErrorText.Visibility = Visibility.Collapsed;
         AutostartRow.Visibility = _way == Way.Clippy ? Visibility.Visible : Visibility.Collapsed;
+        ObsAutostartRow.Visibility = _way == Way.Clippy && !OwnRecorder.IsOn && OwnRecorder.ObsStartsWithWindows ? Visibility.Visible : Visibility.Collapsed;
         DoneHint.Text = _way == Way.Clippy && !OwnRecorder.IsOn
             ? Tr("Sobald du einschaltest, nimmt Clippy im Hintergrund auf. Du erkennst es am kleinen Symbol neben der Uhr. Es geht nichts ins Internet.",
                 "As soon as you turn it on, Clippy records in the background. You can tell by the small icon next to the clock. Nothing is sent to the internet.")
@@ -450,13 +468,22 @@ public partial class WelcomeView : UserControl
 
     private async Task FinishAsync(bool tour)
     {
-        NextButton.IsEnabled = BackButton.IsEnabled = QuietButton.IsEnabled = false;
+        if (_way != Way.Clippy && OwnRecorder.IsOn && !await Dialogs.ConfirmAsync(Tr("Aufnahme von Clippy ausschalten?", "Turn off Clippy's recording?"),
+            Tr("Clippy nimmt dann nicht mehr selbst auf. Deine Einstellungen dafür bleiben gespeichert, du kannst sie jederzeit wieder einschalten.",
+                "Clippy will then stop recording by itself. Its settings are kept, you can turn it back on at any time."),
+            Tr("Ausschalten", "Turn off")))
+        {
+            return;
+        }
+
+        Lock(true);
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
+            string? hint = null;
             if (_way == Way.Clippy)
             {
-                await _recording!.ApplyAsync(stopObsAutostart: false);
+                hint = await _recording!.ApplyAsync(ObsAutostartRow.Visibility == Visibility.Visible && ObsAutostartSwitch.IsChecked == true);
                 var autostart = AutostartSwitch.IsChecked == true;
                 if (ToastMini.Load().Autostart != autostart)
                 {
@@ -468,10 +495,18 @@ public partial class WelcomeView : UserControl
                 if (OwnRecorder.IsOn)
                 {
                     OwnRecorder.TurnOff();
-                    OwnRecorder.BringObsAutostartBack();
+                    if (_way == Way.Obs)
+                    {
+                        hint = await Task.Run(OwnRecorder.BringObsAutostartBack);
+                    }
                 }
 
                 OwnRecorder.Choose(obs: _way == Way.Obs);
+            }
+
+            if (hint is not null)
+            {
+                await Dialogs.InfoAsync(Tr("Fast fertig", "Almost done"), hint);
             }
 
             Finished?.Invoke(tour);
@@ -481,7 +516,7 @@ public partial class WelcomeView : UserControl
             Log.Error("Einrichtung abschließen", ex);
             ErrorText.Text = Tr("Das hat nicht geklappt: ", "That didn't work: ") + ex.Message;
             ErrorText.Visibility = Visibility.Visible;
-            NextButton.IsEnabled = BackButton.IsEnabled = QuietButton.IsEnabled = true;
+            Lock(false);
         }
     }
 }
