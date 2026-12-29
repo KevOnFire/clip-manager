@@ -149,9 +149,9 @@
         </Style>
         <!-- Einzelne Knöpfe über den Objekten, wie „Ton / Objekte / Zoom“ darunter -->
         <Style x:Key="RowToolButton" BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
-            <Setter Property="Width" Value="44" />
-            <Setter Property="Height" Value="26" />
-            <Setter Property="Margin" Value="2" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="2,0,2,4" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="ToolTipService.Placement" Value="Top" />
@@ -865,35 +865,35 @@
                                 Text="{l:Tr 'Alle Spuren', 'All tracks'}" />
                         </DockPanel>
                     </Border>
-                    <!-- Objekt-Modus: Werkzeuge als einzelne Knöpfe statt einer Erklärung (Kev 29.12.2026) -->
+                    <!-- Objekt-Modus: Werkzeuge als einzelne Knöpfe statt einer Erklärung (Kev 29.12.2026).
+                         Volle Breite, zwei Reihen: ab dem siebten Knopf werden es von selbst vier Spalten -->
                     <UniformGrid
                         x:Name="ObjectToolRow"
-                        Margin="0,2,-2,0"
-                        HorizontalAlignment="Right"
+                        Margin="-2,0"
                         VerticalAlignment="Top"
                         DockPanel.Dock="Top"
                         Rows="2"
                         Visibility="Collapsed">
                         <ui:Button Click="AddBox_Click" Style="{StaticResource RowToolButton}" ToolTip="Box">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolBoxShape}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolBoxShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                         <ui:Button Click="AddCircle_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Kreis', 'Circle'}">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolCircleShape}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolCircleShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                         <ui:Button Click="AddBlur_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Unschärfe (zum Zensieren)', 'Blur (for censoring)'}">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolBlurShape}" Fill="#B0FFFFFF" Stroke="{x:Null}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolBlurShape}" Fill="#B0FFFFFF" Stroke="{x:Null}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                         <ui:Button Click="AddText_Click" Style="{StaticResource RowToolButton}" ToolTip="Text">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolTextShape}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolTextShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                         <ui:Button x:Name="PenToolRowButton" Click="AddPen_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Stift (malen)', 'Pen (draw)'}">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolPenShape}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolPenShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                         <ui:Button Click="AddImage_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Bild (PNG, JPG …)', 'Image (PNG, JPG …)'}">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolImageShape}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolImageShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                         <ui:Button Click="AddSound_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Sound (mp3, wav, Ton aus Videos …)', 'Sound (mp3, wav, audio from videos …)'}">
-                            <Path Width="15" Height="15" Data="{StaticResource ToolSoundShape}" Style="{StaticResource ToolIcon}" />
+                            <Path Data="{StaticResource ToolSoundShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                     </UniformGrid>
                     <TextBlock
