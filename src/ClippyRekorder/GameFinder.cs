@@ -149,6 +149,26 @@ internal static partial class GameFinder
         return new Game(path, name ?? GuessName(path, title), certain, title, ClassOf(window), process);
     }
 
+    /// <summary>
+    /// Füllt das Spiel gerade einen ganzen Monitor? Dann dessen Kennung, im Fenster "". null = etwas anderes ist vorne.
+    /// </summary>
+    public static string? FilledMonitor(Game game)
+    {
+        var window = Win32.GetForegroundWindow();
+        if (window == 0 || !Win32.GetWindowRect(window, out var area))
+        {
+            return null;
+        }
+
+        _ = Win32.GetWindowThreadProcessId(window, out var process);
+        if (process != game.Process && !string.Equals(PathOf(process), game.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return IsFullscreen(window, area) ? Screen.IdOfWindow(window) : "";
+    }
+
     /// <summary>Unter Linux (nur Tests) steht das „Spiel“ in einer Datei: exe, Name, Fenstertitel, Fensterklasse.</summary>
     private static Game? ForTesting()
     {

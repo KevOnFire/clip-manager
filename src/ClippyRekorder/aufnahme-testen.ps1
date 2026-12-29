@@ -256,6 +256,26 @@ Start-Sleep 1
 $datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
 if ($datei) { PruefeClip $datei 'Fenster des Spiels' 10; Remove-Item $datei }
 $spiel.Kill()
+# Windows 10 kann den gelben Rahmen um das Fenster nicht abschalten. Dort kommt ein Spiel im Vollbild vom Monitor (hier nur nachgestellt)
+$env:CLIPPY_TEST_RAHMEN = '1'
+[void] (NeuStarten)
+$env:SDL_RENDER_DRIVER = 'software'
+$spiel = Start-Process "$steam/common/testspiel_ordner/spiel.exe" -PassThru -ArgumentList "-fs $testbild"
+$env:SDL_RENDER_DRIVER = $null
+Start-Sleep 2; NachVorne $spiel
+Pruefe (Warte { (Stand 'recorder') -eq 'capturing' } 40) 'Mit gelbem Rahmen: Spiel im Vollbild wird aufgenommen'
+$text = Get-Content $protokoll -Raw
+Pruefe ($text -match 'sein Bild kommt deshalb von dort' -and $text -notmatch 'Spiel \(Fenster\)') 'Und zwar vom Monitor, ohne Windows Graphics Capture'
+Start-Sleep 13
+$vorher = @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count
+[void] (Frage @{ cmd = 'clip' })
+Pruefe (Warte { @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count -gt $vorher } 15) 'Clip davon gespeichert'
+Start-Sleep 1
+$datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($datei) { PruefeClip $datei 'Spiel vom Monitor' 10; Remove-Item $datei }
+$spiel.Kill()
+$env:CLIPPY_TEST_RAHMEN = $null
+[void] (NeuStarten)
 
 # ---------- 6) Ganzer Bildschirm, kleineres Bild ----------
 Einstellungen 'monitor' 8 -6 30 480
@@ -286,6 +306,7 @@ $schwarz = Start-Process "$Out/browser/firefox.exe" -PassThru -ArgumentList '-fs
 Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm ist schwarz, Versuch mit Windows Graphics Capture' } 25) 'Schwarzer Bildschirm wird bemerkt'
 $schwarz.Kill()
 Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Bild vom Bildschirm ist wieder da' } 15) 'Und das Bild kommt wieder'
+Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm kommt wieder über DXGI' } 40) 'Danach geht es zurück zu DXGI (sonst bleibt der gelbe Rahmen)'
 Start-Sleep 10
 $vorher = @(Get-ChildItem $clips -Filter 'Replay*.mp4').Count
 [void] (Frage @{ cmd = 'clip' })

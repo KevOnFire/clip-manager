@@ -21,6 +21,48 @@ public class PictureGuardTests
     }
 
     [Fact]
+    public void Monitor_GoesBackToDxgiAndProbesLessOften()
+    {
+        var guard = new MonitorGuard(0);
+        guard.Look(true, 0);
+        Assert.True(guard.Look(true, 4000));
+        Assert.False(guard.ShouldProbe(5000));
+        guard.Look(false, 5000);
+        Assert.False(guard.ShouldProbe(6000));
+        Assert.True(guard.ShouldProbe(7000));
+        guard.Probed(false, 13000);
+        Assert.False(guard.ShouldProbe(32000));
+        Assert.True(guard.ShouldProbe(33000));
+        guard.Probed(true, 35000);
+        Assert.Equal(MonitorGuard.Dxgi, guard.Method);
+        Assert.False(guard.ShouldProbe(900000));
+
+        // DXGI ist gleich wieder schwarz: jetzt länger bei WGC bleiben
+        guard.Look(true, 36000);
+        Assert.True(guard.Look(true, 40000));
+        guard.Look(false, 41000);
+        Assert.False(guard.ShouldProbe(60000));
+        Assert.True(guard.ShouldProbe(81000));
+    }
+
+    [Fact]
+    public void Monitor_ChosenWgcStaysUnlessItHasABorder()
+    {
+        var chosen = new MonitorGuard(MonitorGuard.Wgc);
+        chosen.Look(false, 0);
+        Assert.Equal(MonitorGuard.Wgc, chosen.Method);
+        Assert.False(chosen.ShouldProbe(900000));
+
+        var border = new MonitorGuard(MonitorGuard.Wgc, avoidWgc: true);
+        Assert.Equal(MonitorGuard.Dxgi, border.Method);
+        border.Look(true, 0);
+        Assert.False(border.Look(true, 14000));
+        border.Forget(); // Sperrbildschirm
+        Assert.False(border.Look(true, 16000));
+        Assert.True(border.Look(true, 31000));
+    }
+
+    [Fact]
     public void Monitor_ShortBlackDoesNothing()
     {
         var guard = new MonitorGuard(MonitorGuard.Dxgi);
