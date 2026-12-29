@@ -1001,7 +1001,7 @@ public partial class EditorView
         {
             if (_zoomTransformed)
             {
-                Player.RenderTransform = Transform.Identity;
+                VideoPicture.RenderTransform = Transform.Identity;
                 OverlayCanvas.RenderTransform = Transform.Identity;
                 OverlayEditCanvas.RenderTransform = Transform.Identity;
                 VideoFrame.Clip = null;
@@ -1015,7 +1015,7 @@ public partial class EditorView
         var z = view.Clamped().Zoom;
         var matrix = new MatrixTransform(z, 0, 0, z, -left * fw * z, -top * fh * z);
         matrix.Freeze();
-        Player.RenderTransform = matrix;
+        VideoPicture.RenderTransform = matrix;
         OverlayCanvas.RenderTransform = matrix;
         OverlayEditCanvas.RenderTransform = matrix; // Hover-Rahmen passt dann zum gezoomten Objekt
         if (!_zoomTransformed || VideoFrame.Clip is not RectangleGeometry { Rect: var r } || r.Width != fw || r.Height != fh)
