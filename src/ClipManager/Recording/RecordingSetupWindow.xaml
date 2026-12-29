@@ -21,11 +21,6 @@
                 <ResourceDictionary Source="/ClipManager;component/ObsSetup/SetupStyles.xaml" />
                 <ResourceDictionary Source="/ClipManager;component/Recording/ChoiceTile.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="Part" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="15" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Margin" Value="0,8,0,8" />
-            </Style>
         </ResourceDictionary>
     </ui:FluentWindow.Resources>
 
@@ -45,153 +40,15 @@
 
             <ScrollViewer x:Name="Steps" Focusable="False" Margin="0,0,-14,0" Padding="0,0,14,0" VerticalScrollBarVisibility="Auto">
                 <Grid>
-                    <!-- Schritt 1: Bild -->
-                    <StackPanel x:Name="Step0">
-                        <TextBlock Style="{StaticResource StepTitle}" Text="{l:Tr 'Was soll aufgenommen werden?', 'What should be recorded?'}" />
-                        <TextBlock Style="{StaticResource StepHint}" Text="{l:Tr 'Clippy nimmt selbst auf, OBS brauchst du dafür nicht. Du kannst später alles unter Einstellungen → Aufnahme ändern.', 'Clippy records by itself, you don\'t need OBS for that. You can change everything later under Settings → Recording.'}" />
-                        <UniformGrid x:Name="PictureTiles" Margin="0,0,-10,0" Rows="1" />
-                        <TextBlock Style="{StaticResource Part}" Text="{l:Tr 'Qualität', 'Quality'}" />
-                        <UniformGrid x:Name="QualityTiles" Margin="0,0,-10,0" Rows="1" />
-                        <Border x:Name="MonitorRow" Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ComboBox x:Name="MonitorCombo" Width="300" DockPanel.Dock="Right" SelectionChanged="Monitor_Changed" />
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Monitor" />
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ComboBox x:Name="SizeCombo" Width="300" DockPanel.Dock="Right" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Auflösung der Clips', 'Resolution of the clips'}" />
-                                    <TextBlock Style="{StaticResource RowValue}" Text="{l:Tr '1080p reicht für Discord völlig.', '1080p is plenty for Discord.'}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ComboBox x:Name="FpsCombo" Width="300" DockPanel.Dock="Right" />
-                                <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Bilder pro Sekunde', 'Frames per second'}" />
-                            </DockPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <!-- Schritt 2: Ton -->
-                    <StackPanel x:Name="Step1" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource StepTitle}" Text="{l:Tr 'Was soll man hören?', 'What should be heard?'}" />
-                        <TextBlock Style="{StaticResource StepHint}" Text="{l:Tr 'Alles bekommt eine eigene Tonspur. So kannst du beim Schneiden zum Beispiel nur Discord leiser machen oder deine Musik weglassen. Spur 1 ist immer alles zusammen.', 'Everything gets its own audio track. So when cutting you can, for example, turn down only Discord or leave out your music. Track 1 is always everything together.'}" />
-                        <Border Style="{StaticResource Row}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Das Spiel', 'The game'}" />
-                                <TextBlock Style="{StaticResource RowValue}" Text="{l:Tr 'Immer dabei. Clippy nimmt von selbst den Ton von dem Spiel, das gerade läuft.', 'Always included. Clippy automatically takes the audio of the game that\'s running.'}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <StackPanel>
-                                <DockPanel>
-                                    <ComboBox x:Name="MicCombo" Width="380" DockPanel.Dock="Right" SelectionChanged="Mic_Changed" />
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Dein Mikro', 'Your mic'}" />
-                                </DockPanel>
-                                <StackPanel x:Name="MicPanel" Margin="0,12,0,0">
-                                    <recording:LevelBar x:Name="MicLevel" />
-                                    <TextBlock x:Name="MicText" Margin="0,6,0,0" Style="{StaticResource RowValue}" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ui:ToggleSwitch x:Name="DiscordSwitch" Click="Sound_Changed" DockPanel.Dock="Right" AutomationProperties.Name="{l:Tr 'Discord aufnehmen', 'Record Discord'}" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="Discord" />
-                                    <TextBlock x:Name="DiscordText" Style="{StaticResource RowValue}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ui:ToggleSwitch x:Name="MediaSwitch" Click="Sound_Changed" DockPanel.Dock="Right" AutomationProperties.Name="{l:Tr 'Musik und Browser aufnehmen', 'Record music and browser'}" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Musik und Browser', 'Music and browser'}" />
-                                    <TextBlock x:Name="MediaText" Style="{StaticResource RowValue}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <TextBlock Style="{StaticResource Part}" Text="{l:Tr 'Deine Tonspuren', 'Your audio tracks'}" />
-                        <WrapPanel x:Name="TrackPanel" />
-                    </StackPanel>
-
-                    <!-- Schritt 3: Clip -->
-                    <StackPanel x:Name="Step2" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource StepTitle}" Text="{l:Tr 'Clippen', 'Clipping'}" />
-                        <TextBlock Style="{StaticResource StepHint}" Text="{l:Tr 'Clippy merkt sich immer die letzten Sekunden. Passiert etwas Gutes, drückst du die Taste, und genau das ist dein Clip.', 'Clippy always remembers the last few seconds. When something good happens, you press the key, and exactly that is your clip.'}" />
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <recording:HotkeyBox x:Name="HotkeyBox" Width="300" DockPanel.Dock="Right" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Clip-Taste', 'Clip hotkey'}" />
-                                    <TextBlock Style="{StaticResource RowValue}" Text="{l:Tr 'Feld anklicken und Taste drücken. Strg, Shift, Alt und Maustasten gehen auch.', 'Click the field and press a key. Ctrl, Shift, Alt and mouse buttons work too.'}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ComboBox x:Name="LengthCombo" Width="300" DockPanel.Dock="Right" SelectionChanged="Length_Changed" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Clip-Länge', 'Clip length'}" />
-                                    <TextBlock x:Name="LengthText" Style="{StaticResource RowValue}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ui:Button
-                                    Margin="12,0,0,0"
-                                    Click="Folder_Click"
-                                    Content="{l:Tr 'Ändern …', 'Change …'}"
-                                    DockPanel.Dock="Right"
-                                    Icon="{ui:SymbolIcon FolderOpen24}" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Clip-Ordner', 'Clip folder'}" />
-                                    <TextBlock x:Name="FolderText" Style="{StaticResource RowValue}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ui:Button
-                                    Margin="8,0,0,0"
-                                    Click="PlaySound_Click"
-                                    DockPanel.Dock="Right"
-                                    Icon="{ui:SymbolIcon Play24}"
-                                    ToolTip="{l:Tr 'Anhören', 'Listen'}" />
-                                <ComboBox x:Name="SoundCombo" Width="250" DisplayMemberPath="Name" DockPanel.Dock="Right" MaxDropDownHeight="420" SelectionChanged="ClipSound_Changed" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Clip-Ton', 'Clip sound'}" />
-                                    <TextBlock Style="{StaticResource RowValue}" Text="{l:Tr 'Kommt, sobald ein Clip gespeichert ist.', 'Plays as soon as a clip is saved.'}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Row}">
-                            <DockPanel>
-                                <ui:ToggleSwitch x:Name="ToastSwitch" DockPanel.Dock="Right" AutomationProperties.Name="{l:Tr 'Einblendung zeigen', 'Show pop-up'}" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{l:Tr 'Kurze Einblendung im Bild', 'Short pop-up on screen'}" />
-                                    <TextBlock Style="{StaticResource RowValue}" Text="{l:Tr 'Zeigt über dem Spiel, dass der Clip gespeichert ist. Aussehen unter Einstellungen → Einblendung.', 'Shows over the game that the clip was saved. Its look is under Settings → Pop-ups.'}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                    </StackPanel>
+                    <!-- Schritte 1 bis 3 teilt sich das Fenster mit der Einrichtung beim ersten Start -->
+                    <recording:RecordingSetupPanel x:Name="Panel" />
 
                     <!-- Schritt 4: Fertig -->
                     <StackPanel x:Name="Step3" Visibility="Collapsed">
                         <TextBlock x:Name="DoneTitle" Style="{StaticResource StepTitle}" />
                         <TextBlock x:Name="DoneHint" Style="{StaticResource StepHint}" />
                         <Border x:Name="SummaryBox" Style="{StaticResource Row}">
-                            <Grid x:Name="SummaryGrid">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="130" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                            </Grid>
+                            <recording:SummaryRows x:Name="Summary" />
                         </Border>
                         <StackPanel x:Name="TestPanel" Visibility="Collapsed">
                             <Border Style="{StaticResource Row}">

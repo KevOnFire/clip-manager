@@ -105,7 +105,7 @@ public partial class LibraryView : UserControl
     public async Task RefreshAsync(bool onlyIfChanged = false)
     {
         var version = ++_refreshVersion;
-        var folders = App.Settings.ClipFolders.ToList();
+        var folders = Folders;
         UpdateWatchers(folders);
 
         if (folders.Count == 0)
@@ -268,12 +268,16 @@ public partial class LibraryView : UserControl
         }
     }
 
+    /// <summary>Holt gerade Bilder und Infos für die Kacheln der Seite.</summary>
+    private Task _tileLoad = Task.CompletedTask;
+
     private void ShowPage()
     {
+        var stillLoading = !_tileLoad.IsCompleted;
         _pageCts?.Cancel();
         StopPreviews();
 
-        if (App.Settings.ClipFolders.Count == 0)
+        if (Folders.Count == 0)
         {
             ShowEmpty(Tr("Noch keine Clip-Ordner", "No clip folders yet"), Tr("Füge den Ordner mit deinen Clips hinzu. Noch keine Clips? Dann lass Clippy oder OBS welche aufnehmen.",
                 "Add the folder with your clips. No clips yet? Then let Clippy or OBS record some."));
@@ -300,7 +304,7 @@ public partial class LibraryView : UserControl
         }
 
         var pageClips = LibraryQuery.Page(_filtered, _page, PageSize);
-        if (TryReusePage(pageClips))
+        if (TryReusePage(pageClips, stillLoading))
         {
             return;
         }
@@ -372,14 +376,15 @@ public partial class LibraryView : UserControl
 
         var cts = new CancellationTokenSource();
         _pageCts = cts;
-        _ = LoadTilesAsync(tiles, cts.Token);
+        _tileLoad = LoadTilesAsync(tiles, cts.Token);
     }
 
     /// <summary>
     /// Zeigt die Seite dieselben Clips wie schon (z.B. zurück aus dem Editor, Neu-Einlesen ohne Änderung), werden nur
     /// Stern, Schere, „NEU“ usw. aufgefrischt, statt alle Kacheln samt Bildern neu zu bauen. Das spart das Ruckeln.
     /// </summary>
-    private bool TryReusePage(IReadOnlyList<ClipFile> pageClips)
+    /// <param name="stillLoading">Bilder und Infos kamen gerade noch und wurden eben abgebrochen: den Rest nochmal holen.</param>
+    private bool TryReusePage(IReadOnlyList<ClipFile> pageClips, bool stillLoading)
     {
         var current = PageTiles;
         if (current.Count == 0 || current.Count != pageClips.Count || TileScroller.Visibility != Visibility.Visible)
@@ -415,12 +420,12 @@ public partial class LibraryView : UserControl
 
         // Schnitte geändert (z. B. im Editor den Anfang verschoben): Vorschaubild vom neuen Anfang holen
         var changed = current.Where(t => !t.KeptRanges.SequenceEqual(KeptOf(t.Clip, t.Info?.Duration))).ToList();
-        if (changed.Count > 0)
+        if (changed.Count > 0 || stillLoading)
         {
             _pageCts?.Cancel();
             var cts = new CancellationTokenSource();
             _pageCts = cts;
-            _ = LoadTilesAsync(current, cts.Token);
+            _tileLoad = LoadTilesAsync(current, cts.Token);
         }
 
         // Clip, aus dem man zurückkommt: kurz aufleuchten lassen und ins Bild holen

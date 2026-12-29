@@ -382,6 +382,7 @@
                                         ToolTip="{Binding MetaToolTip}" />
                                 </StackPanel>
                                 <Button
+                                    x:Name="StarButton"
                                     Grid.Column="2"
                                     Width="30"
                                     Height="30"
@@ -887,6 +888,13 @@
                             Style="{StaticResource GlassIconButton}"
                             ToolTip="{l:Tr 'Ordner hinzufügen', 'Add folder'}">
                             <ui:SymbolIcon FontSize="18" Symbol="FolderAdd24" />
+                        </Button>
+                        <Button
+                            x:Name="HelpButton"
+                            Click="Help_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="{l:Tr 'Anleitung (F1)', 'Guide (F1)'}">
+                            <ui:SymbolIcon FontSize="18" Symbol="QuestionCircle24" />
                         </Button>
                         <Button
                             Click="Settings_Click"

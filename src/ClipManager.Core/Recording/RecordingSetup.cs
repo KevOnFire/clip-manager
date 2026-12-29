@@ -12,8 +12,8 @@ public sealed record RecordingSetup
 {
     private static readonly ObsApp DiscordApp = new("Discord", "Discord.exe");
 
-    /// <summary>Siehe <see cref="RecordingPicture"/>.</summary>
-    public string Picture { get; init; } = RecordingPicture.Game;
+    /// <summary>Siehe <see cref="RecordingPicture"/>. Vorgeschlagen wird der ganze Desktop (Kev, 29.12.2026).</summary>
+    public string Picture { get; init; } = RecordingPicture.Monitor;
 
     /// <summary>Leer = Hauptmonitor.</summary>
     public string MonitorId { get; init; } = "";

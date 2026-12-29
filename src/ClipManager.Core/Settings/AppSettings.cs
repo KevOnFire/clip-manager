@@ -334,6 +334,22 @@ public sealed class AppSettings
         return true;
     }
 
+    /// <summary>
+    /// Einrichtung beim ersten Start: true = steht noch aus (bleibt so, bis man sie abschließt oder überspringt), false = erledigt oder schon
+    /// länger dabei. Null = noch nicht entschieden, siehe <see cref="DecideWelcome"/>.
+    /// </summary>
+    public bool? WelcomePending { get; set; }
+
+    /// <summary>Die Tour bis zum Ende angesehen.</summary>
+    public bool TourSeen { get; set; }
+
+    /// <summary>Beim Start: Soll die Einrichtung kommen? Nur für Leute, die Clippy noch nie benutzt haben.</summary>
+    public bool DecideWelcome()
+    {
+        WelcomePending ??= ClipFolders.Count == 0 && ObsSetup is null && OwnRecording is null && LastRunVersion is null;
+        return WelcomePending.Value;
+    }
+
     public static Dictionary<DiscordTier, int> DefaultLimits() => new()
     {
         [DiscordTier.Free] = 20,

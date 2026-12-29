@@ -33,9 +33,14 @@ public partial class MainWindow : FluentWindow
             Dispatcher.BeginInvoke(_settings.StartRecording, System.Windows.Threading.DispatcherPriority.Background);
         };
         _settings.MarkAllSeenRequested += (_, _) => _library.MarkAllSeen();
-        FirstLoad = ShowLibrary();
+        FirstLoad = App.Settings.WelcomePending == true ? Task.CompletedTask : ShowLibrary();
         ApplySavedBounds();
         ApplyTheme();
+        if (App.Settings.WelcomePending == true)
+        {
+            ShowWelcome();
+        }
+
         Loaded += async (_, _) =>
         {
             await ShowWhatsNewAsync();
@@ -410,6 +415,10 @@ public partial class MainWindow : FluentWindow
             // Zuerst merken, damit der Dialog nicht bei jedem Start kommt
             App.Settings.LastRunVersion = current.ToString(3);
             App.SaveSettings();
+            if (App.Settings.WelcomePending == true)
+            {
+                return; // Ganz neu hier: Da ist alles neu
+            }
 
             var releases = await AppUpdater.GetReleasesAsync();
             var entries = Changelog.Between(releases, last, current, App.Settings.BetaUpdates);
@@ -881,14 +890,15 @@ public partial class MainWindow : FluentWindow
         var inEditor = _editor != null && ReferenceEquals(PageHost.Content, _editor);
         var inLibrary = ReferenceEquals(PageHost.Content, _library);
         var inSettings = ReferenceEquals(PageHost.Content, _settings);
+        var inWelcome = PageHost.Content is Welcome.WelcomeView;
         NavBar.Visibility = inSettings ? Visibility.Visible : Visibility.Collapsed;
         TitleLogo.Visibility = inEditor ? Visibility.Visible : Visibility.Collapsed;
         PlaceStatus(inLibrary ? _library.StatusHost : NavStatusHost);
         var fullscreen = _editor?.IsFullscreen == true && inEditor;
-        PageHost.Margin = fullscreen || inEditor ? new Thickness(0) : inSettings ? new Thickness(16, 0, 16, 16) : new Thickness(16, 4, 16, 16);
+        PageHost.Margin = fullscreen || inEditor || inWelcome ? new Thickness(0) : inSettings ? new Thickness(16, 0, 16, 16) : new Thickness(16, 4, 16, 16);
 
         // Wechsel zwischen Bibliothek, Editor und Einstellungen: neue Seite weich einblenden
-        var kind = inEditor ? 1 : inLibrary ? 2 : inSettings ? 3 : 0;
+        var kind = inEditor ? 1 : inLibrary ? 2 : inSettings ? 3 : inWelcome ? 4 : 0;
         if (kind != _pageKind)
         {
             var first = _pageKind == 0;
@@ -900,7 +910,7 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    /// <summary>Welche Seite zuletzt zu sehen war (1 Editor, 2 Bibliothek, 3 Einstellungen), für das Einblenden.</summary>
+    /// <summary>Welche Seite zuletzt zu sehen war (1 Editor, 2 Bibliothek, 3 Einstellungen, 4 Einrichtung), für das Einblenden.</summary>
     private int _pageKind;
 
     /// <summary>Hängt die Status-Anzeigen (Game-Audio, Speicher, Update, Version) in <paramref name="host"/> um.</summary>
@@ -921,6 +931,11 @@ public partial class MainWindow : FluentWindow
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (HandleGuideKey(e))
+        {
+            return;
+        }
+
         if (_editor != null && ReferenceEquals(PageHost.Content, _editor))
         {
             _editor.HandleKey(e);
