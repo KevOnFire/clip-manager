@@ -14,6 +14,7 @@ public partial class EditorView
 
     private TempoVideo? _tempoVideo;
     private bool _tempoVideoFailed;
+    private bool _toldOldTempo;
 
     // So lange braucht der Windows-Player nach Play, bis das Bild läuft (Sekunden), wird aus den letzten Starts gelernt.
     private double _playerStartDelay = 0.1;
@@ -27,6 +28,12 @@ public partial class EditorView
         if (_timeline == null || _reopening || !UsesTempoVideo)
         {
             StopTempoVideo(hide: true);
+            if (!_toldOldTempo && !_reopening && TempoInPreview && _timeline is { Speeds.Count: > 0 })
+            {
+                _toldOldTempo = true;
+                Log.Info($"Zeitlupen-Vorschau nur über den Windows-Player (Spuren {_timeline.Tracks.Count}, Ton bereit: {_audio != null}, FFmpeg-Bilder fehlgeschlagen: {_tempoVideoFailed})");
+            }
+
             return false;
         }
 

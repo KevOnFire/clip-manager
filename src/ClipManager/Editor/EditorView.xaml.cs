@@ -772,7 +772,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
     private async Task LoadTrackAudioAsync()
     {
         var ffmpeg = App.LocateFfmpeg();
-        if (ffmpeg == null || _timeline == null || _timeline.Tracks.Count == 0)
+        if (ffmpeg == null || _timeline == null)
         {
             return;
         }
@@ -780,7 +780,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
         try
         {
             var timeline = _timeline;
-            var wavs = await App.AudioTracks.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, timeline.Tracks.Count, _loadCts.Token);
+            // Ohne Tonspuren läuft Stille mit: Sie gibt den Takt für Zeitlupe und Zeitraffer vor, sonst bliebe nur SpeedRatio
+            var wavs = timeline.Tracks.Count == 0 ? [] : await App.AudioTracks.GetOrCreateAsync(ffmpeg.Ffmpeg, _clip, timeline.Tracks.Count, _loadCts.Token);
             if (wavs == null || !IsLoaded || _clipReleased)
             {
                 return;

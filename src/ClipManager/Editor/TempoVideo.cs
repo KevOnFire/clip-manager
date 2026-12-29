@@ -44,6 +44,13 @@ internal sealed class TempoVideo
     private double _shownTime;
     private long? _lagSince;
 
+    // Fürs Protokoll: wie es gelaufen ist
+    private int _shownCount;
+    private double _worstLag;
+    private long? _playedSince;
+    private double _playedUntil;
+    private bool _toldMissing;
+
     public TempoVideo(
         Image target,
         FfmpegPaths ffmpeg,
@@ -96,6 +103,11 @@ internal sealed class TempoVideo
         }
 
         _stopped = true;
+        if (_playedSince is not null)
+        {
+            Log.Info($"Zeitlupen-Vorschau {Start:0.0}–{End:0.0} s, gespielt bis {_playedUntil:0.0} s: {_run.Width}×{_run.Height}, {_run.Fps:0}/s, erstes Bild {_run.FirstMs} ms, {_shownCount} gezeigt, höchstens {_worstLag:0.00} s hinterher, Player {Tries}×");
+        }
+
         CompositionTarget.Rendering -= OnRendering;
         _run.Cts.Cancel();
         _next?.Cts.Cancel();
@@ -210,6 +222,14 @@ internal sealed class TempoVideo
             return;
         }
 
+        _playedSince ??= Stopwatch.GetTimestamp();
+        _playedUntil = at;
+        if (!_toldMissing && !Shown && Stopwatch.GetElapsedTime(_playedSince.Value).TotalSeconds > 2)
+        {
+            _toldMissing = true;
+            Log.Info($"Zeitlupen-Vorschau: nach 2 s noch kein Bild zu sehen (erstes Bild {_run.FirstMs} ms, 0 = keins)");
+        }
+
         if (_next is { } smaller && (smaller.Failed || smaller.Frames.Reader.TryPeek(out var first) && first.Time <= at + 0.001))
         {
             if (smaller.Failed)
@@ -238,6 +258,7 @@ internal sealed class TempoVideo
         if (due != null)
         {
             Show(run, due);
+            _shownCount++;
             run.Free.Add(due);
         }
 
@@ -285,6 +306,8 @@ internal sealed class TempoVideo
         {
             _shownTime = time;
         }
+
+        _worstLag = Math.Max(_worstLag, Shown && !(run.Frames.Reader.TryPeek(out var coming) && coming.Time > at) ? at - _shownTime : 0);
 
         // Liegt ein späteres Bild bereit, ist das gezeigte noch das richtige
         if (at - _shownTime < MaxLag || run.Frames.Reader.TryPeek(out var ahead) && ahead.Time > at)
