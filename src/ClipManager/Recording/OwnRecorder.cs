@@ -102,6 +102,11 @@ internal static class OwnRecorder
     /// <param name="toast">Clip-Einblendung an oder aus, null = wie zuletzt.</param>
     public static void TurnOn(string? clipSound, int? clipSoundVolume, bool? toast = null)
     {
+        if (!IsOn)
+        {
+            ForgetPause();
+        }
+
         ToastMini.Change(c =>
         {
             c.Recording = true;
@@ -114,6 +119,19 @@ internal static class OwnRecorder
         _isOn = true;
         Log.Info("Aufnahme: Clippy nimmt selbst auf");
         Switched?.Invoke();
+    }
+
+    /// <summary>Eine Pause überlebt Neustarts (die Aufnahme legt dafür diese Datei an). Wer sie neu einschaltet, will aber aufnehmen.</summary>
+    private static void ForgetPause()
+    {
+        try
+        {
+            File.Delete(Path.Combine(DataFolder, "aufnahme-pause.txt"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Alte Pause der Aufnahme vergessen", ex);
+        }
     }
 
     /// <summary>Wieder OBS. Die Einstellungen bleiben, für den Fall, dass man zurückkommt.</summary>
