@@ -24,7 +24,7 @@ public class RecordingSetupTests
         Assert.Equal(config.Sources.Count, config.Sources.Select(s => s.Key).Distinct().Count());
         Assert.Equal((1920, 1080, 0, 60), (config.Video.OutputWidth, config.Video.OutputHeight, config.Video.BaseHeight, config.Video.FpsNum));
         Assert.Equal((30, @"D:\Clips", "OBS_KEY_F9"), (config.Clip.Seconds, config.Clip.Folder, config.Hotkeys.Clip!.Key));
-        Assert.Equal(RecordingPicture.Game, config.Video.Source);
+        Assert.Equal(RecordingPicture.Monitor, config.Video.Source);
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using ClipManager.Core;
+using ClipManager.Core.Guide;
 using ClipManager.Core.Library;
 using ClipManager.Core.Media;
 using ClipManager.Core.Recording;
@@ -133,6 +134,9 @@ public partial class App : Application
             return "#3DA5FF";
         }
     }
+
+    /// <summary>Beispiel-Clip, an dem die Tour üben lässt.</summary>
+    public static SampleClip Sample { get; private set; } = null!;
 
     public static void SaveSettings() => SettingsStore.Save(Settings);
 
@@ -442,12 +446,15 @@ public partial class App : Application
                 Settings.NewClipsSince = DateTime.UtcNow;
                 SaveSettings();
             }
-            if (Settings.DecideRecorder())
+            var newUser = Settings.WelcomePending is null && Settings.DecideWelcome();
+            if (Settings.DecideRecorder() || newUser)
             {
                 SaveSettings();
             }
 
             (Db, var damagedLibrary) = LibraryDb.OpenOrStartOver(Path.Combine(DataFolder, "library.db"), DateTime.Now);
+            Sample = new SampleClip(Path.Combine(AppDirectory, "Assets", "beispiel.mp4"), Path.Combine(localDir, "Beispiel"), Db);
+            Sample.Remove(); // falls Clippy mitten in der Tour zuging
             var damagedRecording = RecordingConfig.PutAsideIfDamaged(RecordingConfig.DefaultPath, DateTime.Now);
 
             await Step(Tr("Zwischenspeicher vorbereiten …", "Preparing cache …"), 25);

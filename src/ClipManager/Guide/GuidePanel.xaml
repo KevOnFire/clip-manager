@@ -1,0 +1,79 @@
+<UserControl
+    x:Class="ClipManager.Guide.GuidePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="clr-namespace:ClipManager"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Focusable="False">
+    <Grid>
+        <!-- Klick daneben macht zu -->
+        <Border Background="#8C06060A" MouseLeftButtonDown="Outside_MouseLeftButtonDown" />
+        <Border
+            x:Name="Sheet"
+            Width="800"
+            Margin="16,0,0,0"
+            HorizontalAlignment="Right"
+            Background="#FF1C1C21"
+            BorderBrush="{DynamicResource AccentLineBrush}"
+            BorderThickness="1,1,0,0"
+            CornerRadius="16,0,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="262" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel Grid.ColumnSpan="2" Margin="20,16,16,14">
+                    <ui:Button
+                        Padding="8"
+                        Click="Close_Click"
+                        DockPanel.Dock="Right"
+                        Icon="{ui:SymbolIcon Dismiss24}"
+                        ToolTip="{l:Tr 'Schließen (Esc)', 'Close (Esc)'}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Left"
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        Text="{l:Tr 'Anleitung', 'Guide'}" />
+                    <ui:TextBox
+                        x:Name="SearchBox"
+                        Margin="24,0,14,0"
+                        Icon="{ui:SymbolIcon Search24}"
+                        PlaceholderText="{l:Tr 'Was möchtest du machen?', 'What would you like to do?'}"
+                        TextChanged="SearchBox_TextChanged" />
+                </DockPanel>
+                <ListBox
+                    x:Name="Topics"
+                    FocusVisualStyle="{x:Null}"
+                    Grid.Row="1"
+                    Margin="14,0,0,14"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    SelectionChanged="Topics_SelectionChanged" />
+                <TextBlock
+                    x:Name="NoHits"
+                    Grid.Row="1"
+                    Margin="28,8,8,0"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    Text="{l:Tr 'Dazu steht hier nichts. Frag gern unter Einstellungen → Feedback.', 'There\'s nothing about that here. Feel free to ask under Settings → Feedback.'}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <ScrollViewer
+                    x:Name="Page"
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Padding="22,4,24,24"
+                    Focusable="False"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="Content1" />
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

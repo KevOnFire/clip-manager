@@ -789,7 +789,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
             // Genug Spitzen-Werte, damit die Wellenform auch reingezoomt (Strg + Mausrad) noch fein ist.
             var buckets = (int)Math.Clamp(timeline.Duration.TotalSeconds * 400, 4000, 400_000);
-            var peaks = await Task.Run(() => wavs.Select(w => (float[]?)Waveform.ReadPeaks(w, buckets)).ToList());
+            var sample = ClipPath == App.Sample.Path; // seine stummen Spuren haben gemalte Wellenformen
+            var peaks = await Task.Run(() => wavs.Select((w, i) => (float[]?)((sample ? Core.Guide.SampleClip.SilentPeaks(i, buckets) : null) ?? Waveform.ReadPeaks(w, buckets))).ToList());
             if (!IsLoaded || _clipReleased)
             {
                 return;
@@ -1834,7 +1835,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
     private async void TrackName_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount != 2 || (sender as FrameworkElement)?.DataContext is not TrackRowViewModel row)
+        // Nicht in der Tour: Der Name gilt für alle Clips
+        if (e.ClickCount != 2 || ClipPath == App.Sample.Path || (sender as FrameworkElement)?.DataContext is not TrackRowViewModel row)
         {
             return;
         }

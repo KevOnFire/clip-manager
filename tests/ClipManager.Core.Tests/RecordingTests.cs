@@ -15,7 +15,7 @@ public class RecordingTests
     {
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, "neu", RecordingConfig.FileName);
-        var config = new RecordingSetup { Folder = @"F:\Clips" }.Apply(null, (1920, 1080), [ObsSetupPlan.Spotify]);
+        var config = new RecordingSetup { Picture = RecordingPicture.Game, Folder = @"F:\Clips" }.Apply(null, (1920, 1080), [ObsSetupPlan.Spotify]);
         config.NotGames.Add("blender.exe");
         config.Sources[1].Filters.Add(new RecordingFilter { Name = "Limiter", Id = "limiter_filter", Settings = new JsonObject { ["threshold"] = -6.0 } });
         config.Save(path);

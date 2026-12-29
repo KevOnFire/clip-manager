@@ -168,6 +168,13 @@
                 Focusable="False"
                 Icon="{ui:SymbolIcon ArrowLeft24}"
                 ToolTip="{l:Tr 'Zurück zur Bibliothek (Schnitte sind schon gemerkt)', 'Back to the library (cuts are already saved)'}" />
+            <ui:Button
+                Padding="8"
+                Click="Help_Click"
+                DockPanel.Dock="Right"
+                Focusable="False"
+                Icon="{ui:SymbolIcon QuestionCircle24}"
+                ToolTip="{l:Tr 'Anleitung (F1)', 'Guide (F1)'}" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <ui:Button
                     x:Name="DeleteClipButton"

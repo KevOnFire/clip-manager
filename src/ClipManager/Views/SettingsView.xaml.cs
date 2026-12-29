@@ -1381,15 +1381,8 @@ public partial class SettingsView : UserControl
 
     private Button AccentSwatch(string hex, bool selected)
     {
-        var swatch = new Button
-        {
-            Width = 36,
-            Height = 36,
-            Margin = new Thickness(0, 0, 8, 8),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            ToolTip = Tr($"{hex} (Rechtsklick: entfernen)", $"{hex} (right-click: remove)"),
-            Template = RoundSwatchTemplate(ToBrush(hex), selected),
-        };
+        var swatch = AccentDot(hex, selected);
+        swatch.ToolTip = Tr($"{hex} (Rechtsklick: entfernen)", $"{hex} (right-click: remove)");
         swatch.Click += (_, _) => SetAccent(hex);
 
         // Rechtsklick = aus der Auswahl entfernen (wie bei den Kategorien)
@@ -1426,6 +1419,17 @@ public partial class SettingsView : UserControl
         App.Settings.AccentColor = value;
         ThemeChanged(saveNow: true);
     }
+
+    /// <summary>Runder Farbknopf ohne Aufgabe (auch für die Einrichtung beim ersten Start).</summary>
+    internal static Button AccentDot(string hex, bool selected) => new()
+    {
+        Width = 36,
+        Height = 36,
+        Margin = new Thickness(0, 0, 8, 8),
+        Cursor = System.Windows.Input.Cursors.Hand,
+        ToolTip = hex,
+        Template = RoundSwatchTemplate(ToBrush(hex), selected),
+    };
 
     /// <summary>Runder Farbknopf; gewählt = weißer Ring mit Abstand.</summary>
     private static ControlTemplate RoundSwatchTemplate(System.Windows.Media.Brush brush, bool selected)
@@ -1832,99 +1836,11 @@ public partial class SettingsView : UserControl
         }
     }
 
-    /// <summary>Eigenes Profil + eigene Szenensammlung aus OBS übernehmen, statt Clippys Profil anzulegen.</summary>
     private async void ObsImport_Click(object sender, RoutedEventArgs e)
     {
-        var root = ObsConfigWriter.DefaultConfigRoot;
-        var profiles = ObsConfigReader.ListProfiles(root);
-        var collections = ObsConfigReader.ListSceneCollections(root);
-        if (profiles.Count == 0 || collections.Count == 0)
+        if (await ObsImportDialog.RunAsync())
         {
-            await new Wpf.Ui.Controls.MessageBox
-            {
-                Title = Tr("Aus OBS einlesen", "Read from OBS"),
-                Content = Tr("In OBS wurde kein Profil oder keine Szenensammlung gefunden. Starte OBS einmal, oder lass Clippy OBS einrichten.",
-                    "No profile or scene collection was found in OBS. Start OBS once, or let Clippy set up OBS."),
-                CloseButtonText = "OK",
-            }.ShowDialogAsync();
-            return;
-        }
-
-        // Vorauswahl: was gerade gemerkt ist, sonst was OBS gerade benutzt
-        var saved = App.Settings.ObsSetup;
-        var (curProfile, curScenes) = ObsConfigReader.CurrentSelection(root);
-        var profileId = saved?.IsImported == true ? saved.ProfileDir : curProfile;
-        var scenesId = saved?.IsImported == true ? saved.SceneCollectionFile : curScenes;
-
-        var panel = new StackPanel { Width = 380 };
-        panel.Children.Add(new TextBlock
-        {
-            Text = Tr("Clippy liest deine Einstellungen aus OBS und zeigt sie hier an. Die Spur-Namen kommen in Clippys Tonspuren, der Aufnahme-Ordner in die Clip-Ordner. In OBS selbst ändert sich nichts.",
-                "Clippy reads your settings from OBS and shows them here. The track names go into Clippy's audio tracks, the recording folder into " +
-                "the clip folders. Nothing changes in OBS itself."),
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.75,
-            Margin = new Thickness(0, 0, 0, 14),
-        });
-        panel.Children.Add(new TextBlock { Text = Tr("Profil", "Profile"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
-        var profileCombo = new ComboBox { ItemsSource = profiles, Margin = new Thickness(0, 0, 0, 12) };
-        profileCombo.SelectedItem = profiles.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(p.Name, profileId, StringComparison.OrdinalIgnoreCase)) ?? profiles[0];
-        panel.Children.Add(profileCombo);
-        panel.Children.Add(new TextBlock { Text = Tr("Szenensammlung", "Scene collection"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
-        var scenesCombo = new ComboBox { ItemsSource = collections };
-        scenesCombo.SelectedItem = collections.FirstOrDefault(c => string.Equals(c.Id, scenesId, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(c.Name, scenesId, StringComparison.OrdinalIgnoreCase)) ?? collections[0];
-        panel.Children.Add(scenesCombo);
-
-        var result = await new Wpf.Ui.Controls.MessageBox
-        {
-            Title = Tr("Aus OBS einlesen", "Read from OBS"),
-            Content = panel,
-            PrimaryButtonText = Tr("Einlesen", "Read"),
-            CloseButtonText = Tr("Abbrechen", "Cancel"),
-        }.ShowDialogAsync();
-        if (result != Wpf.Ui.Controls.MessageBoxResult.Primary
-            || profileCombo.SelectedItem is not ObsConfigReader.Entry profile
-            || scenesCombo.SelectedItem is not ObsConfigReader.Entry scenes)
-        {
-            return;
-        }
-
-        try
-        {
-            var obs = ObsInstall.Find();
-            var start = saved ?? new ObsSetupOptions
-            {
-                ObsMajorVersion = obs?.MajorVersion ?? 31,
-                AutostartWithWindows = ObsInstall.IsAutostartEnabled || ObsInstall.TaskExists(),
-                StartInTray = obs is not null && ObsConfigWriter.IsTrayEnabled(root, obs.MajorVersion),
-                RunAsAdmin = ObsInstall.TaskExists(),
-            };
-            var imported = ObsConfigReader.Import(root, profile.Id, scenes.Id, start);
-            if (imported is null)
-            {
-                return;
-            }
-
-            if (imported.ImportedTracks is { Count: > 0 } tracks)
-            {
-                ObsSetupPlan.ApplyToClippy(App.Settings, tracks, imported.ClipFolder);
-            }
-            else if (!string.IsNullOrWhiteSpace(imported.ClipFolder))
-            {
-                App.Settings.AddClipFolder(imported.ClipFolder);
-            }
-
-            App.Settings.ObsSetup = imported;
-            App.Settings.RecordWithObs = true;
-            App.SaveSettings();
-            Log.Info("OBS eingelesen");
             Refresh();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("OBS einlesen", ex);
         }
     }
 

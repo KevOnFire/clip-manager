@@ -38,6 +38,7 @@
     <Resource Include="Assets\clippy-large.png" />
     <Resource Include="Assets\soggy.jpg" />
     <Resource Include="Assets\schere.cur" />
+    <Resource Include="Assets\beispiel.jpg" />
     <!-- Schriften für Startbildschirme (beide SIL Open Font License) -->
     <Resource Include="Assets\Fonts\Pacifico.ttf" />
     <Resource Include="Assets\Fonts\Anton.ttf" />
@@ -52,6 +53,8 @@
     <None Include="..\..\lizenzen\**\*" Link="lizenzen\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Leichte KI fürs Verfolgen (VitTrack, OpenCV Zoo, Apache 2.0). SAM 2 wird erst bei Bedarf geladen. -->
     <None Update="Ki\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Beispiel-Clip für die Tour, selbst gemacht mit installer/beispiel-erzeugen.py -->
+    <None Update="Assets\beispiel.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets\snitch.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

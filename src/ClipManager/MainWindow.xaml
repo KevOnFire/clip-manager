@@ -111,6 +111,12 @@
                             <ui:SymbolIcon FontSize="18" Symbol="VideoClip24" />
                         </Button>
                         <Button
+                            Click="Help_Click"
+                            Style="{StaticResource GlassIconButton}"
+                            ToolTip="{l:Tr 'Anleitung (F1)', 'Guide (F1)'}">
+                            <ui:SymbolIcon FontSize="18" Symbol="QuestionCircle24" />
+                        </Button>
+                        <Button
                             x:Name="SettingsNav"
                             Click="SettingsNav_Click"
                             Style="{StaticResource GlassIconButtonActive}"
@@ -224,5 +230,8 @@
             FocusVisualStyle="{x:Null}"
             IsTabStop="False"
             Margin="16,4,16,16" />
+
+        <!-- Anleitung und Tour liegen über allem außer der Titelleiste -->
+        <Grid x:Name="GuideLayer" Grid.Row="1" Grid.RowSpan="2" />
     </Grid>
 </ui:FluentWindow>
