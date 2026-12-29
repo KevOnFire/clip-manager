@@ -1,0 +1,295 @@
+<UserControl
+    x:Class="ClipManager.Editor.VoiceCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:editor="clr-namespace:ClipManager.Editor"
+    xmlns:l="clr-namespace:ClipManager"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Width="660"
+    Focusable="False">
+    <UserControl.Resources>
+        <!-- Großer runder Knopf: Mikro, beim Aufnehmen Stopp unter der Maus, danach Abspielen -->
+        <Style x:Key="VoiceButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse Fill="{TemplateBinding Background}" />
+                            <Ellipse x:Name="Light" Fill="#22FFFFFF" Visibility="Collapsed" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Light" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.6" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Border Padding="16,12,16,14" Style="{StaticResource SnapCard}">
+        <StackPanel>
+            <DockPanel>
+                <ui:Button
+                    Click="Close_Click"
+                    DockPanel.Dock="Right"
+                    Icon="{ui:SymbolIcon Dismiss24}"
+                    Style="{StaticResource SnapClose}"
+                    ToolTip="{l:Tr 'Schließen (Esc)', 'Close (Esc)'}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Text="{l:Tr 'Sprachaufnahme', 'Voice recording'}" />
+                <TextBlock
+                    x:Name="InfoText"
+                    Margin="10,1,10,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SnapInfo}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+            </DockPanel>
+
+            <!-- Bühne: Mikro in der Mitte, rutscht beim Aufnehmen nach links und macht Platz für die Balken -->
+            <Grid x:Name="Stage" Height="138">
+                <TextBlock
+                    x:Name="HintText"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Style="{StaticResource SnapInfo}"
+                    Text="{l:Tr 'Klick auf das Mikro und sprich los', 'Click the microphone and start talking'}" />
+                <editor:VoiceBars
+                    x:Name="Bars"
+                    Margin="84,6,82,6"
+                    IsHitTestVisible="False"
+                    Opacity="0" />
+                <editor:VoiceWave
+                    x:Name="Wave"
+                    Height="108"
+                    Margin="80,0,0,0"
+                    Visibility="Collapsed" />
+                <TextBlock
+                    x:Name="CountText"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    FontSize="58"
+                    FontWeight="Bold"
+                    IsHitTestVisible="False"
+                    RenderTransformOrigin="0.5,0.5"
+                    Visibility="Collapsed" />
+                <StackPanel
+                    x:Name="Clock"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Visibility="Collapsed">
+                    <Ellipse
+                        x:Name="ClockDot"
+                        Width="9"
+                        Height="9"
+                        Margin="0,2,7,0"
+                        Fill="#FF4058" />
+                    <TextBlock
+                        x:Name="ClockText"
+                        MinWidth="42"
+                        FontSize="18"
+                        FontWeight="SemiBold"
+                        Text="0:00"
+                        TextAlignment="Right" />
+                </StackPanel>
+                <Grid
+                    x:Name="Mic"
+                    Width="84"
+                    Height="84"
+                    RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="MicScale" />
+                            <TranslateTransform x:Name="MicShift" />
+                        </TransformGroup>
+                    </Grid.RenderTransform>
+                    <Ellipse
+                        x:Name="Ring"
+                        Fill="{DynamicResource AccentButtonBackground}"
+                        IsHitTestVisible="False"
+                        Opacity="0.25"
+                        RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform x:Name="RingScale" />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Button
+                        x:Name="MainButton"
+                        Background="{DynamicResource AccentButtonBackground}"
+                        Click="Main_Click"
+                        MouseEnter="Main_Hover"
+                        MouseLeave="Main_Hover"
+                        Style="{StaticResource VoiceButton}">
+                        <ui:SymbolIcon
+                            x:Name="MainIcon"
+                            Filled="True"
+                            FontSize="38"
+                            Foreground="White"
+                            Symbol="Mic24" />
+                    </Button>
+                </Grid>
+            </Grid>
+
+            <!-- Vor der Aufnahme -->
+            <StackPanel x:Name="StartPanel">
+                <Border
+                    Height="1"
+                    Margin="0,10,0,10"
+                    Background="#3A3A42" />
+                <DockPanel>
+                    <TextBlock VerticalAlignment="Center" Text="{l:Tr 'Mikro', 'Mic'}" />
+                    <ComboBox
+                        x:Name="MicBox"
+                        Width="196"
+                        Margin="8,0,16,0"
+                        DisplayMemberPath="Name"
+                        SelectionChanged="Mic_Changed" />
+                    <CheckBox
+                        x:Name="CountdownCheck"
+                        VerticalAlignment="Center"
+                        Click="Option_Click"
+                        Content="{l:Tr '3, 2, 1 vorher', '3, 2, 1 first'}"
+                        Focusable="False" />
+                    <CheckBox
+                        x:Name="HearCheck"
+                        Margin="14,0,0,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Click="Option_Click"
+                        Content="{l:Tr 'Clip-Ton dabei hören', 'Hear the clip meanwhile'}"
+                        Focusable="False"
+                        ToolTip="{l:Tr 'Nur mit Kopfhörern, sonst nimmt das Mikro den Clip mit auf', 'Only with headphones, otherwise the microphone picks up the clip'}" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- Beim Aufnehmen -->
+            <TextBlock
+                x:Name="RecordingText"
+                Margin="0,8,0,0"
+                HorizontalAlignment="Center"
+                Style="{StaticResource SnapInfo}"
+                Text="{l:Tr 'Der Clip läuft mit. Nochmal auf das Mikro klicken, dann ist die Aufnahme fertig.', 'The clip plays along. Click the microphone again to finish.'}"
+                Visibility="Collapsed" />
+
+            <!-- Danach: anhören und bearbeiten -->
+            <StackPanel x:Name="EditPanel" Visibility="Collapsed">
+                <Border
+                    MinHeight="46"
+                    Margin="0,2,0,10"
+                    Padding="10,7"
+                    Background="#1B1B1F"
+                    CornerRadius="8">
+                    <Grid>
+                        <TextBlock
+                            x:Name="PartHint"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SnapInfo}"
+                            Text="{l:Tr 'Zieh über eine Stelle in der Aufnahme, um sie rauszuschneiden, stumm, leiser oder lauter zu machen.', 'Drag across a part of the recording to cut it out, mute it or make it quieter or louder.'}" />
+                        <DockPanel x:Name="PartPanel" Visibility="Collapsed">
+                            <ui:Button
+                                x:Name="CutButton"
+                                MinWidth="152"
+                                Click="Cut_Click"
+                                Icon="{ui:SymbolIcon Cut24}"
+                                Style="{StaticResource SnapButton}" />
+                            <ui:Button
+                                x:Name="MuteButton"
+                                MinWidth="92"
+                                Margin="6,0,14,0"
+                                Click="Mute_Click"
+                                Style="{StaticResource SnapButton}" />
+                            <TextBlock
+                                x:Name="DbText"
+                                Width="50"
+                                VerticalAlignment="Center"
+                                DockPanel.Dock="Right"
+                                TextAlignment="Right" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource SnapInfo}"
+                                Text="{l:Tr 'lauter', 'louder'}" />
+                            <TextBlock
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SnapInfo}"
+                                Text="{l:Tr 'leiser', 'quieter'}" />
+                            <Slider
+                                x:Name="DbSlider"
+                                VerticalAlignment="Center"
+                                Focusable="False"
+                                IsMoveToPointEnabled="True"
+                                IsSnapToTickEnabled="True"
+                                Maximum="12"
+                                Minimum="-24"
+                                PreviewMouseLeftButtonDown="Db_MouseDown"
+                                TickFrequency="1"
+                                ValueChanged="Db_ValueChanged" />
+                        </DockPanel>
+                    </Grid>
+                </Border>
+                <CheckBox
+                    x:Name="DuckCheck"
+                    Margin="0,0,0,10"
+                    Click="Option_Click"
+                    Content="{l:Tr 'Clip-Ton leiser, solange du sprichst', 'Lower clip audio while you speak'}"
+                    Focusable="False" />
+                <DockPanel>
+                    <ui:Button
+                        x:Name="UndoButton"
+                        Click="Undo_Click"
+                        Content="{l:Tr 'Rückgängig', 'Undo'}"
+                        Icon="{ui:SymbolIcon ArrowUndo24}"
+                        Style="{StaticResource SnapButton}"
+                        ToolTip="{l:Tr '(Strg+Z)', '(Ctrl+Z)'}" />
+                    <ui:Button
+                        x:Name="AgainButton"
+                        Margin="6,0,0,0"
+                        Click="Again_Click"
+                        Content="{l:Tr 'Nochmal aufnehmen', 'Record again'}"
+                        Icon="{ui:SymbolIcon Mic24}"
+                        Style="{StaticResource SnapButton}" />
+                    <ui:Button
+                        x:Name="InsertButton"
+                        MinWidth="110"
+                        Appearance="Primary"
+                        Click="Insert_Click"
+                        DockPanel.Dock="Right"
+                        FontWeight="SemiBold"
+                        Style="{StaticResource SnapButton}" />
+                    <TextBlock
+                        x:Name="LengthText"
+                        Margin="0,0,12,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center" />
+                </DockPanel>
+            </StackPanel>
+
+            <Border
+                x:Name="NoteBox"
+                Margin="0,10,0,0"
+                Padding="10,7"
+                Background="#29FF6B6B"
+                CornerRadius="8"
+                Visibility="Collapsed">
+                <TextBlock
+                    x:Name="NoteText"
+                    FontSize="12.5"
+                    Foreground="#FFC9C4"
+                    TextWrapping="Wrap" />
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

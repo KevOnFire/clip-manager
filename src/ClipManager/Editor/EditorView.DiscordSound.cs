@@ -89,6 +89,7 @@ public partial class EditorView
         SelectZoom(null);
         SelectOverlay(null);
         YieldGif();
+        CloseVoice();
 
         if (!_discordSoundNamed)
         {

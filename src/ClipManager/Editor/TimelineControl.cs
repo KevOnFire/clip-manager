@@ -2583,7 +2583,7 @@ public sealed partial class TimelineControl : FrameworkElement
             var lum = (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255;
             var textBrush = lum > 0.6 && !item.IsSound ? Brushes.Black : Brushes.White;
             var text = new FormattedText(
-                item.IsSound ? $"♪  {item.Label}" : $"{count - i}  {item.Label}",
+                item.IsVoice ? $"🎤  {item.Label}" : item.IsSound ? $"♪  {item.Label}" : $"{count - i}  {item.Label}",
                 CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight,
                 new Typeface(Font.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),

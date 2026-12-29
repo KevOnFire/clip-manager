@@ -76,10 +76,10 @@ public partial class EditorView
         TimelineView.OverlayPressed += (_, id) =>
         {
             SelectOverlay(id);
-            // Sound: Linksklick öffnet die kleine Karte (Kev 13.12.2026, wie beim Zoom)
-            if (id != null && _timeline?.FindOverlay(id) is { IsSound: true })
+            // Sound: Linksklick öffnet die kleine Karte (Kev 13.12.2026, wie beim Zoom), Sprachaufnahme ihre eigene
+            if (id != null && _timeline?.FindOverlay(id) is { IsSound: true } sound)
             {
-                OpenSoundCard(id);
+                OpenSound(sound);
             }
         };
         TimelineView.OverlayMenuRequested += (_, id) => ShowOverlayMenu(id);
@@ -1495,7 +1495,7 @@ public partial class EditorView
             dock.Children.Add(number);
             dock.Children.Add(new TextBlock
             {
-                Text = item.IsSound ? "♪ " + item.Label : item.Label,
+                Text = item.IsVoice ? "🎤 " + item.Label : item.IsSound ? "♪ " + item.Label : item.Label,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1548,9 +1548,9 @@ public partial class EditorView
         }
 
         SelectOverlay(id);
-        if (_timeline.FindOverlay(id) is { IsSound: true })
+        if (_timeline.FindOverlay(id) is { IsSound: true } sound)
         {
-            OpenSoundCard(id);
+            OpenSound(sound);
         }
 
         // SelectOverlay baut die Liste neu, deshalb die neue Zeile suchen
@@ -1649,6 +1649,19 @@ public partial class EditorView
         }
 
         SelectOverlay(id);
+        if (item.IsVoice)
+        {
+            ShowMenu(
+                (Tr("Aufnahme bearbeiten", "Edit recording"), Wpf.Ui.Controls.SymbolRegular.Mic24, () => OpenVoice(item)),
+                (Tr("Lautstärke, Ein-/Ausblenden …", "Volume, fade in/out …"), Wpf.Ui.Controls.SymbolRegular.Speaker224, () => OpenSoundCard(id)),
+                (Tr($"„{item.Label}“ löschen", $"Delete “{item.Label}”"), Wpf.Ui.Controls.SymbolRegular.Delete24, () =>
+                {
+                    _timeline?.SetVoice(item.VoiceId!, []); // alle Balken der Aufnahme
+                    SelectOverlay(null);
+                }));
+            return;
+        }
+
         if (item.IsSound)
         {
             // Sound: nur Bearbeiten (Karte) oder Löschen (Kev 13.12.2026)
@@ -1746,6 +1759,11 @@ public partial class EditorView
             (Tr("Text hier einfügen", "Add text here"), Wpf.Ui.Controls.SymbolRegular.TextT24, () => AddOverlay(OverlayKind.Text, start, end)),
             (Tr("Bild hier einfügen …", "Add image here …"), Wpf.Ui.Controls.SymbolRegular.ImageAdd24, () => AddOverlay(OverlayKind.Image, start, end)),
             (Tr("Sound hier einfügen …", "Add sound here …"), Wpf.Ui.Controls.SymbolRegular.MusicNote224, () => _ = AddSoundAsync(start, end)),
+            (Tr("Stimme ab hier aufnehmen …", "Record voice from here …"), Wpf.Ui.Controls.SymbolRegular.Mic24, () =>
+            {
+                Seek(start);
+                OpenVoice();
+            }),
             (Tr("Ab hier abspielen", "Play from here"), Wpf.Ui.Controls.SymbolRegular.Play24, () =>
             {
                 Seek(start);

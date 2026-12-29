@@ -115,6 +115,7 @@ public partial class EditorView
         // Die anderen Karten sitzen an derselben Stelle.
         SetPlaying(false);
         CloseDiscordSound();
+        CloseVoice();
         HideStillCard();
         SelectZoom(null);
         SelectOverlay(null);

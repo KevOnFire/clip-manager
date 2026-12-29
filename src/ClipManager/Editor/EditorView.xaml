@@ -120,6 +120,7 @@
         <Geometry x:Key="ToolTextShape">M5,5 H19 M12,5 V20</Geometry>
         <Geometry x:Key="ToolPenShape">M3,17 C6,11 9,19 12,14 S17,8 21,10</Geometry>
         <Geometry x:Key="ToolImageShape">M4,5 H20 V19 H4 Z M4,16 L9,11 L13,15 L16,12 L20,16 M15,8.5 A1,1 0 1 1 14.99,8.5</Geometry>
+        <Geometry x:Key="ToolMicShape">M12,2 A3,3 0 0 1 15,5 V11 A3,3 0 0 1 9,11 V5 A3,3 0 0 1 12,2 Z M5,10.5 A7,7 0 0 0 19,10.5 M12,17.5 V21.5 M8.5,21.5 H15.5</Geometry>
         <Geometry x:Key="ToolSoundShape">M9,18 V6 L20,4 V16 M9,18 A2.5,2.5 0 1 1 8.99,18 M20,16 A2.5,2.5 0 1 1 19.99,16</Geometry>
 
         <!-- Runde Knöpfe für die Zeichen-Werkzeuge unten links im Video -->
@@ -524,6 +525,9 @@
                             <Button Click="AddSound_Click" Style="{StaticResource RoundToolButton}" ToolTip="{l:Tr 'Sound (mp3, wav, Ton aus Videos …)', 'Sound (mp3, wav, audio from videos …)'}">
                                 <Path Data="{StaticResource ToolSoundShape}" Style="{StaticResource ToolIcon}" />
                             </Button>
+                            <Button Click="AddVoice_Click" Style="{StaticResource RoundToolButton}" ToolTip="{l:Tr 'Eigene Stimme aufnehmen', 'Record your voice'}">
+                                <Path Data="{StaticResource ToolMicShape}" Style="{StaticResource ToolIcon}" />
+                            </Button>
                         </StackPanel>
                     </Border>
                     <Button
@@ -534,7 +538,7 @@
                         Background="#C0141218"
                         Click="Pencil_Click"
                         Style="{StaticResource RoundToolButton}"
-                        ToolTip="{l:Tr 'Objekte: Box, Kreis, Unschärfe, Text, Bild', 'Objects: box, circle, blur, text, image'}">
+                        ToolTip="{l:Tr 'Objekte: Box, Kreis, Unschärfe, Text, Bild, Sound, eigene Stimme', 'Objects: box, circle, blur, text, image, sound, your voice'}">
                         <Path
                             Width="20"
                             Height="20"
@@ -894,6 +898,9 @@
                         </ui:Button>
                         <ui:Button Click="AddSound_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Sound (mp3, wav, Ton aus Videos …)', 'Sound (mp3, wav, audio from videos …)'}">
                             <Path Data="{StaticResource ToolSoundShape}" Style="{StaticResource ToolIcon}" />
+                        </ui:Button>
+                        <ui:Button Click="AddVoice_Click" Style="{StaticResource RowToolButton}" ToolTip="{l:Tr 'Eigene Stimme aufnehmen', 'Record your voice'}">
+                            <Path Data="{StaticResource ToolMicShape}" Style="{StaticResource ToolIcon}" />
                         </ui:Button>
                     </UniformGrid>
                     <TextBlock
@@ -1896,6 +1903,8 @@
             <editor:GifCard x:Name="GifPanel" Visibility="Collapsed" />
             <!-- Discord-Sound aus einer Tonspur: Karte zum grünen Bereich (EditorView.DiscordSound.cs) -->
             <editor:DiscordSoundCard x:Name="DiscordSoundPanel" Visibility="Collapsed" />
+            <!-- Eigene Stimme aufnehmen (EditorView.Voice.cs) -->
+            <editor:VoiceCard x:Name="VoicePanel" Visibility="Collapsed" />
         </Canvas>
     </Grid>
 </UserControl>

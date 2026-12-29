@@ -80,6 +80,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         InitStills();
         InitGif();
         InitDiscordSound();
+        InitVoice();
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _saveTimer.Tick += (_, _) => FlushEdits();
 
@@ -803,8 +804,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 return;
             }
 
-            audio.Volume = (float)VolumeSlider.Value;
             _audio = audio;
+            ApplyPreviewVolume();
             _effects?.Attach(audio);
 
             // Ab jetzt kommt der Ton aus den Spuren, der Windows-Player bleibt stumm.
@@ -1094,6 +1095,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         if (playing)
         {
             StopDiscordSound();
+            StopVoiceListening(); // startet „Anhören“ den Clip selbst, läuft es hier noch nicht
             // Beim Abspielen das Ergebnis zeigen, nicht den Rahmen zum Bearbeiten.
             StopZoomEditing();
         }
@@ -1369,6 +1371,11 @@ public partial class EditorView : System.Windows.Controls.UserControl
             return;
         }
 
+        if (HandleVoiceKey(e))
+        {
+            return;
+        }
+
         if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase)
         {
             return;
@@ -1550,6 +1557,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         GifButton.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         UpdateGifVisibility();
         UpdateDiscordSoundVisibility();
+        UpdateVoiceVisibility();
         PositionStillCard();
         FullscreenRequested?.Invoke(this, on);
     }
@@ -1641,15 +1649,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (Player != null)
-        {
-            Player.Volume = e.NewValue;
-        }
-
-        if (_audio != null)
-        {
-            _audio.Volume = (float)e.NewValue;
-        }
+        ApplyPreviewVolume();
 
         // Gilt für alle Clips; gespeichert wird beim Schließen des Editors.
         if (IsLoaded)
@@ -2038,6 +2038,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         _stillCts?.Cancel();
         _gifCts?.Cancel();
         ForgetDiscordSound();
+        EndVoice();
         WatchMonitor(false);
         SetFullscreen(false);
         if (_timeline != null)

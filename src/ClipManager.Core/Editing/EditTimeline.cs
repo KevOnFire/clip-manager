@@ -119,6 +119,29 @@ public sealed class EditTimeline
         return copy;
     }
 
+    /// <summary>
+    /// Legt eine Sprachaufnahme in den Clip, ein Rückgängig-Schritt. Balken, die es von dieser Aufnahme schon gibt, werden ersetzt.
+    /// Gibt die gespeicherten Balken zurück.
+    /// </summary>
+    public IReadOnlyList<OverlayItem> SetVoice(string voiceId, IReadOnlyList<OverlayItem> items)
+    {
+        var copies = items.Select(item =>
+        {
+            var copy = item.Clone();
+            copy.VoiceId = voiceId;
+            copy.Normalize(Duration.TotalSeconds);
+            SoundTiming.Fit(copy, _speeds, Duration.TotalSeconds);
+            return copy;
+        }).ToList();
+        Mutate(() =>
+        {
+            _overlays.RemoveAll(o => o.VoiceId == voiceId);
+            _overlays.AddRange(copies);
+            Renumber();
+        });
+        return copies;
+    }
+
     public bool RemoveOverlay(string id)
     {
         var index = _overlays.FindIndex(o => o.Id == id);
