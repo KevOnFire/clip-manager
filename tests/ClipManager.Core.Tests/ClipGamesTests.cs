@@ -96,6 +96,29 @@ public class ClipGamesTests
         Assert.Equal(3, LibraryQuery.Apply(all, new LibraryFilter(), none, durations, games: manual).Count);
     }
 
+    private static readonly GameEntry[] Assignable =
+        new[] { "ELDEN RING", "Eden", "Dead Cells", "Counter Strike 2", "Garden of Eden", "Eden Crafters" }
+            .Select(n => new GameEntry(ClipGames.Key(n), n, 1)).ToArray();
+
+    [Fact]
+    public void Find_OhneSuche_AlleNachName() =>
+        Assert.Equal(new[] { "Counter Strike 2", "Dead Cells", "Eden", "Eden Crafters", "ELDEN RING", "Garden of Eden" },
+            ClipGames.Find(Assignable, " ").Select(g => g.Name));
+
+    [Fact]
+    public void Find_GenauerNameZuerst_DannAnfang() =>
+        Assert.Equal(new[] { "Eden", "Eden Crafters", "Garden of Eden" }, ClipGames.Find(Assignable, "eden").Select(g => g.Name));
+
+    [Theory]
+    [InlineData(" Valorant ", "Valorant")]
+    [InlineData("counter-strike 2", null)]
+    [InlineData("Counter", "Counter")]
+    [InlineData("  ", null)]
+    [InlineData("...", null)]
+    [InlineData(null, null)]
+    public void NewName_NurWennEsDasSpielNochNichtGibt(string? typed, string? name) =>
+        Assert.Equal(name, ClipGames.NewName(Assignable, typed));
+
     [Fact]
     public void Db_MerktZuordnung_UndWandertBeimUmbenennenMit()
     {

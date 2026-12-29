@@ -88,6 +88,7 @@ public partial class EditorView
         {
             // Freihand-Stift vorerst aus (Kev, 12.12.2026), die anderen Objekte bleiben.
             PenToolButton.Visibility = Visibility.Collapsed;
+            PenToolRowButton.Visibility = Visibility.Collapsed;
         }
 
         if (!Features.Overlays)
@@ -1406,11 +1407,13 @@ public partial class EditorView
         TracksHint.Text = _showZoom
             ? Tr("Zoom · Raute anklicken = einstellen · Rechtsklick in die Spur = neuer Zoom",
                 "Zoom · click a diamond = adjust · right-click the track = new zoom")
-            : _showObjects
-            ? Tr("Objekte · Liste: oben = ganz vorne, zum Umsortieren ziehen · Balken ziehen = Zeit ändern",
-                "Objects · List: top = frontmost, drag to reorder · drag a bar = change timing")
             : _audioHint.Length > 0 ? _audioHint : TracksHint.Text;
         TracksHint.ToolTip = TracksHint.Text;
+
+        // Bei „Objekte“ stehen hier statt der Erklärung die Werkzeuge.
+        var tools = _showObjects && !_showZoom;
+        TracksHint.Visibility = tools ? Visibility.Collapsed : Visibility.Visible;
+        ObjectToolRow.Visibility = tools ? Visibility.Visible : Visibility.Collapsed;
         UpdateMasterFx();
     }
 
@@ -1442,8 +1445,8 @@ public partial class EditorView
         {
             LayerList.Children.Add(new TextBlock
             {
-                Text = Tr("Noch keine Objekte. Unten links im Video auf den Stift klicken.",
-                    "No objects yet. Click the pen at the bottom left of the video."),
+                Text = Tr("Noch keine Objekte. Oben auf ein Symbol klicken.",
+                    "No objects yet. Click a symbol above."),
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 12,
                 Margin = new Thickness(2, 4, 8, 0),

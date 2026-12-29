@@ -68,12 +68,10 @@
                 </MenuItem.Icon>
                 <MenuItem Header="…" IsEnabled="False" />
             </MenuItem>
-            <MenuItem Header="{l:Tr 'Spiel zuordnen', 'Assign game'}" SubmenuOpened="MenuGame_SubmenuOpened">
+            <MenuItem Click="MenuGame_Click" Header="{l:Tr 'Spiel zuordnen …', 'Assign game …'}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Games24" />
                 </MenuItem.Icon>
-                <!-- Wird beim Aufklappen im Code gefüllt; der Platzhalter sorgt für den Pfeil -->
-                <MenuItem Header="…" IsEnabled="False" />
             </MenuItem>
             <Separator />
             <MenuItem
@@ -98,6 +96,54 @@
                 </MenuItem.Icon>
             </MenuItem>
         </ContextMenu>
+
+        <!-- Zeile der Spiel-Listen (Filter oben und „Spiel zuordnen“) -->
+        <Style x:Key="GameRow" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="10,6" />
+            <!-- Rechts Platz für die Bildlaufleiste, damit sie nicht über den Zahlen liegt -->
+            <Setter Property="Margin" Value="0,1,14,1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="Bg" Background="Transparent" CornerRadius="8" />
+                            <Border
+                                x:Name="Bar"
+                                Width="3"
+                                Height="16"
+                                Margin="1,0,0,0"
+                                HorizontalAlignment="Left"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                CornerRadius="2"
+                                Visibility="Collapsed" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource GlassHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource GlassHoverBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                                <Setter Property="Padding" Value="10,10,10,4" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- Eintrag der Spiel-Auswahl: Name links, Anzahl rechts; Überschriften (SPIELE, ORDNER) klein und blass -->
         <DataTemplate x:Key="GameChoiceTemplate" DataType="{x:Type local:GameChoice}">
@@ -1021,55 +1067,102 @@
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     VirtualizingPanel.IsVirtualizing="True">
                                     <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem">
-                                            <Setter Property="Padding" Value="10,6" />
-                                            <!-- Rechts Platz für die Bildlaufleiste, damit sie nicht über den Zahlen liegt -->
-                                            <Setter Property="Margin" Value="0,1,14,1" />
-                                            <Setter Property="Cursor" Value="Hand" />
-                                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <Style BasedOn="{StaticResource GameRow}" TargetType="ListBoxItem">
                                             <EventSetter Event="PreviewMouseLeftButtonUp" Handler="GameItem_Click" />
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="ListBoxItem">
-                                                        <Grid>
-                                                            <Border x:Name="Bg" Background="Transparent" CornerRadius="8" />
-                                                            <Border
-                                                                x:Name="Bar"
-                                                                Width="3"
-                                                                Height="16"
-                                                                Margin="1,0,0,0"
-                                                                HorizontalAlignment="Left"
-                                                                Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                                                CornerRadius="2"
-                                                                Visibility="Collapsed" />
-                                                            <ContentPresenter Margin="{TemplateBinding Padding}" />
-                                                        </Grid>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource GlassHoverBrush}" />
-                                                            </Trigger>
-                                                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource GlassHoverBrush}" />
-                                                            </Trigger>
-                                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsHeader}" Value="True">
-                                                                <Setter Property="IsEnabled" Value="False" />
-                                                                <Setter Property="Focusable" Value="False" />
-                                                                <Setter Property="Cursor" Value="Arrow" />
-                                                                <Setter Property="Padding" Value="10,10,10,4" />
-                                                            </DataTrigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
                                         </Style>
                                     </ListBox.ItemContainerStyle>
                                 </ListBox>
+                            </DockPanel>
+                        </Border>
+                    </Popup>
+                    <!-- „Spiel zuordnen“ (Rechtsklick oder Auswahl-Leiste): Suche, alle Spiele, darunter fest die übrigen Möglichkeiten -->
+                    <Popup
+                        x:Name="AssignPopup"
+                        AllowsTransparency="True"
+                        Closed="AssignPopup_Closed"
+                        Opened="AssignPopup_Opened"
+                        PopupAnimation="Fade"
+                        StaysOpen="False">
+                        <Border
+                            Width="320"
+                            Margin="0,0,14,14"
+                            Padding="8"
+                            Background="#F516121A"
+                            BorderBrush="{DynamicResource AccentLineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            PreviewKeyDown="Assign_PreviewKeyDown">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="22" Opacity="0.55" ShadowDepth="6" />
+                            </Border.Effect>
+                            <DockPanel>
+                                <TextBlock
+                                    x:Name="AssignTitle"
+                                    Margin="10,2,10,8"
+                                    DockPanel.Dock="Top"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <ui:TextBox
+                                    x:Name="AssignSearch"
+                                    Margin="0,0,0,6"
+                                    DockPanel.Dock="Top"
+                                    FontSize="13"
+                                    Icon="{ui:SymbolIcon Search24}"
+                                    PlaceholderText="{l:Tr 'Spiel suchen …', 'Search game …'}"
+                                    TextChanged="AssignSearch_TextChanged" />
+                                <StackPanel DockPanel.Dock="Bottom">
+                                    <Separator Margin="4,6" />
+                                    <ui:Button
+                                        x:Name="AssignNew"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Appearance="Transparent"
+                                        Click="AssignNew_Click"
+                                        Icon="{ui:SymbolIcon Add24}">
+                                        <TextBlock x:Name="AssignNewText" TextTrimming="CharacterEllipsis" />
+                                    </ui:Button>
+                                    <ui:Button
+                                        x:Name="AssignNone"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Appearance="Transparent"
+                                        Click="AssignNone_Click"
+                                        Content="{l:Tr 'Kein Spiel (Nicht erkannt)', 'No game (not recognized)'}"
+                                        Icon="{ui:SymbolIcon QuestionCircle24}" />
+                                    <ui:Button
+                                        x:Name="AssignAuto"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Appearance="Transparent"
+                                        Click="AssignAuto_Click"
+                                        Content="{l:Tr 'Automatisch (aus dem Dateinamen)', 'Automatic (from the file name)'}"
+                                        Icon="{ui:SymbolIcon ArrowReset24}" />
+                                </StackPanel>
+                                <!-- Behält beim Suchen seine Höhe, sonst springt das Fenster unter der Maus -->
+                                <Grid x:Name="AssignBody">
+                                    <TextBlock
+                                        x:Name="AssignNoHits"
+                                        Margin="10,10,10,12"
+                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                        Text="{l:Tr 'Nichts gefunden', 'Nothing found'}"
+                                        Visibility="Collapsed" />
+                                    <ListBox
+                                        x:Name="AssignList"
+                                        MaxHeight="360"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        FocusVisualStyle="{x:Null}"
+                                        ItemTemplate="{StaticResource GameChoiceTemplate}"
+                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                        VirtualizingPanel.IsVirtualizing="True">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style BasedOn="{StaticResource GameRow}" TargetType="ListBoxItem">
+                                                <EventSetter Event="PreviewMouseLeftButtonUp" Handler="AssignItem_Click" />
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+                                </Grid>
                             </DockPanel>
                         </Border>
                     </Popup>
