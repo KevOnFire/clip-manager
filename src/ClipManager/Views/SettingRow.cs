@@ -15,6 +15,7 @@ public sealed class SettingRow : ContentControl
     public static readonly DependencyProperty TitleProperty = Register(nameof(Title));
     public static readonly DependencyProperty HintProperty = Register(nameof(Hint));
     public static readonly DependencyProperty MoreProperty = Register(nameof(More));
+    public static readonly DependencyProperty NewProperty = Register(nameof(New));
 
     /// <summary>Erste Zeile einer Karte: ohne Strich darüber.</summary>
     public static readonly DependencyProperty IsFirstProperty =
@@ -36,6 +37,13 @@ public sealed class SettingRow : ContentControl
     {
         get => (string)GetValue(MoreProperty);
         set => SetValue(MoreProperty, value);
+    }
+
+    /// <summary>Kennung aus <see cref="Core.Settings.NewSettings"/>: „NEU“-Schild am Schalter, bis man die Zeile einmal angeklickt hat.</summary>
+    public string New
+    {
+        get => (string)GetValue(NewProperty);
+        set => SetValue(NewProperty, value);
     }
 
     public bool IsFirst

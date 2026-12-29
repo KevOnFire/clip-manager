@@ -436,6 +436,10 @@ public partial class App : Application
         {
             await Step(Tr("Einstellungen laden …", "Loading settings …"), 12);
             Settings ??= SettingsStore.Load();
+            if (NewSettings.Decide(Settings))
+            {
+                SaveSettings();
+            }
             if (Settings.NewClipsSince == null)
             {
                 // Erster Start mit "NEU"-Markierung: nur Clips ab jetzt gelten als neu.
