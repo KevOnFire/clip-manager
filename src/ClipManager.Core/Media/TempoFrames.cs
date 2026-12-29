@@ -44,13 +44,27 @@ public static class TempoFrames
     }
 
     /// <summary>Höchstens 60 Bilder/s, im Zeitraffer weniger pro Sekunde Original, weil dort mehrere Sekunden in einer laufen.</summary>
-    public static double FpsFor(double? source, double maxSpeed) =>
-        HoverFrames.FpsFor(source) / Math.Clamp(maxSpeed, 1, 2);
+    public static double FpsFor(double? source, double maxSpeed, int level = 0) =>
+        HoverFrames.FpsFor(source) / Math.Clamp(maxSpeed, 1, 2) / (level >= SlowestLevel ? 2 : 1);
 
-    /// <summary>So groß wie die Anzeige, nie größer als das Video oder Full HD (im Zeitraffer 720p). Gerade Zahlen.</summary>
-    public static (int Width, int Height) SizeFor(double videoWidth, double videoHeight, double shownWidth, double shownHeight, double maxSpeed)
+    /// <summary>So viele Bilder/s muss FFmpeg mindestens schaffen, mit etwas Luft, weil beim Abspielen noch anderes rechnet.</summary>
+    public static double NeededRate(double fps, double maxSpeed) => fps * Math.Max(1, maxSpeed) * 1.3;
+
+    /// <summary>Letzte Stufe von <see cref="SizeFor"/>, dort auch nur noch halb so viele Bilder (<see cref="FpsFor"/>).</summary>
+    public const int SlowestLevel = 3;
+
+    /// <summary>
+    /// So groß wie die Anzeige, nie größer als das Video oder Full HD (im Zeitraffer 720p). Gerade Zahlen.
+    /// Mit jeder Stufe kleiner, für PCs, die sonst nicht nachkommen: lieber etwas unscharf als ruckelig.
+    /// </summary>
+    public static (int Width, int Height) SizeFor(double videoWidth, double videoHeight, double shownWidth, double shownHeight, double maxSpeed, int level = 0)
     {
-        var (longest, shortest) = maxSpeed > 1 ? (1280.0, 720.0) : (1920.0, 1080.0);
+        var (longest, shortest) = Math.Max(level, maxSpeed > 1 ? 1 : 0) switch
+        {
+            0 => (1920.0, 1080.0),
+            1 => (1280.0, 720.0),
+            _ => (854.0, 480.0),
+        };
         var scale = new[]
         {
             1,
@@ -66,12 +80,12 @@ public static class TempoFrames
     public static string Filter(double fps, int width, int height, string? colorSpace)
     {
         var color = VideoColor.Filter(colorSpace) is { } c ? c + "," : "";
-        return $"{color}{ExportCommand.EvenFps(fps)},scale={width}:{height}:flags=bilinear,setsar=1,format=bgr0";
+        return $"{color}{ExportCommand.EvenFps(fps)},scale={width}:{height}:flags=bilinear:out_color_matrix=bt709:out_range=tv,setsar=1,format=nv12";
     }
 
-    /// <summary>Bilder ab <paramref name="start"/> (Sekunden im Original) bis zum Ende der Datei oder bis abgebrochen wird.</summary>
+    /// <summary>Bilder (<see cref="Nv12"/>) ab <paramref name="start"/> (Sekunden im Original) bis zum Ende der Datei oder bis abgebrochen wird.</summary>
     public static IAsyncEnumerable<(double Time, byte[] Pixels)> ReadAsync(
         string ffmpeg, string file, double start, double fps, int width, int height, string? colorSpace, Func<byte[]>? rent = null, CancellationToken ct = default) =>
         RawFrames.ReadAsync(
-            ffmpeg, file, start, TimeSpan.FromDays(1).TotalSeconds, Filter(fps, width, height, colorSpace), width * height * 4, fps, ct, rent);
+            ffmpeg, file, start, TimeSpan.FromDays(1).TotalSeconds, Filter(fps, width, height, colorSpace), Nv12.Size(width, height), fps, ct, rent, gentle: true);
 }

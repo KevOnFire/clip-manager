@@ -45,6 +45,56 @@ public class TempoFramesTests
     public void Size_FitsDisplayAndStaysEven(double w, double h, double shownW, double shownH, double speed, int expectedW, int expectedH) =>
         Assert.Equal((expectedW, expectedH), TempoFrames.SizeFor(w, h, shownW, shownH, speed));
 
+    [Theory]
+    [InlineData(0, 1920, 1080, 60)]
+    [InlineData(1, 1280, 720, 60)]
+    [InlineData(2, 854, 480, 60)]
+    [InlineData(3, 854, 480, 30)]
+    public void Level_MakesItSmallerForSlowPcs(int level, int width, int height, double fps)
+    {
+        Assert.Equal((width, height), TempoFrames.SizeFor(2560, 1440, 2560, 1440, 0.5, level));
+        Assert.Equal(fps, TempoFrames.FpsFor(60, 0.5, level));
+    }
+
+    /// <summary>Farben wie von FFmpeg selbst umgerechnet (Balken in BT.709).</summary>
+    [Theory]
+    [InlineData(16, 128, 128, 0, 0, 0)]
+    [InlineData(235, 128, 128, 255, 255, 255)]
+    [InlineData(126, 128, 128, 128, 128, 128)]
+    [InlineData(63, 102, 240, 255, 0, 0)]
+    [InlineData(173, 42, 26, 0, 255, 0)]
+    [InlineData(32, 240, 118, 0, 0, 255)]
+    public void Nv12_GivesTheRightColors(byte y, byte u, byte v, int r, int g, int b)
+    {
+        const int W = 6, H = 70;
+        var source = new byte[Nv12.Size(W, H)];
+        source.AsSpan(0, W * H).Fill(y);
+        for (var i = W * H; i < source.Length; i += 2)
+        {
+            (source[i], source[i + 1]) = (u, v);
+        }
+
+        const int Stride = W * 4 + 8;
+        var target = System.Runtime.InteropServices.Marshal.AllocHGlobal(Stride * H);
+        try
+        {
+            Nv12.ToBgr32(source, W, H, target, Stride);
+            var pixels = new byte[Stride * H];
+            System.Runtime.InteropServices.Marshal.Copy(target, pixels, 0, pixels.Length);
+            foreach (var (px, py) in new[] { (0, 0), (W - 1, 0), (0, H - 1), (W - 1, H - 1) })
+            {
+                var at = py * Stride + px * 4;
+                Assert.InRange(pixels[at + 2], r - 3, r + 3);
+                Assert.InRange(pixels[at + 1], g - 3, g + 3);
+                Assert.InRange(pixels[at], b - 3, b + 3);
+            }
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(target);
+        }
+    }
+
     /// <summary>Bilder kommen ab der Stelle, lückenlos und mit den richtigen Zeiten.</summary>
     [Fact]
     public async Task Read_StartsAtTheRequestedPicture()
@@ -69,15 +119,15 @@ public class TempoFramesTests
             await foreach (var (time, pixels) in TempoFrames.ReadAsync(ffmpeg.Ffmpeg, file, 1, 30, 160, 90, null))
             {
                 times.Add(time);
-                light.Add(pixels[(45 * 160 + 80) * 4]);
+                light.Add(pixels[45 * 160 + 80]);
             }
 
             Assert.Equal(60, times.Count);
             Assert.Equal(1, times[0], 3);
             Assert.Equal(1 + 59 / 30.0, times[^1], 3);
 
-            // Bild 30 hat Helligkeit 80 → (80 − 16) · 255 / 219 ≈ 75, eins daneben wäre 2–3 anders
-            Assert.InRange(light[0], 73, 76);
+            // Bild 30 hat Helligkeit 80, eins daneben wäre 2 anders
+            Assert.InRange(light[0], 79, 81);
             Assert.All(light.Zip(light.Skip(1)), p => Assert.InRange(p.Second - p.First, 1, 4));
         }
         finally

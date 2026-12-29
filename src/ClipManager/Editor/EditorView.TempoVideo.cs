@@ -143,15 +143,22 @@ public partial class EditorView
         // Mit Zoom-Effekt wird das Bild vergrößert gezeigt, dann lieber mehr Punkte.
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(VideoFrame);
         var zoom = _timeline!.Zooms.Count > 0 ? 2 : 1;
-        var size = TempoFrames.SizeFor(vw, vh, VideoFrame.ActualWidth * dpi.DpiScaleX * zoom, VideoFrame.ActualHeight * dpi.DpiScaleY * zoom, section.MaxSpeed);
+        var (shownW, shownH, fps) = (VideoFrame.ActualWidth * dpi.DpiScaleX * zoom, VideoFrame.ActualHeight * dpi.DpiScaleY * zoom, _fps);
         return new TempoVideo(
             TempoPicture, ffmpeg, _playPath, Math.Max(at, section.Start), section,
-            TempoFrames.FpsFor(_fps, section.MaxSpeed), size, () => _playing ? Position : null);
+            level => (TempoFrames.SizeFor(vw, vh, shownW, shownH, section.MaxSpeed, level), TempoFrames.FpsFor(fps, section.MaxSpeed, level)),
+            () => _playing ? Position : null);
     }
 
     /// <summary>Windows-Player hinter der Tempo-Stelle bereitstellen, rechtzeitig starten und übernehmen lassen, wenn er passt.</summary>
     private void HandOver(TempoVideo video, double at)
     {
+        if (video.PlayerWaitsAt is null && video.Tries >= 4)
+        {
+            // Der Windows-Player kommt hier nicht in Tritt. FFmpeg läuft ja, dann bleibt es dabei bis zum nächsten Halt oder Sprung
+            return;
+        }
+
         if (video.PlayerWaitsAt is not { } waitsAt)
         {
             waitsAt = Math.Max(video.End, at) + HandoverAfter + _playerStartDelay;
@@ -198,9 +205,7 @@ public partial class EditorView
             _playerStartDelay = Math.Clamp(_playerStartDelay + behind, 0, 2);
             if (video.Tries >= 4)
             {
-                // Kommt nicht genau in Tritt: trotzdem übernehmen, den Rest gleicht SyncVideoToAudio an.
-                StopTempoVideo(hide: true);
-                return;
+                Player.Pause();
             }
 
             video.PlayerWaitsAt = null;
@@ -234,7 +239,7 @@ public partial class EditorView
         }
 
         // Wartet der Player noch hinter der Stelle, muss er jetzt weiterlaufen.
-        if (video is { PlayerWaitsAt: not null, PlayerStartedAt: null } && _playing)
+        if (video is { PlayerWaitsAt: not null, PlayerStartedAt: null } or { PlayerWaitsAt: null, Tries: >= 4 } && _playing)
         {
             Player.Play();
         }

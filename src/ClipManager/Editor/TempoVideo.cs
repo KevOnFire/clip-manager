@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,33 +14,51 @@ namespace ClipManager.Editor;
 /// Zeigt über dem Windows-Player die Bilder einer Zeitlupe oder eines Zeitraffers (<see cref="TempoFrames"/>), immer
 /// passend zu der Stelle, die gerade zu hören ist. Wird für jede Stelle neu angelegt.
 /// Solange angehalten ist (<c>position</c> = null), liegen die ersten Bilder nur bereit.
+/// Kommt der PC nicht nach, geht es mit kleineren Bildern weiter, statt immer weiter hinterherzuhängen.
 /// </summary>
 internal sealed class TempoVideo
 {
-    /// <summary>Bilder auf Vorrat. Wenige, weil eins in Full HD schon 8 MB hat.</summary>
-    private const int Ahead = 8;
+    /// <summary>Bilder auf Vorrat (eins in Full HD hat 3 MB). Gleicht aus, wenn FFmpeg oder die Festplatte kurz stockt.</summary>
+    private const int Ahead = 40;
 
-    private readonly CancellationTokenSource _cts = new();
-    private readonly ConcurrentBag<byte[]> _free = new();
-    private readonly Channel<(double Time, byte[] Pixels)> _frames = Channel.CreateBounded<(double, byte[])>(Ahead);
+    /// <summary>So weit darf das Bild höchstens hinter dem Ton liegen (Sekunden im Original).</summary>
+    private const double MaxLag = 0.25;
+
+    /// <summary>Stufe aus <see cref="TempoFrames.SizeFor"/>, die dieser PC schafft. Gilt, bis Clippy zugeht.</summary>
+    private static int _level;
+
+    private static (string File, string? Color)? _lastColor;
+
     private readonly Image _target;
-    private readonly WriteableBitmap _bitmap;
+    private readonly FfmpegPaths _ffmpeg;
+    private readonly string _file;
+    private readonly Func<int, ((int Width, int Height) Size, double Fps)> _format;
     private readonly Func<TimeSpan?> _position;
-    private readonly int _width;
-    private readonly int _height;
+    private Run _run;
     private bool _stopped;
 
-    public TempoVideo(Image target, FfmpegPaths ffmpeg, string file, double from, (double Start, double End, double MaxSpeed) section, double fps, (int Width, int Height) size, Func<TimeSpan?> position)
+    // Läuft schon mit kleineren Bildern an und übernimmt, sobald eins davon dran ist
+    private Run? _next;
+
+    // Zeit des gezeigten Bildes und seit wann es hinterherhängt (Stopwatch), null = passt
+    private double _shownTime;
+    private long? _lagSince;
+
+    public TempoVideo(
+        Image target,
+        FfmpegPaths ffmpeg,
+        string file,
+        double from,
+        (double Start, double End, double MaxSpeed) section,
+        Func<int, ((int Width, int Height) Size, double Fps)> format,
+        Func<TimeSpan?> position)
     {
-        _target = target;
-        _position = position;
-        (_width, _height) = size;
+        (_target, _ffmpeg, _file, _format, _position) = (target, ffmpeg, file, format, position);
         From = from;
         (Start, End, MaxSpeed) = section;
-        _bitmap = new WriteableBitmap(_width, _height, 96, 96, PixelFormats.Bgr32, null);
+        _shownTime = from;
+        _run = StartRun(from, _level);
         CompositionTarget.Rendering += OnRendering;
-        var ct = _cts.Token;
-        _ = Task.Run(() => ReadAsync(ffmpeg, file, from, fps, ct), CancellationToken.None);
     }
 
     /// <summary>Stelle des ersten Bildes, das FFmpeg liefert (Sekunden im Original).</summary>
@@ -57,7 +76,7 @@ internal sealed class TempoVideo
     public bool Shown { get; private set; }
 
     /// <summary>FFmpeg liefert für diesen Clip keine Bilder.</summary>
-    public volatile bool Failed;
+    public bool Failed => _run.Failed;
 
     /// <summary>Hierhin ist der Windows-Player vorgesprungen und wartet (Sekunden), null = noch nicht.</summary>
     public double? PlayerWaitsAt { get; set; }
@@ -78,68 +97,216 @@ internal sealed class TempoVideo
 
         _stopped = true;
         CompositionTarget.Rendering -= OnRendering;
-        _cts.Cancel();
+        _run.Cts.Cancel();
+        _next?.Cts.Cancel();
     }
 
-    private async Task ReadAsync(FfmpegPaths ffmpeg, string file, double from, double fps, CancellationToken ct)
+    /// <summary>Ein FFmpeg-Lauf mit fester Bildgröße.</summary>
+    private sealed class Run(double from, int level, (int Width, int Height) size, double fps)
     {
+        public readonly CancellationTokenSource Cts = new();
+        public readonly ConcurrentBag<byte[]> Free = new();
+        public readonly Channel<(double Time, byte[] Pixels)> Frames = Channel.CreateBounded<(double, byte[])>(Ahead);
+        public readonly double From = from;
+        public readonly int Level = level;
+        public readonly int Width = size.Width;
+        public readonly int Height = size.Height;
+        public readonly double Fps = fps;
+        public readonly Stopwatch Clock = Stopwatch.StartNew();
+        public WriteableBitmap? Bitmap;
+        public volatile bool Failed;
+
+        /// <summary>FFmpeg ist am Ende der Datei, es kommt nichts mehr.</summary>
+        public volatile bool Ended;
+
+        /// <summary>FFmpeg schafft gerade nicht genug Bilder pro Sekunde.</summary>
+        public volatile bool TooSlow;
+
+        /// <summary>So lange hat das erste Bild gebraucht (ms), 0 = noch keins da.</summary>
+        public volatile int FirstMs;
+    }
+
+    private Run StartRun(double from, int level)
+    {
+        level = Math.Min(level, TempoFrames.SlowestLevel);
+        var (size, fps) = _format(level);
+        var run = new Run(from, level, size, fps);
+        if (level > _level)
+        {
+            _level = level;
+            Log.Info($"Zeitlupen-Vorschau kommt nicht nach, jetzt mit {size.Width}×{size.Height} und {fps:0} Bildern/s");
+        }
+
+        _ = Task.Run(() => ReadAsync(run), CancellationToken.None);
+        return run;
+    }
+
+    private async Task ReadAsync(Run run)
+    {
+        var ct = run.Cts.Token;
         try
         {
-            var color = await VideoColor.ReadAsync(App.ProcessRunner, ffmpeg.Ffprobe, file, ct).ConfigureAwait(false);
-            var any = false;
-            await foreach (var frame in TempoFrames.ReadAsync(
-                ffmpeg.Ffmpeg, file, from, fps, _width, _height, color, () => _free.TryTake(out var b) ? b : new byte[_width * _height * 4], ct).ConfigureAwait(false))
+            if (_lastColor is not { } known || known.File != _file)
             {
-                any = true;
-                await _frames.Writer.WriteAsync(frame, ct).ConfigureAwait(false);
+                known = (_file, await VideoColor.ReadAsync(App.ProcessRunner, _ffmpeg.Ffprobe, _file, ct).ConfigureAwait(false));
+                _lastColor = known;
             }
 
-            if (!any && !ct.IsCancellationRequested)
+            var count = 0;
+            var first = 0.0;
+            await foreach (var frame in TempoFrames.ReadAsync(
+                _ffmpeg.Ffmpeg, _file, run.From, run.Fps, run.Width, run.Height, known.Color,
+                () => run.Free.TryTake(out var b) ? b : new byte[Nv12.Size(run.Width, run.Height)], ct).ConfigureAwait(false))
             {
-                Log.Error($"Zeitlupen-Vorschau für \"{file}\": FFmpeg liefert kein Bild ab {from:0.0} s");
-                Failed = true;
+                count++;
+                if (count == 1)
+                {
+                    first = run.Clock.Elapsed.TotalSeconds;
+                    run.FirstMs = Math.Max(1, (int)(first * 1000));
+                }
+                else if (count == Ahead - 5)
+                {
+                    // Bis hier war immer Platz im Vorrat, FFmpeg lief also so schnell, wie es kann
+                    run.TooSlow = (count - 1) / (run.Clock.Elapsed.TotalSeconds - first) < TempoFrames.NeededRate(run.Fps, MaxSpeed);
+                }
+
+                await run.Frames.Writer.WriteAsync(frame, ct).ConfigureAwait(false);
             }
+
+            if (count == 0 && !ct.IsCancellationRequested)
+            {
+                Log.Error($"Zeitlupen-Vorschau für \"{_file}\": FFmpeg liefert kein Bild ab {run.From:0.0} s");
+                run.Failed = true;
+            }
+
+            run.Ended = true;
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
-            Log.Error($"Zeitlupen-Vorschau für \"{file}\" fehlgeschlagen", ex);
-            Failed = true;
+            Log.Error($"Zeitlupen-Vorschau für \"{_file}\" fehlgeschlagen", ex);
+            run.Failed = true;
         }
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        if (_position()?.TotalSeconds is not { } at || at < Start)
+        var position = _position()?.TotalSeconds;
+        if (!Shown && _next is null && _run.TooSlow && _run.Level < TempoFrames.SlowestLevel && (position is null || position < Start))
         {
+            // Noch nichts zu sehen, also gleich kleiner anfangen. Der volle Vorrat bleibt, falls es vorher losgeht
+            _next = StartRun(From, _run.Level + 1);
+        }
+
+        if (position is not { } at || at < Start)
+        {
+            if (!Shown && _next is { FirstMs: > 0 } ready)
+            {
+                SwitchTo(ready);
+            }
+
             return;
         }
 
+        if (_next is { } smaller && (smaller.Failed || smaller.Frames.Reader.TryPeek(out var first) && first.Time <= at + 0.001))
+        {
+            if (smaller.Failed)
+            {
+                (_next, _lagSince) = (null, null);
+            }
+            else
+            {
+                SwitchTo(smaller);
+            }
+        }
+
+        var run = _run;
         byte[]? due = null;
-        while (_frames.Reader.TryPeek(out var next) && next.Time <= at + 0.001 && _frames.Reader.TryRead(out next))
+        var time = 0.0;
+        while (run.Frames.Reader.TryPeek(out var next) && next.Time <= at + 0.001 && run.Frames.Reader.TryRead(out next))
         {
             if (due != null)
             {
-                _free.Add(due);
+                run.Free.Add(due);
             }
 
-            due = next.Pixels;
+            (time, due) = next;
         }
 
-        if (due == null)
+        if (due != null)
+        {
+            Show(run, due);
+            run.Free.Add(due);
+        }
+
+        CheckLag(run, at, due == null ? null : time);
+    }
+
+    private void Show(Run run, byte[] pixels)
+    {
+        var bitmap = run.Bitmap ??= new WriteableBitmap(run.Width, run.Height, 96, 96, PixelFormats.Bgr32, null);
+        bitmap.Lock();
+        try
+        {
+            Nv12.ToBgr32(pixels, run.Width, run.Height, bitmap.BackBuffer, bitmap.BackBufferStride);
+            bitmap.AddDirtyRect(new Int32Rect(0, 0, run.Width, run.Height));
+        }
+        finally
+        {
+            bitmap.Unlock();
+        }
+
+        if (!ReferenceEquals(_target.Source, bitmap))
+        {
+            _target.Source = bitmap;
+        }
+
+        if (!Shown)
+        {
+            Shown = true;
+            _target.Visibility = Visibility.Visible;
+        }
+    }
+
+    /// <summary>
+    /// Hängt das Bild hinter dem Ton her und holt nicht auf, wird daneben mit kleineren Bildern weiter vorne angefangen.
+    /// Bis die da sind, läuft es wie bisher weiter.
+    /// </summary>
+    private void CheckLag(Run run, double at, double? shownTime)
+    {
+        if (_next is not null || run.FirstMs == 0 || run.Ended)
         {
             return;
         }
 
-        _bitmap.WritePixels(new Int32Rect(0, 0, _width, _height), due, _width * 4, 0);
-        _free.Add(due);
-        if (!Shown)
+        if (shownTime is { } time)
         {
-            Shown = true;
-            _target.Source = _bitmap;
-            _target.Visibility = Visibility.Visible;
+            _shownTime = time;
         }
+
+        // Liegt ein späteres Bild bereit, ist das gezeigte noch das richtige
+        if (at - _shownTime < MaxLag || run.Frames.Reader.TryPeek(out var ahead) && ahead.Time > at)
+        {
+            _lagSince = null;
+            return;
+        }
+
+        // Kleiner als die letzte Stufe geht nicht, dann nur ab und zu aufholen
+        _lagSince ??= Stopwatch.GetTimestamp();
+        if (Stopwatch.GetElapsedTime(_lagSince.Value).TotalSeconds < (run.Level < TempoFrames.SlowestLevel ? 0.5 : 1.5))
+        {
+            return;
+        }
+
+        _next = StartRun(at + Math.Clamp(run.FirstMs * 1.3 / 1000, 0.3, 2) * Math.Clamp(MaxSpeed, 0.5, 4), run.Level + 1);
+    }
+
+    private void SwitchTo(Run run)
+    {
+        _run.Cts.Cancel();
+        (_run, _next, _lagSince) = (run, null, null);
+        _shownTime = run.From;
     }
 }
