@@ -118,18 +118,56 @@ public class GuideTests
         Assert.Equal((true, true, true, false, false, 3), (steps.SetUp, steps.HasClip, steps.TourSeen, steps.HasCut, steps.HasExported, steps.Done));
     }
 
-    [Fact]
-    public void SampleClip_PaintsWaveformForEveryTrack()
+    [Theory]
+    [InlineData(30)]
+    [InlineData(144)]
+    public void Spring_GlidesToTarget_WithoutOvershootOrJump(int fps)
     {
-        for (var track = 0; track < 5; track++)
+        var spring = new Spring();
+        spring.To(100, 10);
+        var (last, time, step) = (0.0, 0.0, 1.0 / fps);
+        while (spring.Step(step))
         {
-            var peaks = SampleClip.Peaks(track, 5600);
+            Assert.InRange(spring.Value, last, 100);
+            Assert.InRange(spring.Value - last, 0, 500 * step); // nie ein Sprung
+            (last, time) = (spring.Value, time + step);
+            Assert.True(time < 1.5);
+        }
+
+        Assert.Equal(100, spring.Value);
+    }
+
+    [Fact]
+    public void Spring_NewTargetOnTheWay_KeepsItsSpeed()
+    {
+        var spring = new Spring();
+        spring.To(100, 10);
+        for (var i = 0; i < 12; i++)
+        {
+            spring.Step(1 / 60.0);
+        }
+
+        var before = spring.Value;
+        spring.Step(1 / 60.0);
+        var speed = spring.Value - before;
+        spring.To(110, 10);
+        before = spring.Value;
+        spring.Step(1 / 60.0);
+        Assert.InRange(spring.Value - before, speed * 0.7, speed * 1.4);
+    }
+
+    [Fact]
+    public void SampleClip_PaintsWaveformOnlyForSilentTracks()
+    {
+        foreach (var track in new[] { 2, 3, 4 })
+        {
+            var peaks = SampleClip.SilentPeaks(track, 5600)!;
             Assert.Equal(5600, peaks.Length);
             Assert.All(peaks, p => Assert.InRange(p, 0, 1));
             Assert.Contains(peaks, p => p > 0.1);
         }
 
-        Assert.Equal(3, SampleClip.Peaks(9, 3).Length); // mehr Spuren als gemalt: letzte nehmen
+        Assert.All(new[] { 0, 1, 9 }, track => Assert.Null(SampleClip.SilentPeaks(track, 100)));
     }
 
     [Fact]

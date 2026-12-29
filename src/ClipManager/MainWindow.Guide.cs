@@ -6,6 +6,7 @@ using ClipManager.Core.Guide;
 using ClipManager.Core.Library;
 using ClipManager.Editor;
 using ClipManager.Guide;
+using ClipManager.Views;
 using ClipManager.Welcome;
 
 namespace ClipManager;
@@ -75,7 +76,8 @@ public partial class MainWindow
         if (_guide is { } guide)
         {
             _guide = null;
-            GuideLayer.Children.Remove(guide);
+            guide.IsHitTestVisible = false;
+            Motion.FadeOut(guide, 180, () => GuideLayer.Children.Remove(guide));
         }
     }
 
@@ -245,6 +247,7 @@ public partial class MainWindow
         if (TourSingle)
         {
             _tour!.Show(new TourCard(step.Title, step.Alone ?? step.Text, null, "", Tr("Alles klar", "Got it"), CanGoBack: false, CanEnd: false));
+            _tour.Place(SpotsNow(step));
             return;
         }
 
@@ -252,6 +255,7 @@ public partial class MainWindow
         var last = _tourAt == Tour.Steps.Count - 1;
         _tour!.Show(new TourCard(step.Title, step.Text, task, Tr($"{_tourAt + 1} von {Tour.Steps.Count}", $"{_tourAt + 1} of {Tour.Steps.Count}"),
             last ? Tr("Fertig", "Done") : task is null ? Tr("Weiter", "Next") : Tr("Überspringen", "Skip"), CanGoBack: _tourAt > 0, CanEnd: !last));
+        _tour.Place(SpotsNow(step)); // gleich los, nicht erst beim nächsten Nachsehen
     }
 
     private void NextStep()
@@ -281,6 +285,7 @@ public partial class MainWindow
 
         if (_tourDoneAt is { } done)
         {
+            tour.Place(SpotsNow(Tour.Steps[_tourAt])); // auch jetzt: Nach dem Klick auf den Clip ist die Stelle weg
             if (DateTime.UtcNow - done > TimeSpan.FromSeconds(0.9))
             {
                 NextStep();
@@ -431,7 +436,12 @@ public partial class MainWindow
         var topic = _tourTopic;
         _tour = null;
         _tourTimer.Stop();
-        GuideLayer.Children.Remove(tour);
+        tour.Close();
+        if (!_tourHere)
+        {
+            tour.Cover(); // gleich wechselt die Seite
+        }
+
         if (finished)
         {
             App.Settings.TourSeen = true;
@@ -441,15 +451,37 @@ public partial class MainWindow
         if (_tourHere)
         {
             ShowGuide(topic!);
+            FadeTour(tour);
             return;
         }
 
+        try
+        {
+            await LeaveTourAsync(topic);
+        }
+        finally
+        {
+            FadeTour(tour); // erst jetzt wieder hell, sonst blitzt beim Zurückgehen alles kurz auf
+        }
+
+        // Der Windows-Player hält die Datei manchmal noch kurz fest
+        await Task.Delay(2500);
+        if (_tour is null)
+        {
+            App.Sample.Remove();
+        }
+    }
+
+    private void FadeTour(TourOverlay tour) => tour.FadeAway(() => GuideLayer.Children.Remove(tour));
+
+    /// <summary>Beispiel-Clip wegräumen und dahin zurück, wo man vorher war.</summary>
+    private async Task LeaveTourAsync(string? topic)
+    {
         await ShowLibrary(); // macht den Editor zu und gibt den Clip frei
         App.Sample.Remove();
         await _library.LeaveSampleAsync();
         if (_tour is null && ReferenceEquals(PageHost.Content, _library))
         {
-            // Dahin zurück, wo man vorher war
             if (_library.Find(_tourFromClip) is { } clip)
             {
                 OpenEditor(clip, null);
@@ -463,13 +495,6 @@ public partial class MainWindow
         if (topic is not null)
         {
             ShowGuide(topic);
-        }
-
-        // Der Windows-Player hält die Datei manchmal noch kurz fest
-        await Task.Delay(2500);
-        if (_tour is null)
-        {
-            App.Sample.Remove();
         }
     }
 }

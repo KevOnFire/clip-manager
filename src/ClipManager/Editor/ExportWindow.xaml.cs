@@ -387,11 +387,7 @@ public partial class ExportWindow : FluentWindow
         {
             // Tonspuren nur, wenn der Editor sie schon ausgelesen hat: der Export soll nicht warten.
             var wav = _audio.Select(a => App.AudioTracks.PathFor(_clip, a.Index)).FirstOrDefault(File.Exists);
-            if (_clip.Path == App.Sample.Path)
-            {
-                ProgressBarControl.SetClip(null, Core.Guide.SampleClip.Peaks(0, 240));
-            }
-            else if (wav != null)
+            if (wav != null)
             {
                 ProgressBarControl.SetClip(null, await Task.Run(() => Waveform.ReadPeaks(wav, 240)));
             }

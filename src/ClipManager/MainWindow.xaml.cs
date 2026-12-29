@@ -913,6 +913,7 @@ public partial class MainWindow : FluentWindow
         {
             var first = _pageKind == 0;
             _pageKind = kind;
+            _tour?.Cover();
             if (!first && !fullscreen && kind != 0)
             {
                 Motion.FadeIn(PageHost, 10, 220, cache: true);

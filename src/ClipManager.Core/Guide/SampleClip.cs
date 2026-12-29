@@ -14,22 +14,24 @@ public sealed class SampleClip(string source, string folder, LibraryDb db)
     public string? Path { get; private set; }
 
     /// <summary>
-    /// Ausschlag der fünf Spuren (Alles, Spiel, Mikro, Discord, Musik), je Zeichen 0,1 s, 0 bis 9. Der Clip selbst ist stumm (Kev 29.12.2026),
-    /// ohne die Wellenformen wäre auf den Spuren aber nichts zu sehen.
+    /// Im Beispiel hört man nur das Spiel. Mikro, Discord und Musik (Spur 3 bis 5) sind stumm, die erzeugten Stimmen klangen schrecklich
+    /// (Kev 29.12.2026). Damit man auf den Spuren trotzdem etwas sieht, ist ihr Ausschlag gemalt: je Zeichen 0,1 s, 0 bis 9.
     /// </summary>
-    private static readonly string[] Shapes =
-    [
-        "00100555455512333433441123142555554553113215443322535332111131100243335433341144655552112134215556545546223333443322214241112456665544532110",
-        "00000000000000000010000022152111221532112214311102215211100000000000000000000000000000002215212215212214211122152112215311102216543321111000",
-        "00000666666600000000000000000665665554000000000000000000000000000000000000000066677660000000006656655556000000000000000000000555554433330000",
-        "00000000000003333434330000000000000000000004334433333330000000000044344443440000000000000000000000000000003334433320000000000003333322222110",
-        "01100211004210021100411002110041100211004110021100411002110041100211004110021100421002110042100211004110021100411002110041100211004110021000",
-    ];
-
-    /// <summary>Gemalte Wellenform einer Spur, so viele Werte (0..1) wie verlangt.</summary>
-    public static float[] Peaks(int track, int buckets)
+    private static readonly Dictionary<int, string> Silent = new()
     {
-        var shape = Shapes[Math.Clamp(track, 0, Shapes.Length - 1)];
+        [2] = "00000666666600000000000000000665665554000000000000000000000000000000000000000066677660000000006656655556000000000000000000000555554433330000",
+        [3] = "00000000000003333434330000000000000000000004334433333330000000000044344443440000000000000000000000000000003334433320000000000003333322222110",
+        [4] = "01100211004210021100411002110041100211004110021100411002110041100211004110021100421002110042100211004110021100411002110041100211004110021000",
+    };
+
+    /// <summary>Gemalte Wellenform einer stummen Spur, so viele Werte (0..1) wie verlangt. Null = die Spur hat echten Ton.</summary>
+    public static float[]? SilentPeaks(int track, int buckets)
+    {
+        if (!Silent.TryGetValue(track, out var shape))
+        {
+            return null;
+        }
+
         var peaks = new float[buckets];
         for (var i = 0; i < buckets; i++)
         {

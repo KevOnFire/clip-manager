@@ -789,8 +789,8 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
             // Genug Spitzen-Werte, damit die Wellenform auch reingezoomt (Strg + Mausrad) noch fein ist.
             var buckets = (int)Math.Clamp(timeline.Duration.TotalSeconds * 400, 4000, 400_000);
-            var sample = ClipPath == App.Sample.Path; // stumm, bekommt gemalte Wellenformen
-            var peaks = await Task.Run(() => wavs.Select((w, i) => (float[]?)(sample ? Core.Guide.SampleClip.Peaks(i, buckets) : Waveform.ReadPeaks(w, buckets))).ToList());
+            var sample = ClipPath == App.Sample.Path; // seine stummen Spuren haben gemalte Wellenformen
+            var peaks = await Task.Run(() => wavs.Select((w, i) => (float[]?)((sample ? Core.Guide.SampleClip.SilentPeaks(i, buckets) : null) ?? Waveform.ReadPeaks(w, buckets))).ToList());
             if (!IsLoaded || _clipReleased)
             {
                 return;
