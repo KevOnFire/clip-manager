@@ -938,6 +938,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         }
 
         var pos = Position;
+        KeepTempoStore(pos.TotalSeconds);
         if (_playing)
         {
             // Entfernte Teile und alles hinter dem Ende überspringen.
@@ -1870,6 +1871,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         StopSnapshots();
         _timer.Stop();
         StopTempoVideo(hide: true);
+        DropTempoStore();
         _audioLoadingTimer?.Stop();
         _audio?.Dispose();
         _audio = null;
@@ -1973,6 +1975,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         StopSnapshots();
         _timer.Stop();
         StopTempoVideo(hide: true);
+        DropTempoStore();
         _timeline!.Changed -= Timeline_Changed;
         _audio?.Dispose();
         _audio = null;
@@ -2026,6 +2029,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
 
         _timer.Stop();
         StopTempoVideo(hide: true);
+        DropTempoStore();
         _audioLoadingTimer?.Stop();
         // Ton im Hintergrund beenden: das Anhalten der Soundkarte dauert kurz und ließ den Wechsel zur Bibliothek ruckeln.
         var audio = _audio;

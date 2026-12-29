@@ -114,6 +114,13 @@ public partial class EditorView
             _tempoVideoQuietSince = DateTime.UtcNow;
         }
 
+        // Inzwischen liegt die Stelle fertig bereit: die vorbereitete Fassung ohne Vorrat ersetzen
+        if (_tempoVideo is { Shown: false, UsesStore: false, Start: var start } && _tempoStore is { Ready: true } filled && Math.Abs(filled.Start - start) < 0.001
+            && filled.At(Math.Max(_pausedAt.TotalSeconds, start)) != null)
+        {
+            StopTempoVideo(hide: false);
+        }
+
         if (section is { } next && _tempoVideo == null && DateTime.UtcNow - _tempoVideoQuietSince > TimeSpan.FromMilliseconds(300))
         {
             _tempoVideo = StartTempoVideo(next, _pausedAt.TotalSeconds);
@@ -147,14 +154,85 @@ public partial class EditorView
             return null;
         }
 
+        var format = TempoFormat(section.MaxSpeed, vw, vh);
+        var (size, storeFps) = format(TempoVideo.Level);
+        var store = _tempoStore is { } s && s.Matches(_playPath, section.Start, section.End, storeFps, size.Width, size.Height) ? s : null;
+        return new TempoVideo(TempoPicture, ffmpeg, _playPath, Math.Max(at, section.Start), section, format, () => _playing ? Position : null, store);
+    }
+
+    /// <summary>Bildgröße und Bilder/s je Stufe.</summary>
+    private Func<int, ((int Width, int Height) Size, double Fps)> TempoFormat(double maxSpeed, double vw, double vh)
+    {
         // Mit Zoom-Effekt wird das Bild vergrößert gezeigt, dann lieber mehr Punkte.
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(VideoFrame);
         var zoom = _timeline!.Zooms.Count > 0 ? 2 : 1;
         var (shownW, shownH, fps) = (VideoFrame.ActualWidth * dpi.DpiScaleX * zoom, VideoFrame.ActualHeight * dpi.DpiScaleY * zoom, _fps);
-        return new TempoVideo(
-            TempoPicture, ffmpeg, _playPath, Math.Max(at, section.Start), section,
-            level => (TempoFrames.SizeFor(vw, vh, shownW, shownH, section.MaxSpeed, level), TempoFrames.FpsFor(fps, section.MaxSpeed, level)),
-            () => _playing ? Position : null);
+        return level => (TempoFrames.SizeFor(vw, vh, shownW, shownH, maxSpeed, level), TempoFrames.FpsFor(fps, maxSpeed, level));
+    }
+
+    // Die Stelle, in der man gerade ist oder die als nächste kommt, liegt fertig im Speicher
+    private TempoStore? _tempoStore;
+    private (string File, double Start, double End, double Fps, int Width, int Height) _tempoStoreWanted;
+    private DateTime _tempoStoreWantedSince;
+
+    /// <summary>Hält den Vorrat passend zu Stelle, Tempo und Fenstergröße. Kurz warten, weil sich beim Ziehen alles dauernd ändert.</summary>
+    private void KeepTempoStore(double at)
+    {
+        if (_timeline == null || _reopening || !UsesTempoVideo || App.LocateFfmpeg() is not { } ffmpeg)
+        {
+            return;
+        }
+
+        var section = TempoFrames.Section(_timeline.Speeds, at, double.MaxValue) ?? TempoFrames.Section(_timeline.Speeds, 0, double.MaxValue);
+        var (vw, vh) = VideoPixelSize();
+        if (section is not { } s || vw <= 0 || vh <= 0 || VideoFrame.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var (size, fps) = TempoFormat(s.MaxSpeed, vw, vh)(TempoVideo.Level);
+        if (_tempoStore is { } there && there.Matches(_playPath, s.Start, s.End, fps, size.Width, size.Height))
+        {
+            return;
+        }
+
+        var wanted = (_playPath, s.Start, s.End, fps, size.Width, size.Height);
+        if (wanted != _tempoStoreWanted)
+        {
+            (_tempoStoreWanted, _tempoStoreWantedSince) = (wanted, DateTime.UtcNow);
+            return;
+        }
+
+        if (DateTime.UtcNow - _tempoStoreWantedSince < TimeSpan.FromMilliseconds(300))
+        {
+            return;
+        }
+
+        DropTempoStore();
+        var store = new TempoStore(_playPath, s.Start, s.End, fps, size.Width, size.Height, TempoStore.MemoryFor(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes));
+        _tempoStore = store;
+        _ = Task.Run(async () =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await store.FillAsync(ffmpeg.Ffmpeg, ct => TempoVideo.ColorAsync(ffmpeg, store.File, ct)).ConfigureAwait(false);
+                if (store.Ready)
+                {
+                    Log.Info($"Zeitlupen-Vorschau {store.Start:0.0}–{store.SectionEnd:0.0} s liegt bereit: {store.Count} Bilder {store.Width}×{store.Height} nach {clock.ElapsedMilliseconds} ms");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Zeitlupen-Vorschau bereitlegen", ex);
+            }
+        });
+    }
+
+    private void DropTempoStore()
+    {
+        _tempoStore?.Dispose();
+        _tempoStore = null;
     }
 
     /// <summary>Windows-Player hinter der Tempo-Stelle bereitstellen, rechtzeitig starten und übernehmen lassen, wenn er passt.</summary>

@@ -129,6 +129,28 @@ public class TempoFramesTests
             // Bild 30 hat Helligkeit 80, eins daneben wäre 2 anders
             Assert.InRange(light[0], 79, 81);
             Assert.All(light.Zip(light.Skip(1)), p => Assert.InRange(p.Second - p.First, 1, 4));
+
+            // Im Vorrat liegen dieselben Bilder: 0,5 s Stelle + 1 s danach, das Video geht noch weiter
+            using var store = new TempoStore(file, 1, 1.5, 30, 160, 90, 1 << 30);
+            Assert.Null(store.At(1));
+            await store.FillAsync(ffmpeg.Ffmpeg, _ => Task.FromResult<string?>(null));
+            Assert.Equal((45, false), (store.Count, store.ReachesEnd));
+            Assert.Equal(2.5, store.CoveredUntil, 3);
+            Assert.Null(store.At(0.9));
+            Assert.Null(store.At(2.5));
+            foreach (var i in new[] { 0, 7, 44 })
+            {
+                Assert.Equal(light[i], store.At(1 + i / 30.0)![45 * 160 + 80]);
+                Assert.Equal(light[i], store.At(1 + (i + 0.9) / 30.0)![45 * 160 + 80]);
+            }
+
+            // Zu wenig Speicher: nur der Anfang. Hinter dem letzten Bild: weniger, und das merkt er sich
+            using var small = new TempoStore(file, 1, 1.5, 30, 160, 90, 10 * Nv12.Size(160, 90));
+            await small.FillAsync(ffmpeg.Ffmpeg, _ => Task.FromResult<string?>(null));
+            Assert.Equal((10, false), (small.Count, small.ReachesEnd));
+            using var last = new TempoStore(file, 2, 2.8, 30, 160, 90, 1 << 30);
+            await last.FillAsync(ffmpeg.Ffmpeg, _ => Task.FromResult<string?>(null));
+            Assert.Equal((30, true), (last.Count, last.ReachesEnd));
         }
         finally
         {

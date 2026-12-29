@@ -27,6 +27,8 @@ internal sealed class TempoVideo
     /// <summary>Stufe aus <see cref="TempoFrames.SizeFor"/>, die dieser PC schafft. Gilt, bis Clippy zugeht.</summary>
     private static int _level;
 
+    public static int Level => _level;
+
     private static (string File, string? Color)? _lastColor;
 
     private readonly Image _target;
@@ -35,6 +37,9 @@ internal sealed class TempoVideo
     private readonly Func<int, ((int Width, int Height) Size, double Fps)> _format;
     private readonly Func<TimeSpan?> _position;
     private Run _run;
+    private readonly TempoStore? _store;
+    private byte[]? _fromStore;
+    private int _storeCount;
     private bool _stopped;
 
     // Läuft schon mit kleineren Bildern an und übernimmt, sobald eins davon dran ist
@@ -58,13 +63,16 @@ internal sealed class TempoVideo
         double from,
         (double Start, double End, double MaxSpeed) section,
         Func<int, ((int Width, int Height) Size, double Fps)> format,
-        Func<TimeSpan?> position)
+        Func<TimeSpan?> position,
+        TempoStore? store)
     {
         (_target, _ffmpeg, _file, _format, _position) = (target, ffmpeg, file, format, position);
         From = from;
         (Start, End, MaxSpeed) = section;
         _shownTime = from;
-        _run = StartRun(from, _level);
+        // Was schon bereitliegt, kommt von dort, FFmpeg holt gleich das danach
+        _store = store?.At(from) != null ? store : null;
+        _run = StartRun(_store?.CoveredUntil ?? from, _level);
         CompositionTarget.Rendering += OnRendering;
     }
 
@@ -78,6 +86,9 @@ internal sealed class TempoVideo
 
     /// <summary>Ab hier darf der Windows-Player wieder übernehmen.</summary>
     public double End { get; set; }
+
+    /// <summary>Hier liegen Bilder schon fertig im Speicher.</summary>
+    public bool UsesStore => _store != null;
 
     /// <summary>Es ist schon ein Bild zu sehen.</summary>
     public bool Shown { get; private set; }
@@ -105,7 +116,7 @@ internal sealed class TempoVideo
         _stopped = true;
         if (_playedSince is not null)
         {
-            Log.Info($"Zeitlupen-Vorschau {Start:0.0}–{End:0.0} s, gespielt bis {_playedUntil:0.0} s: {_run.Width}×{_run.Height}, {_run.Fps:0}/s, erstes Bild {_run.FirstMs} ms, {_shownCount} gezeigt, höchstens {_worstLag:0.00} s hinterher, Player {Tries}×");
+            Log.Info($"Zeitlupen-Vorschau {Start:0.0}–{End:0.0} s, gespielt bis {_playedUntil:0.0} s: {_run.Width}×{_run.Height}, {_run.Fps:0}/s, erstes Bild {_run.FirstMs} ms, {_shownCount} gezeigt ({_storeCount} aus dem Vorrat), höchstens {_worstLag:0.00} s hinterher, Player {Tries}×");
         }
 
         CompositionTarget.Rendering -= OnRendering;
@@ -149,8 +160,27 @@ internal sealed class TempoVideo
             Log.Info($"Zeitlupen-Vorschau kommt nicht nach, jetzt mit {size.Width}×{size.Height} und {fps:0} Bildern/s");
         }
 
+        if (_store is { ReachesEnd: true })
+        {
+            run.Ended = true;
+            return run;
+        }
+
         _ = Task.Run(() => ReadAsync(run), CancellationToken.None);
         return run;
+    }
+
+    /// <summary>Farbraum des Clips, fragt ffprobe nur einmal.</summary>
+    public static async Task<string?> ColorAsync(FfmpegPaths ffmpeg, string file, CancellationToken ct)
+    {
+        if (_lastColor is { } known && known.File == file)
+        {
+            return known.Color;
+        }
+
+        var color = await VideoColor.ReadAsync(App.ProcessRunner, ffmpeg.Ffprobe, file, ct).ConfigureAwait(false);
+        _lastColor = (file, color);
+        return color;
     }
 
     private async Task ReadAsync(Run run)
@@ -158,16 +188,11 @@ internal sealed class TempoVideo
         var ct = run.Cts.Token;
         try
         {
-            if (_lastColor is not { } known || known.File != _file)
-            {
-                known = (_file, await VideoColor.ReadAsync(App.ProcessRunner, _ffmpeg.Ffprobe, _file, ct).ConfigureAwait(false));
-                _lastColor = known;
-            }
-
+            var color = await ColorAsync(_ffmpeg, _file, ct).ConfigureAwait(false);
             var count = 0;
             var first = 0.0;
             await foreach (var frame in TempoFrames.ReadAsync(
-                _ffmpeg.Ffmpeg, _file, run.From, run.Fps, run.Width, run.Height, known.Color,
+                _ffmpeg.Ffmpeg, _file, run.From, run.Fps, run.Width, run.Height, color,
                 () => run.Free.TryTake(out var b) ? b : new byte[Nv12.Size(run.Width, run.Height)], ct).ConfigureAwait(false))
             {
                 count++;
@@ -209,7 +234,7 @@ internal sealed class TempoVideo
         if (!Shown && _next is null && _run.TooSlow && _run.Level < TempoFrames.SlowestLevel && (position is null || position < Start))
         {
             // Noch nichts zu sehen, also gleich kleiner anfangen. Der volle Vorrat bleibt, falls es vorher losgeht
-            _next = StartRun(From, _run.Level + 1);
+            _next = StartRun(_run.From, _run.Level + 1);
         }
 
         if (position is not { } at || at < Start)
@@ -228,6 +253,20 @@ internal sealed class TempoVideo
         {
             _toldMissing = true;
             Log.Info($"Zeitlupen-Vorschau: nach 2 s noch kein Bild zu sehen (erstes Bild {_run.FirstMs} ms, 0 = keins)");
+        }
+
+        if (_store?.At(at) is { } stored)
+        {
+            if (!ReferenceEquals(stored, _fromStore))
+            {
+                _fromStore = stored;
+                Show(ref _storeBitmap, stored, _store.Width, _store.Height);
+                _shownCount++;
+                _storeCount++;
+            }
+
+            _shownTime = at;
+            return;
         }
 
         if (_next is { } smaller && (smaller.Failed || smaller.Frames.Reader.TryPeek(out var first) && first.Time <= at + 0.001))
@@ -257,7 +296,7 @@ internal sealed class TempoVideo
 
         if (due != null)
         {
-            Show(run, due);
+            Show(ref run.Bitmap, due, run.Width, run.Height);
             _shownCount++;
             run.Free.Add(due);
         }
@@ -265,14 +304,16 @@ internal sealed class TempoVideo
         CheckLag(run, at, due == null ? null : time);
     }
 
-    private void Show(Run run, byte[] pixels)
+    private WriteableBitmap? _storeBitmap;
+
+    private void Show(ref WriteableBitmap? target, byte[] pixels, int width, int height)
     {
-        var bitmap = run.Bitmap ??= new WriteableBitmap(run.Width, run.Height, 96, 96, PixelFormats.Bgr32, null);
+        var bitmap = target ??= new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgr32, null);
         bitmap.Lock();
         try
         {
-            Nv12.ToBgr32(pixels, run.Width, run.Height, bitmap.BackBuffer, bitmap.BackBufferStride);
-            bitmap.AddDirtyRect(new Int32Rect(0, 0, run.Width, run.Height));
+            Nv12.ToBgr32(pixels, width, height, bitmap.BackBuffer, bitmap.BackBufferStride);
+            bitmap.AddDirtyRect(new Int32Rect(0, 0, width, height));
         }
         finally
         {
