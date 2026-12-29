@@ -33,6 +33,22 @@ internal static class OwnRecorder
     /// <summary>Clippy nimmt selbst auf (sonst OBS).</summary>
     public static bool IsOn => _isOn ??= ToastMini.Load().Recording;
 
+    /// <summary>
+    /// „Clippy selbst“ ist ausgewählt. Für neue Nutzer gilt das von Anfang an, aufgenommen wird aber erst, wenn sie es eingerichtet haben
+    /// (<see cref="IsOn"/>): Ungefragt nimmt Clippy weder Bildschirm noch Mikro auf.
+    /// </summary>
+    public static bool IsChosen => IsOn || IsAvailable && App.Settings.RecordWithObs == false;
+
+    /// <summary>Merken, wer die Clips macht.</summary>
+    public static void Choose(bool obs)
+    {
+        if (App.Settings.RecordWithObs != obs)
+        {
+            App.Settings.RecordWithObs = obs;
+            App.SaveSettings();
+        }
+    }
+
     /// <summary>Einstellungen, null = noch nie eingerichtet. Nach dem Ändern <see cref="Save"/> aufrufen.</summary>
     public static RecordingConfig? Config => _config ??= RecordingConfig.Load(RecordingConfig.DefaultPath);
 
@@ -117,6 +133,7 @@ internal static class OwnRecorder
             c.Enabled = toast ?? c.Enabled;
         });
         _isOn = true;
+        Choose(obs: false);
         Log.Info("Aufnahme: Clippy nimmt selbst auf");
         Switched?.Invoke();
     }
@@ -140,6 +157,7 @@ internal static class OwnRecorder
         Flush();
         ToastMini.Change(c => c.Recording = false);
         _isOn = false;
+        Choose(obs: true);
         Log.Info("Aufnahme: wieder OBS");
         Switched?.Invoke();
     }
