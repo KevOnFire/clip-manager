@@ -243,6 +243,7 @@
                                     <views:SettingRow
                                         Title="{l:Tr 'Sprache von Clippy', 'Clippy\'s language'}"
                                         Hint="{l:Tr 'Clippy startet dafür kurz neu.', 'Clippy restarts briefly to switch.'}"
+                                        New="sprache"
                                         More="{l:Tr 'Automatisch heißt: Deutsch, wenn dein Windows auf Deutsch steht, sonst Englisch.', 'Automatic means: German if your Windows is in German, otherwise English.'}"
                                         IsFirst="True">
                                         <ComboBox x:Name="LanguageCombo" MinWidth="170" SelectionChanged="LanguageCombo_Changed">
@@ -642,7 +643,10 @@
                             <!-- Hochgeladene Clips -->
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Deine Links', 'Your links'}" />
+                                    <Grid>
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="{l:Tr 'Deine Links', 'Your links'}" />
+                                        <views:NewBadge Setting="links" />
+                                    </Grid>
                                     <TextBlock
                                         Margin="0,3,0,10"
                                         FontSize="13"

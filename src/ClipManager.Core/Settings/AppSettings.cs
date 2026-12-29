@@ -259,6 +259,9 @@ public sealed class AppSettings
     /// </summary>
     public DateTime? NewClipsSince { get; set; }
 
+    /// <summary>Neue Einstellungen, auf die man schon gedrückt hat (kein „NEU“-Schild mehr), siehe <see cref="NewSettings"/>. Null = noch nicht entschieden.</summary>
+    public List<string>? SeenNewSettings { get; set; }
+
     /// <summary>Auch Beta-Versionen (Vorabversionen aus offenen PRs) als Update anbieten.</summary>
     public bool BetaUpdates { get; set; }
 

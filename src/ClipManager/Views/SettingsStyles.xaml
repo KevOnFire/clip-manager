@@ -81,6 +81,30 @@
         </Setter>
     </Style>
 
+    <!-- „NEU“-Schild, sieht aus wie an neuen Clips -->
+    <Style TargetType="local:NewBadge">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:NewBadge">
+                    <Border
+                        Padding="6,0,6,1"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                        CornerRadius="7">
+                        <TextBlock
+                            FontSize="10"
+                            FontWeight="Bold"
+                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                            Text="{l:Tr 'NEU', 'NEW'}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="local:SettingRow">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
@@ -126,6 +150,10 @@
                                 Grid.Column="1"
                                 Margin="16,0,0,0"
                                 VerticalAlignment="Center" />
+                            <local:NewBadge
+                                Grid.Column="1"
+                                Margin="0,-10,-12,0"
+                                Setting="{TemplateBinding New}" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
