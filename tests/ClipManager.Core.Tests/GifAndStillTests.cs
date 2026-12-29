@@ -777,6 +777,43 @@ public class GifAndStillRealFfmpegTests
         Assert.Empty(Directory.GetFiles(dir.Path, "x*"));
     }
 
+    /// <summary>Bereich ausschneiden: genau die gezogenen Pixel, auch ungerade Zahlen, bei Zoom aus dem gezoomten Bild.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Still_Area_IsCutFromTheShownPicture(bool zoomed)
+    {
+        var ffmpeg = Find();
+        if (ffmpeg == null)
+        {
+            return;
+        }
+
+        using var dir = new TempDir();
+        var video = Path.Combine(dir.Path, "bild.mkv");
+        await Run(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2", "-c:v", "ffv1", "-y", video);
+        var zooms = zoomed ? new[] { new ZoomKey { Time = 0, Zoom = 2, X = 0.4, Y = 0.6, Transition = 0 } } : null;
+        var exporter = new StillExporter(new ProcessRunner());
+        async Task<byte[]> Shot(string name, PixelRect? crop)
+        {
+            var png = Path.Combine(dir.Path, name + ".png");
+            var result = await exporter.RunAsync(
+                new StillRequest(ffmpeg.Ffmpeg, video, png, TimeSpan.FromSeconds(1.01), 30, 320, 180, Zooms: zooms, Crop: crop), CancellationToken.None);
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(StillMethod.LastFrame, result.Method);
+            var raw = Path.Combine(dir.Path, name + ".rgb");
+            await Run(ffmpeg, "-hide_banner", "-loglevel", "error", "-i", png, "-f", "rawvideo", "-pix_fmt", "rgb24", "-y", raw);
+            return File.ReadAllBytes(raw);
+        }
+
+        var whole = await Shot("ganz", null);
+        var area = new PixelRect(31, 17, 101, 75);
+        var part = await Shot("bereich", area);
+        var expected = Enumerable.Range(area.Y, area.Height)
+            .SelectMany(y => whole.Skip((y * 320 + area.X) * 3).Take(area.Width * 3)).ToArray();
+        Assert.Equal(expected, part);
+    }
+
     [Fact]
     public async Task Still_AtTheEnd_WhenTheSoundIsLongerThanThePicture_TakesTheLastFrame()
     {

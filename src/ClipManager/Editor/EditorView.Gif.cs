@@ -172,7 +172,7 @@ public partial class EditorView
     /// <summary>Im Vollbild gibt es keine Zeitleiste: Karte solange nur verstecken.</summary>
     private void UpdateGifVisibility()
     {
-        GifPanel.Visibility = _gifOpen && !IsFullscreen ? Visibility.Visible : Visibility.Collapsed;
+        GifPanel.Visibility = _gifOpen && !IsFullscreen && !_areaMode ? Visibility.Visible : Visibility.Collapsed;
         TimelineView.GifRange = _gifOpen ? _gifRange : null;
         PositionGif();
     }
