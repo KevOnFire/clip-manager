@@ -14,14 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         stand: [vorher, neu]
-        ton: [ohne, mit]
+        ton: [mit]
         fall: [0, 2]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - shell: bash
         run: |
-          if [ '${{ matrix.stand }}' = vorher ]; then git rm -rq src; git checkout 17b149d -- src; fi
+          if [ '${{ matrix.stand }}' = vorher ]; then git rm -rq src; git checkout cc4dfd4 -- src; fi
           sed -i 's/VideoFrame.ActualWidth \* dpi.DpiScaleX \* zoom, VideoFrame.ActualHeight \* dpi.DpiScaleY \* zoom/1920, 1080/' src/ClipManager/Editor/EditorView.TempoVideo.cs
           grep -n '1920, 1080' src/ClipManager/Editor/EditorView.TempoVideo.cs
       - uses: actions/setup-dotnet@v4

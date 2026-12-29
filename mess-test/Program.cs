@@ -75,7 +75,7 @@ public static class P
             return n;
         }
         var (from, to, speed) = new[] { (20.0, 23.0, .75), (36.3, 39.3, .75), (20.0, 24.0, .5), (20.0, 22.0, .25), (20.0, 26.0, 2.0) }[int.Parse(mode)];
-        foreach (var lead in new[] { 0.03, 1.0, 3.0, 0.03, 1.0 })
+        foreach (var lead in new[] { 0.03, 3.0 })
         {
             Call(ed, "SetPlaying", false); await Task.Delay(400);
             foreach (var s in tl.Speeds.ToList()) tl.RemoveSpeedAt(s.Range.Start + TimeSpan.FromMilliseconds(100));
@@ -99,7 +99,22 @@ public static class P
             say($"{from}-{to} {speed}x Vorlauf {lead}: STANDBILD ab Stelle {inside:F2}s (gesamt {worst:F2}s bei {worstAt:F2}){swaps}, Bilder/s {neu / Math.Max(.1, drin):F0}, Bild/Ton max {off:F2}, Tempo umgestellt {set}x, Dauer {sw.Elapsed.TotalSeconds:F1}");
             foreach (var l in lines) say("   " + l);
         }
+        // Mitten in die laufende Stelle klicken: wie lange, bis das richtige Bild da ist und laeuft
+        Call(ed, "SetPlaying", false); Call(ed, "Seek", TimeSpan.FromSeconds(from)); await Task.Delay(2500); Call(ed, "TogglePlay"); await Task.Delay(1200);
+        foreach (var to2 in new[] { .3, 1.2, .6, 1.5, 0, .9, .1, 1.0 })
+        {
+            Call(ed, "Seek", TimeSpan.FromSeconds(from + to2));
+            var sw = Stopwatch.StartNew(); double? good = null; int last = -1, neu = 0;
+            while (sw.ElapsedMilliseconds < 1300)
+            {
+                await Task.Delay(10);
+                var p = Pos(); var n = Shown();
+                if (n != last) { neu++; last = n; }
+                if (good is null && tempo.IsVisible && Math.Abs(p - n / 60.0) < .1) good = sw.Elapsed.TotalMilliseconds;
+            }
+            say($"Sprung auf {from + to2:F1}: STANDBILD {(good is { } g ? $"{g:F0} ms" : "nie")} bis zum richtigen Bild, {neu} Bilder in 1,3 s");
+        }
         say("fertig");
     }
 }
-// 1798533141
+// 1798535682
