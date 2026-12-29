@@ -119,6 +119,20 @@ public class GuideTests
     }
 
     [Fact]
+    public void SampleClip_PaintsWaveformForEveryTrack()
+    {
+        for (var track = 0; track < 5; track++)
+        {
+            var peaks = SampleClip.Peaks(track, 5600);
+            Assert.Equal(5600, peaks.Length);
+            Assert.All(peaks, p => Assert.InRange(p, 0, 1));
+            Assert.Contains(peaks, p => p > 0.1);
+        }
+
+        Assert.Equal(3, SampleClip.Peaks(9, 3).Length); // mehr Spuren als gemalt: letzte nehmen
+    }
+
+    [Fact]
     public void SampleClip_IsNewestAndLeavesNothingBehind()
     {
         using var dir = new TempDir();

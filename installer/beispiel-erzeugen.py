@@ -1,10 +1,11 @@
 """Baut den Beispiel-Clip für die Tour (src/ClipManager/Assets/beispiel.mp4) und das Bild für die Einrichtung.
 
 Alles selbst gezeichnet und selbst erzeugt, nichts Fremdes drin: erst ein Ladebildschirm, dann ein kleines Spiel, mittendrin eine Pause.
-Tonspuren wie bei Clippy: Alles, Spiel, Mikro, Discord, Musik (die Stimmen sind nur Gebrabbel).
+Fünf Tonspuren wie bei Clippy (Alles, Spiel, Mikro, Discord, Musik), alle stumm: Kev fand den erzeugten Ton schrecklich (29.12.2026).
+Die Wellenformen dazu malt Clippy selbst (SampleClip.Peaks).
 Aufruf: python3 beispiel-erzeugen.py <Zielordner>   (braucht numpy, pillow und ffmpeg)
 """
-import math, random, subprocess, sys, wave
+import math, random, subprocess, sys
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
@@ -126,79 +127,11 @@ def frame(i):
     return img.tobytes()
 
 
-SR = 48000
-N = SR * SECONDS
-
-
-def sound():
-    t = np.arange(N) / SR
-    rnd = np.random.default_rng(3)
-    game, mic, discord, music = (np.zeros(N) for _ in range(4))
-
-    def put(track, at, data):
-        a = int(at * SR)
-        track[a:a + len(data)] += data[:max(0, N - a)]
-
-    def real(g):                                             # Spielzeit → Zeit im Clip
-        return g + LOAD if g < PAUSE - LOAD else g + LOAD + GO - PAUSE
-
-    playing = ((t >= LOAD) & (t < PAUSE)) | (t >= GO)
-    hum = .05 * np.sin(math.tau * 62 * t) + .03 * np.sin(math.tau * 124.7 * t)
-    game += hum * np.convolve(playing, np.ones(2400) / 2400, "same")
-    for at, _, c in HITS:
-        n = np.arange(int(.2 * SR)) / SR
-        put(game, real(at) - .22, .28 * np.sin(math.tau * (1500 * n - 2600 * n ** 2)) * np.exp(-n * 14))
-        big = c == 3
-        n = np.arange(int((1.6 if big else .6) * SR)) / SR
-        noise = np.convolve(rnd.normal(0, 1, len(n)), np.ones(24) / 24, "same")
-        put(game, real(at), ((1.5 if big else .8) * noise + .5 * np.sin(math.tau * (90 * n - 24 * n ** 2))) * np.exp(-n * (3 if big else 8)))
-
-    def babble(track, at, syllables, pitch, rise=0.0):       # Gebrabbel aus Vokalen, ohne Worte
-        vowels = [(700, 1200), (400, 2000), (500, 900), (320, 2300), (600, 1700)]
-        for i in range(syllables):
-            n = np.arange(int(.15 * SR)) / SR
-            f0 = pitch * (1 + .12 * math.sin(i * 2.1) + rise * i / syllables)
-            f1, f2 = vowels[(i * 3 + int(at * 7)) % 5]
-            s = sum(np.sin(math.tau * f0 * k * n) * (math.exp(-((f0 * k - f1) / 160) ** 2) + .6 * math.exp(-((f0 * k - f2) / 220) ** 2)) for k in range(1, 22))
-            put(track, at + i * .17, .3 * s * np.sin(math.pi * n / n[-1]) ** .6)
-
-    babble(mic, .5, 4, 125)
-    babble(discord, 1.35, 5, 215)
-    babble(mic, 2.9, 5, 130, .2)
-    babble(discord, 4.3, 7, 220, .3)
-    babble(discord, 6.6, 6, 205)
-    babble(mic, 7.8, 4, 120)
-    babble(mic, 9.4, 6, 135, .2)
-    babble(discord, 10.6, 5, 225, .3)
-    babble(mic, 12.55, 6, 160, .7)
-    babble(discord, 12.7, 7, 250, .7)
-
-    chords = [[57, 60, 64, 69], [53, 57, 60, 65], [60, 64, 67, 72], [55, 59, 62, 67]]
-    beat = .25
-    for i in range(int(SECONDS / beat)):
-        chord = chords[i // 8 % 4]
-        n = np.arange(int(.3 * SR)) / SR
-        f = 440 * 2 ** ((chord[i % 4] + 12 - 69) / 12)
-        put(music, i * beat, .10 * (np.sin(math.tau * f * n) + .3 * np.sin(math.tau * 2 * f * n)) * np.exp(-n * 9))
-        if i % 2 == 0:
-            b = 440 * 2 ** ((chord[0] - 24 - 69) / 12)
-            put(music, i * beat, .22 * np.sin(math.tau * b * n) * np.exp(-n * 5))
-        if i % 4 == 0:
-            put(music, i * beat, .4 * np.sin(math.tau * (110 * n - 160 * n ** 2) * (n < .3)) * np.exp(-n * 16))
-    fade = np.minimum(1, np.minimum(t / .3, (SECONDS - t) / .6))
-    singles = [np.tanh(x) * fade for x in (game * .7, mic * .8, discord * .7, music * .7)]
-    return [np.tanh(sum(singles) * .8), *singles]
-
-
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     args = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
-    for i, data in enumerate(sound()):
-        name = OUT / f"spur{i}.wav"
-        with wave.open(str(name), "wb") as w:
-            w.setparams((1, 2, SR, 0, "NONE", ""))
-            w.writeframes((np.clip(data, -1, 1) * 30000).astype("<i2").tobytes())
-        args += ["-i", str(name)]
+    for _ in range(5):
+        args += ["-f", "lavfi", "-t", str(SECONDS), "-i", "anullsrc=r=48000:cl=stereo"]
     args += ["-map", "0:v"] + [x for i in range(5) for x in ("-map", f"{i + 1}:a")]
     args += ["-c:v", "libx264", "-preset", "veryslow", "-crf", "25", "-pix_fmt", "yuv420p", "-g", "60",
              "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-vf", "scale=out_color_matrix=bt709",
@@ -211,8 +144,6 @@ def main():
     if ffmpeg.wait():
         sys.exit("ffmpeg ging nicht")
     draw_game(4.78).save(OUT / "beispiel.jpg", quality=88)
-    for i in range(5):
-        (OUT / f"spur{i}.wav").unlink()
 
 
 if __name__ == "__main__":
