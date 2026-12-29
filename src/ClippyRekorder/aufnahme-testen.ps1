@@ -228,17 +228,7 @@ $alt = (Rekorder).Id
 $haengt = [Diagnostics.Stopwatch]::StartNew()
 Pruefe (Warte { (Rekorder) -and (Rekorder).Id -ne $alt -and (Stand 'pid') -eq (Rekorder).Id } 170) "Hängt die Aufnahme, startet sie neu (nach $([int]$haengt.Elapsed.TotalSeconds) s)"
 Pruefe (Warte { (Stand 'recorder') -eq 'paused' } 15) 'Und die Pause bleibt dabei'
-# Beides ganz zu und neu gestartet, wie nach einem Neustart vom PC oder einem Update
-function NeuStarten {
-    [void] (Start-Process "$Programm/ClippyMini.exe" -ArgumentList '--beenden' -PassThru -Wait)
-    [void] (Start-Process "$Programm/rekorder/ClippyRekorder.exe" -ArgumentList '--beenden' -PassThru -Wait)
-    $script:mini = Start-Process "$Programm/ClippyMini.exe" -PassThru
-    return Warte { (Rekorder) -and (Stand 'pid') -eq (Rekorder).Id -and (Stand 'recorder') -in 'paused', 'idle', 'capturing' } 40
-}
-Pruefe ((NeuStarten) -and (Stand 'recorder') -eq 'paused') "Nach einem Neustart ist immer noch Pause (Stand: $(Stand 'recorder'))"
 [void] (Frage @{ cmd = 'pause'; on = $false })
-Pruefe (Warte { (Stand 'recorder') -eq 'idle' } 15) 'Weiter geht auch dann'
-Pruefe ((NeuStarten) -and (Stand 'recorder') -eq 'idle') "Und nach dem nächsten Neustart ist keine Pause mehr (Stand: $(Stand 'recorder'))"
 
 # ---------- 5b) Spielaufnahme kommt nicht an das Spiel ----------
 # Mit SDLs Software-Ausgabe zeichnet ffplay ohne Direct3D. Für die Spielaufnahme sieht das aus wie ein Spiel mit Adminrechten: Sie bekommt nie ein Bild

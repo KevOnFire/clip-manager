@@ -43,9 +43,8 @@ public partial class RecordingPage : UserControl
     public void Refresh()
     {
         var own = OwnRecorder.IsOn && OwnRecorder.Config is not null;
-        OwnTile.IsChecked = own || OwnRecorder.IsChosen;
-        ObsTile.IsChecked = OwnTile.IsChecked != true;
-        FirstSetupBox.Visibility = !own && OwnRecorder.IsChosen ? Visibility.Visible : Visibility.Collapsed;
+        OwnTile.IsChecked = own;
+        ObsTile.IsChecked = !own;
         var possible = own || OwnRecorder.IsAvailable;
         OwnTile.IsEnabled = possible;
         OwnTileHint.Text = possible ? Tr("OBS muss nicht laufen. Kleines Symbol neben der Uhr, sonst nichts.",
@@ -358,17 +357,8 @@ public partial class RecordingPage : UserControl
 
     private async void SwitchTo(bool own)
     {
-        if (_busy || own == OwnRecorder.IsOn && (own ? OwnRecorder.Config is not null : !OwnRecorder.IsChosen))
+        if (_busy || own == OwnRecorder.IsOn && (!own || OwnRecorder.Config is not null))
         {
-            return;
-        }
-
-        if (!own && !OwnRecorder.IsOn)
-        {
-            // Clippy war nur ausgewählt und noch nicht eingerichtet: Es hört nichts auf, also auch keine Frage
-            OwnRecorder.Choose(obs: true);
-            Refresh();
-            ModeChanged?.Invoke();
             return;
         }
 
@@ -431,8 +421,6 @@ public partial class RecordingPage : UserControl
 
     /// <summary>Wunsch „Clippy selbst“ aus der leeren Bibliothek: gleich loslegen.</summary>
     public void Start() => SwitchTo(true);
-
-    private void FirstSetup_Click(object sender, RoutedEventArgs e) => SwitchTo(true);
 
     private void Setup_Click(object sender, RoutedEventArgs e) => RunSetup(false);
 

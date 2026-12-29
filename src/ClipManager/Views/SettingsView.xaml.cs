@@ -1679,7 +1679,7 @@ public partial class SettingsView : UserControl
     /// <summary>Stand von OBS anzeigen: gefunden? eingerichtet? Was wurde gewählt? Start-Optionen, Clip-Ton.</summary>
     private void ShowObs()
     {
-        var own = Recording.OwnRecorder.IsChosen;
+        var own = Recording.OwnRecorder.IsOn;
         ObsPage.Visibility = own ? Visibility.Collapsed : Visibility.Visible;
         if (own)
         {
@@ -1917,7 +1917,6 @@ public partial class SettingsView : UserControl
             }
 
             App.Settings.ObsSetup = imported;
-            App.Settings.RecordWithObs = true;
             App.SaveSettings();
             Log.Info("OBS eingelesen");
             Refresh();

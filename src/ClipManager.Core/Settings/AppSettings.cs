@@ -316,24 +316,6 @@ public sealed class AppSettings
     /// </summary>
     public OwnRecordingMemory? OwnRecording { get; set; }
 
-    /// <summary>Clips macht OBS (true) oder Clippy selbst (false, auch wenn die Aufnahme noch nicht eingerichtet ist). null = noch nicht entschieden.</summary>
-    public bool? RecordWithObs { get; set; }
-
-    /// <summary>
-    /// Beim ersten Start: Wer neu ist, bekommt „Clippy selbst“. Wer Clippy schon benutzt (Clip-Ordner oder OBS eingerichtet), bleibt bei OBS.
-    /// Ergebnis: Es wurde gerade entschieden.
-    /// </summary>
-    public bool DecideRecorder()
-    {
-        if (RecordWithObs is not null)
-        {
-            return false;
-        }
-
-        RecordWithObs = OwnRecording is not { On: true } && (OwnRecording is not null || ObsSetup is not null || ClipFolders.Count > 0);
-        return true;
-    }
-
     public static Dictionary<DiscordTier, int> DefaultLimits() => new()
     {
         [DiscordTier.Free] = 20,

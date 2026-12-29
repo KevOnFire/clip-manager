@@ -21,9 +21,6 @@ internal static class Files
     /// <summary>Schreibt die Aufnahme, Clippy und das Tray-Programm lesen nur.</summary>
     public static string Status { get; } = Path.Combine(Shared, "aufnahme-stand.txt");
 
-    /// <summary>Liegt da, solange pausiert ist, siehe <see cref="PauseNote"/>. Clippy löscht sie, wenn man die Aufnahme neu einschaltet.</summary>
-    public static string Pause { get; } = Path.Combine(Shared, "aufnahme-pause.txt");
-
     /// <summary>Schreibt das Tray-Programm für die Kopie mit Adminrechten: wo Clippys Aufnahme liegt, siehe <see cref="Renewal"/>.</summary>
     public static string NewVersion { get; } = Path.Combine(Shared, "aufnahme-quelle.txt");
 

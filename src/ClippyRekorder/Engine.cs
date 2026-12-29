@@ -25,7 +25,6 @@ internal sealed class Engine
 
     private readonly BlockingCollection<Action> _queue = [];
     private readonly StatusFile _status = new();
-    private readonly PauseNote _pauseNote = new(Files.Pause);
     private readonly Mixer _mixer = new();
     private readonly GameWatch _games = new();
     private readonly MicWatch _mic = new();
@@ -58,14 +57,7 @@ internal sealed class Engine
     private sealed record SaveJob(string? Game, string? Title, long Started);
 
     /// <param name="paused">War vor einem Neustart pausiert, dann bleibt es dabei.</param>
-    public Engine(Settings settings, bool paused)
-    {
-        (_settings, _saved, _paused) = (settings, settings, paused || _pauseNote.IsSet);
-        if (_paused)
-        {
-            Log.Write("Pause von vorher gilt weiter");
-        }
-    }
+    public Engine(Settings settings, bool paused) => (_settings, _saved, _paused) = (settings, settings, paused);
 
     private const int TestMs = 120_000;
 
@@ -349,7 +341,7 @@ internal sealed class Engine
     public void SetPaused(bool paused)
     {
         _paused = paused;
-        Log.Write((paused ? "Pause" : "Weiter") + (_pauseNote.Set(paused) ? "" : ", ließ sich für den nächsten Start nicht merken"));
+        Log.Write(paused ? "Pause" : "Weiter");
         Update();
     }
 
