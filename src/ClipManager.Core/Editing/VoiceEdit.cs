@@ -204,32 +204,41 @@ public static class VoiceLayout
             item.End = Math.Min(to, SoundTiming.MaxEnd(item, speeds, duration));
             item.SoundLength = template.SoundLength;
             elapsed += new SoundTiming(item, speeds).Total;
-            if (item.End - item.Start >= min)
+
+            // In starker Zeitlupe steckt in einem winzigen Balken viel Gesprochenes: verlängern statt weglassen
+            item.End = Math.Max(item.End, Math.Min(duration, item.Start + min));
+            if (item.End - item.Start >= min - 0.0005)
             {
                 result.Add(item);
             }
         }
 
-        // Ein- und Ausblenden gilt für die ganze Aufnahme, nicht für jeden Balken
+        FadeWhole(result, template);
+        return result;
+    }
+
+    /// <summary>Ein- und Ausblenden gilt für die ganze Aufnahme, nicht für jeden Balken.</summary>
+    private static void FadeWhole(List<OverlayItem> result, OverlayItem template)
+    {
         for (var i = 0; i < result.Count; i++)
         {
             result[i].FadeIn = i == 0 ? template.FadeIn : 0;
             result[i].FadeOut = i == result.Count - 1 ? template.FadeOut : 0;
         }
-
-        return result;
     }
 
     /// <summary>
     /// Aufnahme nach dem Einfügen geändert: neue Balken an der Stelle der alten. Hat man die Balken im Clip gekürzt, bleiben Anfang
-    /// und Ende an derselben Stelle der Aufnahme.
+    /// und Ende an derselben Stelle der Aufnahme. Hat man sie verschoben, einen gelöscht oder den Clip danach anders geschnitten,
+    /// bleibt jeder Balken, wo er ist, und bekommt nur die geänderte Fassung.
     /// </summary>
     /// <param name="bars">Die Balken, die es von dieser Aufnahme gibt (mindestens einer).</param>
     public static List<OverlayItem> Replace(IReadOnlyList<OverlayItem> bars, OverlayItem template, VoiceEdit before, VoiceEdit after,
         IReadOnlyList<TimeRange> kept, IReadOnlyList<SpeedRange> speeds, double duration)
     {
-        var first = bars.MinBy(b => b.Start)!;
-        var last = bars.MaxBy(b => b.End)!;
+        bars = bars.OrderBy(b => b.Start).ToList();
+        var first = bars[0];
+        var last = bars[^1];
         var offset = first.SoundOffset <= 0.002 ? 0 : after.ToOutput(before.ToSource(first.SoundOffset));
 
         // Nur von Hand gekürzt: ging es bis zum Ende der Aufnahme oder bis zu einem Schnitt, darf es auch wieder länger werden
@@ -240,6 +249,25 @@ public static class VoiceLayout
             until = after.ToOutput(before.ToSource(end));
         }
 
-        return Place(template, first.Start, kept, speeds, duration, offset, until);
+        var untouched = Place(first, first.Start, kept, speeds, duration, first.SoundOffset, until == null ? null : end);
+        if (untouched.Count == bars.Count && untouched.Zip(bars).All(p =>
+            Math.Abs(p.First.Start - p.Second.Start) < 0.02 && Math.Abs(p.First.End - p.Second.End) < 0.02 && Math.Abs(p.First.SoundOffset - p.Second.SoundOffset) < 0.02))
+        {
+            return Place(template, first.Start, kept, speeds, duration, offset, until);
+        }
+
+        var result = new List<OverlayItem>();
+        for (var i = 0; i < bars.Count; i++)
+        {
+            var bar = bars[i];
+            var to = i + 1 < bars.Count && bars[i + 1].Start > bar.Start ? bars[i + 1].Start : duration;
+            var stop = bar.SoundOffset + new SoundTiming(bar, speeds).Total;
+            result.AddRange(Place(
+                template, bar.Start, [new TimeRange(TimeSpan.FromSeconds(bar.Start), TimeSpan.FromSeconds(to))], speeds, duration,
+                after.ToOutput(before.ToSource(bar.SoundOffset)), stop >= bar.SoundLength - 0.05 ? null : after.ToOutput(before.ToSource(stop))));
+        }
+
+        FadeWhole(result, template);
+        return result;
     }
 }

@@ -73,7 +73,7 @@ public class SoundObjectTests
         var filter = ExportCommand.SoundFilter(layer, S(2));
         Assert.Equal(
             "atrim=start=1.5:duration=2,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,"
-            + "afade=t=in:st=0:d=0.2,afade=t=out:st=1.5:d=0.5,volume=0.8,adelay=delays=3000:all=1,apad",
+            + "afade=t=in:st=0:d=0.2,afade=t=out:st=1.5:d=0.5,volume=0.8,adelay=delays=3000:all=1,asetpts=N/SR/TB,apad",
             filter);
     }
 

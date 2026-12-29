@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ClipManager.Core.Editing;
+using ClipManager.Core.Export;
 using ClipManager.Core.Media;
 
 namespace ClipManager.Core.Tests;
@@ -240,5 +241,138 @@ public class VoiceTests
         Assert.InRange(Array.IndexOf(bands, bands.Max()), expected - 3, expected + 3);
         Assert.True(bands.Max() > 0.8);
         Assert.All(VoiceSpectrum.Bands(new float[VoiceSpectrum.Window], Rate, 32), b => Assert.Equal(0, b));
+    }
+
+    /// <summary>
+    /// Eine Aufnahme ab Sekunde 2 läuft im fertigen Clip durch, egal was darunter liegt: Sekunde t der fertigen Aufnahme ist
+    /// immer bei 2 + t zu hören.
+    /// </summary>
+    [Theory]
+    [InlineData(5, 6, 1, 0)] // nur der Schnitt (3–4), alles normal schnell
+    [InlineData(5, 6, 0.5, 0)] // erst der Schnitt (3–4), danach die Zeitlupe
+    [InlineData(2.5, 5, 0.5, 0.3)] // Schnitt mitten in der Zeitlupe, mit Übergängen
+    [InlineData(2.5, 6, 4, 0)] // Schnitt mitten im Zeitraffer
+    public async Task RealFfmpeg_VoiceStaysInPlaceAcrossCutAndSpeed(double speedFrom, double speedTo, double speed, double ramp)
+    {
+        var ffmpeg = FfmpegLocator.Locate(null, Environment.GetEnvironmentVariable("CLIPMANAGER_FFMPEG_DIR") ?? "-", Environment.GetEnvironmentVariable("PATH"));
+        if (ffmpeg == null)
+        {
+            return; // Kein ffmpeg auf diesem Rechner.
+        }
+
+        using var dir = new TempDir();
+        var folder = Directory.CreateDirectory(Path.Combine(dir.Path, "Größe & Töne")).FullName;
+        var runner = new ProcessRunner();
+        async Task Run(params string[] args)
+        {
+            var result = await runner.RunAsync(ffmpeg.Ffmpeg, new[] { "-hide_banner", "-loglevel", "error", "-y" }.Concat(args).ToList(), TimeSpan.FromSeconds(60));
+            Assert.True(result.ExitCode == 0, result.StdErr);
+        }
+
+        var clip = Path.Combine(folder, "clip.mp4");
+        await Run("-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=12", "-c:v", "mpeg4", clip);
+
+        // „Wörter“ in der fertigen Aufnahme (6 s). In der rohen liegt davor noch 1 s, die rausgeschnitten wird.
+        var words = new[] { (From: 0.3, To: 0.7), (From: 0.9, To: 1.4), (From: 2.2, To: 2.6), (From: 3.3, To: 3.9), (From: 4.6, To: 5.4) };
+        var recording = Path.Combine(folder, "aufnahme.wav");
+        VoiceFile.Write(recording, Rate, Enumerable.Range(0, Rate * 7)
+            .Select(i => (T: i / (double)Rate - 1, Tone: (float)(0.4 * Math.Sin(2 * Math.PI * 880 * i / Rate))))
+            .Select(s => s.T < 0 || words.Any(w => s.T >= w.From && s.T < w.To) ? s.Tone : 0f).ToArray());
+        var edit = new VoiceEdit(7);
+        edit.Set(0, 1, VoicePartKind.Cut);
+
+        var tl = new EditTimeline(TimeSpan.FromSeconds(12));
+        tl.RemoveRange(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4));
+        tl.SetSpeedRange(TimeSpan.FromSeconds(speedFrom), TimeSpan.FromSeconds(speedTo), speed, ramp, ramp);
+        var template = new OverlayItem
+        {
+            Kind = OverlayKind.Sound, SoundPath = VoiceFile.Bake(recording, edit), VoicePath = recording, SoundLength = edit.OutputLength,
+        };
+        tl.SetVoice("v", VoiceLayout.Place(template, 2, tl.KeptRanges, tl.Speeds, 12));
+        Assert.Equal(2, tl.Overlays.Count);
+
+        var output = Path.Combine(folder, "out.mp4");
+        var decoded = Path.Combine(folder, "out.raw");
+        await Run(ExportCommand.Build(clip, output, tl.KeptRanges, Array.Empty<TrackEdit>(), new ExportPlan(300, 96, 90, 30, 1, false), VideoEncoder.Cpu, 90, 30,
+            sourceWidth: 160, speeds: tl.Speeds, sounds: tl.Overlays.Select(SoundLayer.From).ToList()).Skip(4).ToArray());
+        await Run("-i", output, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", decoded);
+
+        var bytes = await File.ReadAllBytesAsync(decoded);
+        Assert.Equal(tl.OutputDuration.TotalSeconds, bytes.Length / 16000.0, 0.15);
+
+        // Alle 10 ms: laut genau dann, wenn dort ein Wort ist (40 ms um die Kanten zählen nicht)
+        for (var block = 0; (block + 1) * 160 <= bytes.Length; block++)
+        {
+            var t = block * 0.01 + 0.005 - 2;
+            if (words.Any(w => Math.Abs(t - w.From) < 0.04 || Math.Abs(t - w.To) < 0.04))
+            {
+                continue;
+            }
+
+            var level = Enumerable.Range(0, 80).Average(i => Math.Abs((int)BitConverter.ToInt16(bytes, block * 160 + i * 2)));
+            Assert.True(level > 1000 == words.Any(w => t > w.From && t < w.To), $"Sekunde {t:0.00} der Aufnahme: Pegel {level:0}");
+        }
+    }
+
+    /// <summary>
+    /// In starker Zeitlupe ist viel Ton unter einem kurzen Balken: 0,8 s Aufnahme brauchen bei 0,1× nur 0,08 s vom Clip.
+    /// Das darf nicht als „zu kurz“ verloren gehen.
+    /// </summary>
+    [Theory]
+    [InlineData(5, 0.8)] // ganze Aufnahme in der Zeitlupe
+    [InlineData(2, 1.8)] // 1 s vor dem Schnitt, die letzten 0,8 s danach in der Zeitlupe
+    public void Place_ShortRestInStrongSlowMotionIsNotLost(double start, double length)
+    {
+        var speeds = new[] { SpeedRange.Create(Range(5, 8), 0.1, 0, 0, false) };
+        var items = VoiceLayout.Place(Template(length), start, new[] { Range(0, 3), Range(5, 20) }, speeds, 20);
+        var heard = items.Sum(i => Math.Min(length - i.SoundOffset, new SoundTiming(i, speeds).Total));
+        Assert.Equal(length, heard, 0.05);
+    }
+
+    [Fact]
+    public void Replace_LeavesBarsAlone_WhenTheClipChangedSince()
+    {
+        var none = Array.Empty<SpeedRange>();
+        var before = new VoiceEdit(6);
+        var louder = new VoiceEdit(6, [new VoicePart(0, 1, VoicePartKind.Volume, 6)]);
+
+        // Erst eingefügt, dann 4–5 s aus dem Clip geschnitten
+        var bar = VoiceLayout.Place(Template(6), 2, new[] { Range(0, 20) }, none, 20);
+        var item = Assert.Single(VoiceLayout.Replace(bar, Template(6), before, louder, new[] { Range(0, 4), Range(5, 20) }, none, 20));
+        Assert.Equal((2, 8, 0), (item.Start, Math.Round(item.End, 3), item.SoundOffset));
+
+        // Den mittleren von drei Balken gelöscht: kommt nicht zurück
+        var kept = new[] { Range(0, 4), Range(10, 12), Range(15, 20) };
+        var bars = VoiceLayout.Place(Template(6), 2, kept, none, 20);
+        Assert.Equal(3, bars.Count);
+        bars.RemoveAt(1);
+        var left = VoiceLayout.Replace(bars, Template(6), before, louder, kept, none, 20);
+        Assert.Equal(bars.Select(b => (b.Start, b.End, b.SoundOffset)), left.Select(b => (b.Start, Math.Round(b.End, 3), Math.Round(b.SoundOffset, 3))));
+    }
+
+    [Fact]
+    public void Replace_KeptPieceCutOutLeavesNothing()
+    {
+        // Im Clip nur Sekunde 4–5 der Aufnahme behalten und genau die dann rausgeschnitten
+        var kept = new[] { Range(0, 20) };
+        var none = Array.Empty<SpeedRange>();
+        var bar = VoiceLayout.Place(Template(10), 2, kept, none, 20)[0];
+        (bar.Start, bar.SoundOffset, bar.End) = (6, 4, 7);
+        var after = new VoiceEdit(10);
+        after.Set(3.5, 5.5, VoicePartKind.Cut);
+        Assert.Empty(VoiceLayout.Replace([bar], Template(8), new VoiceEdit(10), after, kept, none, 20));
+    }
+
+    [Fact]
+    public void Capture_NothingAfterTheCountdownIsEmptyAndSilent()
+    {
+        using var dir = new TempDir();
+        var raw = Path.Combine(dir.Path, "roh.f32");
+        var wav = Path.Combine(dir.Path, "a.wav");
+        File.WriteAllBytes(raw, new byte[1000 * 2 * 4 + 3]); // letztes Stück nur halb geschrieben
+        Assert.Equal(0, VoiceFile.FromCapture(raw, 2, Rate, 5000, wav));
+        Assert.Empty(VoiceFile.Read(wav));
+        Assert.Equal(0, VoiceFile.FromCapture(raw, 2, Rate, 0, wav));
+        Assert.Equal(new float[1000], VoiceFile.Read(wav));
     }
 }
