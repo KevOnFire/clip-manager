@@ -41,6 +41,8 @@
     <!-- Schriften für Startbildschirme (beide SIL Open Font License) -->
     <Resource Include="Assets\Fonts\Pacifico.ttf" />
     <Resource Include="Assets\Fonts\Anton.ttf" />
+    <!-- Schriften für Text-Objekte (SIL OFL oder Apache 2.0, Texte in lizenzen/schriften). Eigener Ordner, damit der Startbildschirm sie nicht mitliest -->
+    <Resource Include="Fonts\*.ttf" />
     <!-- Wird im GitHub-Build aus Editor\Shaders\VideoLevels.fx übersetzt (fxc gibt es nur unter Windows). -->
     <Resource Include="Editor\Shaders\VideoLevels.ps" Condition="Exists('Editor\Shaders\VideoLevels.ps')" />
   </ItemGroup>

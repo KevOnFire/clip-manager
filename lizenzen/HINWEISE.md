@@ -34,6 +34,8 @@ Sie gehören ihren Urhebern und behalten ihre eigene Lizenz.
 | VitTrack (`Ki/vittrack.onnx`) | OpenCV Zoo | Apache-2.0, `Ki/LICENSE-VitTrack.txt` |
 | SAM 2.1 (nur auf Wunsch geladen) | Meta, ONNX-Fassung von square-zero-labs | Apache-2.0 |
 | Schriften Pacifico und Anton | The Pacifico Project Authors, The Anton Project Authors | SIL Open Font License 1.1, `OFL-1.1.txt` |
+| Schriften für Texte im Video (`src/ClipManager/Fonts`): Anton, Archivo Black, Audiowide, Bangers, Bebas Neue, Black Ops One, Bowlby One SC, Bungee, Caveat Brush, Creepster, Lilita One, Michroma, Nosifer, Pacifico, Press Start 2P, Righteous, Rubik Mono One, Russo One, Silkscreen, Titan One, VT323; dazu Fredoka, Inter, Montserrat, Oswald und Teko, auf einen Schnitt verkleinert und deshalb in „Clippy …“ umbenannt | stehen je Schrift in `schriften/…-OFL.txt` | SIL Open Font License 1.1 |
+| Schriften Luckiest Guy und Permanent Marker | Astigmatic, Font Diner | Apache-2.0, `schriften/…-LICENSE.txt` |
 | „Sneaky Snitch“ (`Assets/snitch.mp3`) | Kevin MacLeod (incompetech.com) | CC BY 4.0, http://creativecommons.org/licenses/by/4.0/ |
 | Bild `Assets/soggy.jpg` | nicht von Kev, Urheber nicht bekannt | keine Rechte daran durch diese Lizenz |
 

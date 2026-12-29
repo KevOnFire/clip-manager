@@ -150,6 +150,7 @@ public partial class EditorView
             item.Fill,
             item.Stroke.ToString("0.#####"),
             item.Text,
+            item.Font,
             item.ImagePath,
             item.Kind == OverlayKind.Pen ? string.Join(';', (item.Paths ?? new()).Select(p => p.Count + ":" + (p.Count > 0 ? p[0][0].ToString("0.####") + "," + p[0][1].ToString("0.####") : ""))) : "",
             $"{fw:0}x{fh:0}");
@@ -994,6 +995,7 @@ public partial class EditorView
 
     private void BuildOverlayProps()
     {
+        CloseFontPopup();
         OverlayPropsPanel.Children.Clear();
         _overlayTextBox = null;
         var item = _selectedOverlay != null ? _timeline?.FindOverlay(_selectedOverlay) : null;
@@ -1167,7 +1169,11 @@ public partial class EditorView
             };
             box.KeyDown += (_, e) =>
             {
-                if (e.Key is Key.Enter or Key.Escape)
+                if (e.Key == Key.Escape && CloseFontPopup())
+                {
+                    e.Handled = true;
+                }
+                else if (e.Key is Key.Enter or Key.Escape)
                 {
                     Focus();
                     e.Handled = true;
@@ -1175,6 +1181,7 @@ public partial class EditorView
             };
             _overlayTextBox = box;
             OverlayPropsPanel.Children.Add(box);
+            OverlayPropsPanel.Children.Add(BuildFontButton(item.Id));
         }
 
         if (item != null && _timeline != null && _timeline.Overlays.Count > 1)
@@ -1746,6 +1753,11 @@ public partial class EditorView
     /// <summary>Tasten für Objekte. True, wenn die Taste verbraucht wurde.</summary>
     private bool HandleOverlayKey(KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && CloseFontPopup())
+        {
+            return true;
+        }
+
         if (_penMode && e.Key == Key.Escape)
         {
             EndPenMode();

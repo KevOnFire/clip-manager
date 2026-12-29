@@ -170,4 +170,45 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="TextAlignment" Value="Center" />
     </Style>
+
+    <!-- Kachel in der Schrift-Auswahl für Texte -->
+    <Style x:Key="FontTile" TargetType="Button">
+        <Setter Property="Margin" Value="0,0,6,6" />
+        <Setter Property="Padding" Value="6,4,6,5" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Background" Value="#0DFFFFFF" />
+        <Setter Property="BorderBrush" Value="#17FFFFFF" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <Border
+                            x:Name="Hover"
+                            Background="#14FFFFFF"
+                            CornerRadius="8"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="FontTileActive" BasedOn="{StaticResource FontTile}" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFrameBrush}" />
+    </Style>
 </ResourceDictionary>
