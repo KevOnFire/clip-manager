@@ -33,8 +33,14 @@ public partial class EditorView
     /// <summary>Die Aufnahme ist schon im Clip und wird geändert, null = noch nicht eingefügt.</summary>
     private string? _voiceId;
 
+    /// <summary>Eine eingefügte Aufnahme wurde neu aufgenommen und noch nicht übernommen: nicht mit der Karte wegwerfen.</summary>
+    private bool _voiceRetaken;
+
     /// <summary>Fertig aufgenommen, aber noch nicht eingefügt, während man eine andere Aufnahme ändert. Kommt danach wieder.</summary>
-    private (string Path, float[] Samples, VoiceEdit Edit, TimeSpan At)? _voiceWaiting;
+    private readonly Stack<(string Path, float[] Samples, VoiceEdit Edit, TimeSpan At, string? Id)> _voiceWaiting = new();
+
+    /// <summary>Wird gerade fertig gerechnet. Solange bleibt alles andere gesperrt, sonst landet sie bei einer anderen Aufnahme.</summary>
+    private bool _voiceFinishing;
 
     // Aufnehmen. Jeder Versuch hat eine Nummer: was zu einem alten gehört, wird ignoriert
     private bool _voiceRecording;
@@ -137,7 +143,7 @@ public partial class EditorView
     private void OpenVoice(OverlayItem? item = null)
     {
         CloseTools();
-        if (_timeline == null || _closed || IsFullscreen || _voiceRecording)
+        if (_timeline == null || _closed || IsFullscreen || _voiceRecording || _voiceFinishing)
         {
             return;
         }
@@ -145,6 +151,13 @@ public partial class EditorView
         if (item != null && _voiceOpen && _voiceId == item.VoiceId)
         {
             return; // schon offen (z.B. beim Verschieben des Balkens)
+        }
+
+        // Vor dem Auswählen des Balkens, sonst hält die offene Karte ihn für einen fremden
+        if (item != null && !(_voiceRetaken && _voiceId == item.VoiceId) && !LoadVoice(item))
+        {
+            OpenSoundCard(item.Id);
+            return;
         }
 
         // Selbst angehalten: nicht mehr von selbst starten, wenn der Ton fertig geladen ist
@@ -161,13 +174,9 @@ public partial class EditorView
         SetShowObjects(true, persist: true);
         SelectOverlay(item?.Id);
 
-        if (item != null)
+        if (item == null)
         {
-            LoadVoice(item);
-        }
-        else
-        {
-            if (_voiceId != null)
+            if (_voiceId != null && !_voiceRetaken)
             {
                 ForgetVoice(); // war zum Ändern einer eingefügten Aufnahme offen
             }
@@ -188,39 +197,47 @@ public partial class EditorView
         }
     }
 
-    private void LoadVoice(OverlayItem item)
+    private bool LoadVoice(OverlayItem item)
     {
-        if (_voiceId == null && _voiceEdit != null)
-        {
-            _voiceWaiting = (_voicePath!, _voiceSamples, _voiceEdit, _voiceAt);
-        }
-
+        float[] samples;
         try
         {
-            _voiceSamples = VoiceFile.Read(item.VoicePath!);
+            samples = VoiceFile.Read(item.VoicePath!);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Log.Error("Sprachaufnahme konnte nicht gelesen werden", ex);
-            ForgetVoice();
-            return;
+            return false;
         }
 
+        if (_voiceEdit != null && (_voiceId == null || _voiceRetaken))
+        {
+            _voiceWaiting.Push((_voicePath!, _voiceSamples, _voiceEdit, _voiceAt, _voiceId));
+        }
+
+        _voiceSamples = samples;
         _voicePath = item.VoicePath;
         _voiceEdit = new VoiceEdit(_voiceSamples.Length / (double)AudioTrackCache.SampleRate, item.VoiceParts);
         _voiceId = item.VoiceId;
+        _voiceRetaken = false;
+        _voiceAt = VoiceStart();
         VoicePanel.DuckClip = item.DuckClip;
+        return true;
     }
 
     /// <summary>Karte leeren oder die Aufnahme zurückholen, die noch auf das Einfügen wartet.</summary>
     private void ForgetVoice()
     {
-        _voiceId = null;
-        _voicePath = _voiceWaiting?.Path;
-        _voiceSamples = _voiceWaiting?.Samples ?? [];
-        _voiceEdit = _voiceWaiting?.Edit;
-        _voiceAt = _voiceWaiting?.At ?? default;
-        _voiceWaiting = null;
+        if (_voiceWaiting.TryPop(out var waiting))
+        {
+            (_voicePath, _voiceSamples, _voiceEdit, _voiceAt, _voiceId) = waiting;
+        }
+        else
+        {
+            (_voicePath, _voiceSamples, _voiceEdit, _voiceAt, _voiceId) = (null, [], null, default, null);
+        }
+
+        _voiceRetaken = _voiceId != null;
     }
 
     /// <summary>Passender Schritt: aufnehmen oder das bearbeiten, was da ist.</summary>
@@ -228,7 +245,7 @@ public partial class EditorView
     {
         if (_voiceEdit is { } edit)
         {
-            VoicePanel.ShowEdit(_voiceSamples, edit, Tr($"ab {TimeText.Format(VoiceStart())}", $"from {TimeText.Format(VoiceStart())}"), _voiceId != null);
+            VoicePanel.ShowEdit(_voiceSamples, edit, Tr($"ab {TimeText.Format(VoiceStart())}", $"from {TimeText.Format(VoiceStart())}"), VoiceBarsInClip().Count > 0);
         }
         else
         {
@@ -242,6 +259,24 @@ public partial class EditorView
 
     /// <summary>Wo im Clip die Aufnahme losgeht (der Balken kann inzwischen verschoben sein).</summary>
     private TimeSpan VoiceStart() => VoiceBarsInClip() is [var first, ..] ? TimeSpan.FromSeconds(first.Start) : _voiceAt;
+
+    /// <summary>Balken der offenen Aufnahme gelöscht (oder per Rückgängig wieder da): dann heißt es „Einfügen“ statt „Übernehmen“.</summary>
+    private void OnVoiceTimelineChanged()
+    {
+        if (_voiceOpen && _voiceId != null && VoicePanel.Step == VoiceStep.Edit)
+        {
+            VoicePanel.SetInserted(VoiceBarsInClip().Count > 0);
+        }
+    }
+
+    /// <summary>Ein anderes Objekt ausgewählt: die Karte stört dann nur (und nähme ihm die Tasten weg).</summary>
+    private void SyncVoice()
+    {
+        if (_voiceOpen && _selectedOverlay is { } id && (_voiceId == null || _timeline?.FindOverlay(id)?.VoiceId != _voiceId))
+        {
+            CloseVoice();
+        }
+    }
 
     /// <summary>✕ oder Esc. Beim Sprechen geht dabei nichts verloren: erst fertig machen, dann steht die Aufnahme auf der Karte.</summary>
     private void LeaveVoice()
@@ -258,7 +293,7 @@ public partial class EditorView
 
     private void CloseVoice()
     {
-        if (!_voiceOpen || _voiceRecording)
+        if (!_voiceOpen || _voiceRecording || _voiceFinishing)
         {
             return;
         }
@@ -270,7 +305,7 @@ public partial class EditorView
         }
 
         _voiceOpen = false;
-        if (_voiceId != null)
+        if (_voiceId != null && !_voiceRetaken)
         {
             ForgetVoice(); // steht im Clip
         }
@@ -333,7 +368,13 @@ public partial class EditorView
             return true;
         }
 
-        if (!_voiceOpen || IsFullscreen)
+        if (_voiceFinishing)
+        {
+            e.Handled = true;
+            return true;
+        }
+
+        if (!_voiceOpen || IsFullscreen || e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase)
         {
             return false;
         }
@@ -376,7 +417,7 @@ public partial class EditorView
 
     private async Task RecordVoiceAsync()
     {
-        if (_timeline is not { } timeline || _voiceRecording || !_voiceOpen || _closed)
+        if (_timeline is not { } timeline || _voiceRecording || _voiceFinishing || !_voiceOpen || _closed)
         {
             return;
         }
@@ -617,6 +658,8 @@ public partial class EditorView
             return;
         }
 
+        _voiceFinishing = true;
+        ZoomCardLayer.Background = Brushes.Transparent;
         VoicePanel.SetBusy(true);
         var take = _voiceTake;
         var late = _voiceLate.ToList();
@@ -646,6 +689,7 @@ public partial class EditorView
             _voicePath = path;
             _voiceSamples = samples;
             _voiceEdit = new VoiceEdit(samples.Length / (double)AudioTrackCache.SampleRate);
+            _voiceRetaken = _voiceId != null;
             ShowVoice();
             if (peak < VoiceFile.SilentPeak)
             {
@@ -668,6 +712,8 @@ public partial class EditorView
         }
         finally
         {
+            _voiceFinishing = false;
+            ZoomCardLayer.Background = null;
             VoicePanel.SetBusy(false);
             _ = TempFiles.DeleteFileAsync(recorder.Path);
             _ = TempFiles.DeleteFileAsync(wav);
@@ -751,13 +797,14 @@ public partial class EditorView
         SetPlaying(false);
         StopVoiceListening();
         VoicePanel.SetBusy(true);
+        var card = edit;
+        edit = new VoiceEdit(card.Length, card.Parts.ToList()); // ändert man derweil noch etwas, zählt es hier nicht mehr
         string baked;
         try
         {
-            var parts = edit.Parts.ToList();
-            baked = await Task.Run(() => VoiceFile.Bake(path, new VoiceEdit(edit.Length, parts)));
+            baked = await Task.Run(() => VoiceFile.Bake(path, edit));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Log.Error("Sprachaufnahme konnte nicht eingefügt werden", ex);
             VoicePanel.ShowNote(Tr($"Das hat nicht geklappt: {Shorten(ex.Message)}", $"That didn't work: {Shorten(ex.Message)}"));
@@ -768,7 +815,7 @@ public partial class EditorView
             VoicePanel.SetBusy(false);
         }
 
-        if (_closed || !ReferenceEquals(edit, _voiceEdit))
+        if (_closed || !ReferenceEquals(card, _voiceEdit))
         {
             return;
         }
@@ -818,7 +865,7 @@ public partial class EditorView
             LoadSoundPeaks(bar);
         }
 
-        ForgetVoice();
+        ForgetVoice(); // steht jetzt im Clip
         CloseVoice();
         SetShowObjects(true, persist: true);
         SelectOverlay(added[0].Id);

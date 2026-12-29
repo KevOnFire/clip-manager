@@ -196,7 +196,8 @@
                             VerticalAlignment="Center"
                             Style="{StaticResource SnapInfo}"
                             Text="{l:Tr 'Zieh über eine Stelle in der Aufnahme, um sie rauszuschneiden, stumm, leiser oder lauter zu machen.', 'Drag across a part of the recording to cut it out, mute it or make it quieter or louder.'}" />
-                        <DockPanel x:Name="PartPanel" Visibility="Collapsed">
+                        <!-- Hier statt am Regler: der springt schon, bevor sein eigener Klick ankommt -->
+                        <DockPanel x:Name="PartPanel" PreviewMouseLeftButtonDown="Db_MouseDown" Visibility="Collapsed">
                             <ui:Button
                                 x:Name="CutButton"
                                 MinWidth="152"
@@ -234,7 +235,6 @@
                                 IsSnapToTickEnabled="True"
                                 Maximum="12"
                                 Minimum="-24"
-                                PreviewMouseLeftButtonDown="Db_MouseDown"
                                 TickFrequency="1"
                                 ValueChanged="Db_ValueChanged" />
                         </DockPanel>

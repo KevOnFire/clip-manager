@@ -349,6 +349,7 @@ public partial class EditorView
         BuildLayerList();
         UpdateZoomVisuals();
         SyncSoundCard();
+        SyncVoice();
     }
 
     private void SetHoverOverlay(string? id, bool fromTimeline)
@@ -1656,7 +1657,7 @@ public partial class EditorView
                 (Tr("Lautstärke, Ein-/Ausblenden …", "Volume, fade in/out …"), Wpf.Ui.Controls.SymbolRegular.Speaker224, () => OpenSoundCard(id)),
                 (Tr($"„{item.Label}“ löschen", $"Delete “{item.Label}”"), Wpf.Ui.Controls.SymbolRegular.Delete24, () =>
                 {
-                    _timeline?.SetVoice(item.VoiceId!, []); // alle Balken der Aufnahme
+                    RemoveSound(id); // alle Balken der Aufnahme
                     SelectOverlay(null);
                 }));
             return;
@@ -1803,7 +1804,7 @@ public partial class EditorView
         {
             case Key.Delete:
             case Key.Back:
-                _timeline.RemoveOverlay(_selectedOverlay);
+                RemoveSound(_selectedOverlay);
                 SelectOverlay(null);
                 return true;
             case Key.Escape:

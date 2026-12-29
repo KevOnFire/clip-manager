@@ -178,18 +178,24 @@ internal sealed class VoiceRecorder : IDisposable
             }
 
             _stopped = true;
-            _file.Dispose();
         }
 
+        // Jeder Schritt für sich: ist die Platte voll, muss das Mikro trotzdem frei werden
+        Try(_capture.StopRecording);
+        Try(_capture.Dispose);
+        Try(_device.Dispose);
+        Try(_file.Dispose);
+    }
+
+    private static void Try(Action step)
+    {
         try
         {
-            _capture.StopRecording();
-            _capture.Dispose();
-            _device.Dispose();
+            step();
         }
         catch (Exception ex)
         {
-            Log.Error("Mikro freigeben", ex);
+            Log.Error("Sprachaufnahme beenden", ex);
         }
     }
 }

@@ -1297,6 +1297,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         OnEffectsChanged();
         OnGifTimelineChanged();
         OnDiscordSoundTimelineChanged();
+        OnVoiceTimelineChanged();
 
         // Speichern gebündelt (beim Ziehen kommen viele Änderungen pro Sekunde).
         _editsDirty = true;

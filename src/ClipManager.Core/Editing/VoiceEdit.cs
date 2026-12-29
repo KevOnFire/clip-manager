@@ -199,6 +199,7 @@ public static class VoiceLayout
             item.SoundOffset = elapsed;
             item.KeepSpeed = true;
             item.WishLength = null;
+            item.Loop = false;
             item.SoundLength = last; // begrenzt MaxEnd
             item.End = Math.Min(to, SoundTiming.MaxEnd(item, speeds, duration));
             item.SoundLength = template.SoundLength;

@@ -108,13 +108,15 @@ public partial class VoiceCard : UserControl
     {
         _edit = edit;
         InfoText.Text = info;
-        InsertButton.Content = inserted ? Tr("Übernehmen", "Apply") : Tr("Einfügen", "Insert");
+        SetInserted(inserted);
         MainButton.IsEnabled = true;
         Wave.Load(samples, edit);
         SetPlaying(false);
         SetStep(VoiceStep.Edit);
         ShowPart();
     }
+
+    public void SetInserted(bool inserted) => InsertButton.Content = inserted ? Tr("Übernehmen", "Apply") : Tr("Einfügen", "Insert");
 
     /// <summary>Meldung unten, null = weg.</summary>
     public void ShowNote(string? text)
@@ -262,6 +264,7 @@ public partial class VoiceCard : UserControl
     private void ShowPart()
     {
         var part = Wave.SelectedPart;
+        _dbRemembered = false;
         PartHint.Visibility = Wave.Selection == null ? Visibility.Visible : Visibility.Collapsed;
         PartPanel.Visibility = Wave.Selection == null ? Visibility.Collapsed : Visibility.Visible;
         CutButton.Content = part?.Kind == VoicePartKind.Cut ? Tr("Wieder reinnehmen", "Put back in") : Tr("Rausschneiden", "Cut out");
