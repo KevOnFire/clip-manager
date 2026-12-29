@@ -77,6 +77,27 @@ public static class ClipGames
         return search.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => Key(w) is var k && (k.Length == 0 || key.Contains(k, StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// Spiele für „Spiel zuordnen“: nach Name, bei einer Suche nur die Treffer. Der genaue Name steht dann ganz oben,
+    /// danach alle, die so anfangen, weil Enter den ersten nimmt.
+    /// </summary>
+    public static IReadOnlyList<GameEntry> Find(IEnumerable<GameEntry> games, string? search)
+    {
+        var key = Key(search ?? string.Empty);
+        return games.Where(g => Matches(g.Name, search))
+            .OrderBy(g => key.Length == 0 ? 0 : g.Key == key ? 0 : g.Key.StartsWith(key, StringComparison.Ordinal) ? 1 : 2)
+            .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Getippter Name, der als neues Spiel taugt. null = leer, nur Satzzeichen oder gibt es schon.</summary>
+    public static string? NewName(IEnumerable<GameEntry> games, string? typed)
+    {
+        var name = typed?.Trim() ?? string.Empty;
+        var key = Key(name);
+        return key.Length == 0 || games.Any(g => g.Key == key) ? null : name;
+    }
+
     /// <summary>Vergleichs-Schlüssel: nur Buchstaben und Ziffern, klein („R.E.P.O.“ = „R.E.P.O“ = „repo“).</summary>
     public static string Key(string game) =>
         new(game.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
