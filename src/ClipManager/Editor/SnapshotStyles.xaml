@@ -52,6 +52,36 @@
         </Setter>
     </Style>
 
+    <!-- Gestrichelter Rahmen mit Schere (wie das Snipping Tool), als Symbol für Knopf und Menü -->
+    <Style x:Key="SnipBadge" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Viewbox Width="18" Height="18">
+                        <Canvas Width="24" Height="24">
+                            <Path
+                                Data="M2.75,8 V6.5 A2.75,2.75 0 0 1 5.5,3.75 H7 M10.5,3.75 H13.5 M17,3.75 H18.5 A2.75,2.75 0 0 1 21.25,6.5 V8 M2.75,11.5 V14.5 M2.75,18 A2.75,2.25 0 0 0 5.5,20.25 H7"
+                                Stroke="{TemplateBinding Foreground}"
+                                StrokeEndLineCap="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeThickness="1.5" />
+                            <!-- Schere: zwei Griffe, zwei Klingen -->
+                            <Path
+                                Data="M12.9,10.4 L18.3,18.5 M20,10.4 L14.7,18.5 M15,20.1 A1.95,1.95 0 1 1 11.1,20.1 A1.95,1.95 0 1 1 15,20.1 M21.9,20.1 A1.95,1.95 0 1 1 18,20.1 A1.95,1.95 0 1 1 21.9,20.1"
+                                Stroke="{TemplateBinding Foreground}"
+                                StrokeEndLineCap="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeThickness="1.4" />
+                        </Canvas>
+                    </Viewbox>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Umschalter: dunkler Kasten, gewählt = heller mit Rand in Akzentfarbe -->
     <Style x:Key="SnapSegmentBox" TargetType="Border">
         <Setter Property="Background" Value="#1B1B1F" />

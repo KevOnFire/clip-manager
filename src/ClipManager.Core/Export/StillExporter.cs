@@ -33,7 +33,8 @@ public enum StillMethod
 /// <summary>
 /// Ein Standbild aus dem Clip: das Bild bei <paramref name="Position"/> (Original-Zeit) in Originalgröße,
 /// mit Objekten und Zoom wie in der Vorschau. Output ist immer ein PNG (<see cref="StillExporter.SaveAsync"/> macht
-/// bei Bedarf ein JPG daraus). ColorSpace = Farbraum aus <see cref="VideoColor.ReadAsync"/>.
+/// bei Bedarf ein JPG daraus). ColorSpace = Farbraum aus <see cref="VideoColor.ReadAsync"/>. Crop = nur dieser Bereich,
+/// in Pixeln des fertigen Bildes (nach Objekten und Zoom, also genau wie in der Vorschau zu sehen).
 /// </summary>
 public sealed record StillRequest(
     string FfmpegPath,
@@ -45,7 +46,8 @@ public sealed record StillRequest(
     int SourceHeight,
     IReadOnlyList<OverlayLayer>? Overlays = null,
     IReadOnlyList<ZoomKey>? Zooms = null,
-    string? ColorSpace = null);
+    string? ColorSpace = null,
+    PixelRect? Crop = null);
 
 public sealed record StillResult(bool Success, string? OutputPath, string? Error, StillMethod Method);
 
@@ -136,7 +138,8 @@ public static class StillCommand
         // RGB: die Umrechnung aus dem Video (Farbraum laut Datei) passiert hier, nicht erst im Bildprogramm.
         // Als sRGB kennzeichnen, sonst schreibt FFmpeg die Video-Kurve ins PNG und Discord/Browser zeigen es blasser.
         // Schwächer gepackt (Stufe 3): halb so lange Wartezeit bei 1440p, die Datei wird nur ein paar Prozent größer.
-        sb.Append($"{label}format=rgb24,setparams=color_primaries=bt709:color_trc=iec61966-2-1[still]");
+        var crop = request.Crop is { } area ? $",crop={area.Width}:{area.Height}:{area.X}:{area.Y}:exact=1" : "";
+        sb.Append($"{label}format=rgb24{crop},setparams=color_primaries=bt709:color_trc=iec61966-2-1[still]");
         args.AddRange(new[]
         {
             "-filter_complex", sb.ToString(), "-map", "[still]", "-frames:v", "1", "-update", "1",

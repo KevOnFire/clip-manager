@@ -537,6 +537,53 @@
                     ToolTip="{l:Tr 'Nächster Clip (Strg+→)', 'Next clip (Ctrl+→)'}">
                     <Path Width="24" Height="24" Stroke="White" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10,5 L17,12 L10,19" />
                 </Button>
+
+                <!-- Bereich ausschneiden (EditorView.Area.cs): liegt über allem im Video, auch über den schwarzen Rändern -->
+                <Canvas
+                    x:Name="AreaCanvas"
+                    Background="#01000000"
+                    ClipToBounds="True"
+                    Cursor="Cross"
+                    LostMouseCapture="Area_LostMouseCapture"
+                    MouseLeftButtonDown="Area_MouseLeftButtonDown"
+                    MouseLeftButtonUp="Area_MouseLeftButtonUp"
+                    MouseMove="Area_MouseMove"
+                    MouseRightButtonDown="Swallow_MouseDown"
+                    MouseRightButtonUp="Area_MouseRightButtonUp"
+                    SizeChanged="Area_SizeChanged"
+                    Visibility="Collapsed">
+                    <Path x:Name="AreaDim" Fill="#99000000" IsHitTestVisible="False" />
+                    <Rectangle
+                        x:Name="AreaBox"
+                        IsHitTestVisible="False"
+                        Stroke="{DynamicResource AccentFillColorDefaultBrush}"
+                        StrokeThickness="2" />
+                    <Border
+                        x:Name="AreaSize"
+                        Padding="7,1"
+                        Background="#CC000000"
+                        CornerRadius="5"
+                        IsHitTestVisible="False">
+                        <TextBlock x:Name="AreaSizeText" FontSize="13" Foreground="White" />
+                    </Border>
+                    <Grid Width="{Binding ActualWidth, ElementName=AreaCanvas}" IsHitTestVisible="False">
+                        <Border
+                            x:Name="AreaHint"
+                            Margin="12"
+                            Padding="12,6"
+                            HorizontalAlignment="Center"
+                            Background="#EE1C1A22"
+                            BorderBrush="#2EFFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="9">
+                            <TextBlock
+                                FontSize="14"
+                                Foreground="White"
+                                Text="{l:Tr 'Bereich mit der Maus ziehen, Loslassen = fertig. Esc = abbrechen', 'Drag an area with the mouse, release to finish. Esc = cancel'}"
+                                TextWrapping="Wrap" />
+                        </Border>
+                    </Grid>
+                </Canvas>
             </Grid>
         </Border>
 
@@ -663,14 +710,23 @@
                             Background="#4DFFFFFF" />
                         <ui:Button
                             x:Name="StillButton"
-                            Width="40"
+                            Width="64"
                             Height="40"
                             Padding="0"
                             Click="Still_Click"
                             Focusable="False"
-                            FontSize="18"
-                            Icon="{ui:SymbolIcon Camera24}"
-                            ToolTip="{l:Tr 'Bild kopieren (Strg+C)', 'Copy image (Ctrl+C)'}" />
+                            ToolTip="{l:Tr 'Ganzes Bild oder Bereich kopieren', 'Copy the whole image or an area'}">
+                            <!-- Kamera | Snipping Tool (Kev, 29.12.2026, Icon B) -->
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon FontSize="18" Symbol="Camera24" />
+                                <Border
+                                    Width="1"
+                                    Height="14"
+                                    Margin="5,0"
+                                    Background="#73FFFFFF" />
+                                <ContentControl Style="{StaticResource SnipBadge}" />
+                            </StackPanel>
+                        </ui:Button>
                         <ui:Button
                             x:Name="GifButton"
                             Width="40"

@@ -1082,6 +1082,11 @@ public partial class EditorView : System.Windows.Controls.UserControl
             StopTempoVideo(hide: false);
         }
 
+        if (playing)
+        {
+            EndArea();
+        }
+
         var resumeAt = _pausedAt;
         _playing = playing;
         _videoEnded = false;
@@ -1356,6 +1361,13 @@ public partial class EditorView : System.Windows.Controls.UserControl
     /// <summary>Tastenkürzel. Kommt vom Hauptfenster, solange der Editor angezeigt wird.</summary>
     public void HandleKey(KeyEventArgs e)
     {
+        if (_areaMode && e.Key == Key.Escape)
+        {
+            EndArea();
+            e.Handled = true;
+            return;
+        }
+
         if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase)
         {
             return;
@@ -1450,6 +1462,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
                 break;
             case Key.C when ctrl && e.IsRepeat:
                 break; // gedrückt gehalten: ein Bild reicht
+            case Key.C when ctrl && shift:
+                StartArea();
+                break;
             case Key.C when ctrl:
                 _ = _gifOpen && !IsFullscreen && GifPanel.Step == GifStep.Done ? CopyGifAsync() : TakeStillAsync(save: false);
                 break;
@@ -1509,6 +1524,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
             return;
         }
 
+        EndArea();
         IsFullscreen = on;
         var editing = on ? Visibility.Collapsed : Visibility.Visible;
         if (on)

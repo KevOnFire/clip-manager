@@ -39,7 +39,7 @@ public partial class EditorView
 
     private bool _videoMenuArmed;
 
-    private sealed class StillShot(string png, long frame, int width, int height)
+    private sealed class StillShot(string png, long frame, int width, int height, bool isArea)
     {
         public string Png { get; } = png;
 
@@ -47,6 +47,9 @@ public partial class EditorView
         public long Frame { get; } = frame;
 
         public string Size { get; } = $"{width}×{height}";
+
+        /// <summary>Nur ein Bereich vom Bild (heißt beim Speichern „Ausschnitt“ statt „Bild“).</summary>
+        public bool IsArea { get; } = isArea;
 
         /// <summary>Das Bild als JPG, sobald JPG gewählt wurde (null = hat nicht geklappt).</summary>
         public Task<string?>? Jpg { get; set; }
@@ -70,11 +73,20 @@ public partial class EditorView
         _stillTimer.Tick += (_, _) => HideStillCard();
     }
 
-    private void Still_Click(object sender, RoutedEventArgs e) => _ = TakeStillAsync(save: false);
-
-    /// <summary>Bild an der aktuellen Stelle holen und kopieren (oder gleich im Export-Ordner speichern).</summary>
-    private async Task TakeStillAsync(bool save)
+    /// <summary>Größe des Standbilds in Pixeln.</summary>
+    private (int Width, int Height) StillSize()
     {
+        var (width, height) = VideoPixelSize();
+        return width > 0 ? ((int)width, (int)height) : (1920, 1080);
+    }
+
+    /// <summary>
+    /// Bild an der aktuellen Stelle holen und kopieren (oder gleich im Export-Ordner speichern).
+    /// Mit <paramref name="area"/> nur dieser Bereich, der wird kopiert und gespeichert (Kev, 29.12.2026).
+    /// </summary>
+    private async Task TakeStillAsync(bool save, PixelRect? area = null)
+    {
+        EndArea();
         if (_timeline == null || _closed || _stillBusy)
         {
             return;
@@ -89,8 +101,8 @@ public partial class EditorView
 
         var position = Position;
         var frame = FrameStep.Index(position, _fps) + 1;
-        var (pixelWidth, pixelHeight) = VideoPixelSize();
-        var (width, height) = pixelWidth > 0 ? ((int)pixelWidth, (int)pixelHeight) : (1920, 1080);
+        var (width, height) = StillSize();
+        var (shotWidth, shotHeight) = area is { } a ? (a.Width, a.Height) : (width, height);
 
         _stillBusy = true;
         var cts = new CancellationTokenSource();
@@ -100,7 +112,7 @@ public partial class EditorView
             FlashVideo();
         }
 
-        StillCard.ShowBusy(Tr($"{width}×{height} · Bild {frame}", $"{width}×{height} · Frame {frame}"));
+        StillCard.ShowBusy(Tr($"{shotWidth}×{shotHeight} · Bild {frame}", $"{shotWidth}×{shotHeight} · Frame {frame}"));
         ShowStillCard();
 
         string? layerFolder = null;
@@ -117,14 +129,15 @@ public partial class EditorView
             var request = new StillRequest(
                 ffmpeg.Ffmpeg,
                 _clip.Path,
-                ExportCommand.OutputPath(App.ExportTempFolder, _clip.Path, Tr($"Bild {frame}", $"Frame {frame}"), ".png"),
+                ExportCommand.OutputPath(App.ExportTempFolder, _clip.Path, StillName(frame, area != null), ".png"),
                 position,
                 _fps,
                 width,
                 height,
                 layers,
                 _zoomTransformed ? _timeline.Zooms.Select(z => z.Clone()).ToList() : null,
-                await ColorSpaceAsync(ffmpeg));
+                await ColorSpaceAsync(ffmpeg),
+                area);
             var run = Task.Run(() => new StillExporter(App.ProcessRunner).RunAsync(request, cts.Token));
             _stillTask = run;
             var result = await run;
@@ -139,7 +152,8 @@ public partial class EditorView
                 return;
             }
 
-            var shot = new StillShot(png, frame, width, height);
+            StillCard.CanSave = true;
+            var shot = new StillShot(png, frame, shotWidth, shotHeight, area != null);
             _still = shot;
             var image = await Task.Run(() => LoadThumbnail(png));
             if (StillAsJpg)
@@ -156,6 +170,10 @@ public partial class EditorView
             {
                 StillCard.ShowDone(Tr("Bild ist fertig", "Image is ready"), "", StillInfo(shot), image);
                 await SaveStillAsync(null);
+            }
+            else if (area != null)
+            {
+                await CopyAndSaveAreaAsync(shot, image);
             }
             else if (await ClipboardFiles.SetImageAsync(png))
             {
@@ -196,6 +214,51 @@ public partial class EditorView
     /// <summary>Farbraum des Clips, einmal pro Clip gelesen (Bild und GIF brauchen ihn für echte Farben).</summary>
     private Task<string?> ColorSpaceAsync(FfmpegPaths ffmpeg) =>
         _colorSpace ??= Task.Run(() => VideoColor.ReadAsync(App.ProcessRunner, ffmpeg.Ffprobe, _clip.Path, CancellationToken.None));
+
+    /// <summary>Zusatz im Dateinamen: „Bild 5635“ oder „Ausschnitt 5635“.</summary>
+    private static string StillName(long frame, bool area) =>
+        area ? Tr($"Ausschnitt {frame}", $"Area {frame}") : Tr($"Bild {frame}", $"Frame {frame}");
+
+    /// <summary>Ein Bereich landet sofort in der Zwischenablage und im Export-Ordner, eine Meldung für beides.</summary>
+    private async Task CopyAndSaveAreaAsync(StillShot shot, ImageSource? image)
+    {
+        var copied = await ClipboardFiles.SetImageAsync(shot.Png);
+        StillCard.ShowDone(copied ? Tr("Bereich kopiert", "Area copied") : Tr("Bild ist fertig", "Image is ready"), "", StillInfo(shot), image);
+        await SaveStillAsync(null); // zeigt „Bild gespeichert“ oder den Fehler
+        if (_closed || !ReferenceEquals(_still, shot))
+        {
+            return;
+        }
+
+        if (!copied)
+        {
+            StillCard.ShowProblem(
+                Tr("Kopieren ging nicht", "Copying didn't work"),
+                shot.SavedTo != null
+                    ? Tr("Ein anderes Programm blockiert die Zwischenablage. Gespeichert ist der Bereich, du kannst ihn auch links rausziehen.",
+                        "Another program is blocking the clipboard. The area is saved, and you can drag it out on the left.")
+                    : Tr("Ein anderes Programm blockiert die Zwischenablage. Zieh das Bild links raus.",
+                        "Another program is blocking the clipboard. Drag the image on the left out."),
+                usable: true);
+        }
+        else if (shot.SavedTo is { } file)
+        {
+            var folder = SnapshotTexts.Folder(Path.GetDirectoryName(file) ?? "");
+            StillCard.ShowDone(Tr("Kopiert und gespeichert", "Copied and saved"),
+                Tr($"In Discord einfach Strg+V. Liegt auch in {folder}", $"Just press Ctrl+V in Discord. Also in {folder}"), StillInfo(shot), null);
+        }
+        else
+        {
+            StillCard.ShowProblem(Tr("Kopiert, aber nicht gespeichert", "Copied, but not saved"),
+                Tr("Speichern ging nicht. Versuch es mit „Speichern unter …“.", "Saving didn't work. Try “Save as …”."), usable: true);
+        }
+
+        UpdateStillSave();
+    }
+
+    /// <summary>„Speichern“ weg, solange der Bereich schon in diesem Format gespeichert ist (wie in der Vorschau).</summary>
+    private void UpdateStillSave() => StillCard.CanSave = !(_still is { IsArea: true, SavedTo: { } file }
+        && string.Equals(Path.GetExtension(file), App.Settings.Snapshots.StillExtension, StringComparison.OrdinalIgnoreCase));
 
     private static BitmapSource? LoadThumbnail(string png)
     {
@@ -251,6 +314,7 @@ public partial class EditorView
             }
 
             StillCard.SetInfo(StillInfo(shot));
+            UpdateStillSave();
         }
     }
 
@@ -302,7 +366,7 @@ public partial class EditorView
         else
         {
             var automatic = target == null;
-            target ??= ExportCommand.OutputPath(App.ExportFolder, _clip.Path, Tr($"Bild {shot.Frame}", $"Frame {shot.Frame}"), extension);
+            target ??= ExportCommand.OutputPath(App.ExportFolder, _clip.Path, StillName(shot.Frame, shot.IsArea), extension);
             error = await Task.Run(() => new StillExporter(App.ProcessRunner).SaveAsync(ffmpeg.Ffmpeg, shot.Png, target, CancellationToken.None));
             if (error == null && automatic)
             {
@@ -319,6 +383,7 @@ public partial class EditorView
         {
             StillCard.ShowDone(Tr("Bild gespeichert", "Image saved"), Tr($"Liegt jetzt in {SnapshotTexts.Folder(Path.GetDirectoryName(target) ?? "")}",
                 $"Now in {SnapshotTexts.Folder(Path.GetDirectoryName(target) ?? "")}"), StillInfo(shot), null);
+            UpdateStillSave();
         }
         else
         {
@@ -484,8 +549,9 @@ public partial class EditorView
             VideoArea,
             (Tr("Bild kopieren", "Copy image"), SymbolRegular.Camera24, () => _ = TakeStillAsync(save: false)),
             (Tr("Bild speichern", "Save image"), SymbolRegular.Save24, () => _ = TakeStillAsync(save: true)),
+            (Tr("Bereich ausschneiden", "Select an area"), SymbolRegular.Cut24, StartArea),
             IsFullscreen || GifBusy ? default : (Tr("GIF von dieser Stelle …", "GIF from this point …"), SymbolRegular.Gif24, () => OpenGif()));
-        ((System.Windows.Controls.MenuItem)menu.Items[0]!).InputGestureText = Tr("Strg+C", "Ctrl+C");
+        DressStillItems(menu, 0, 2);
         menu.IsOpen = true;
     }
 

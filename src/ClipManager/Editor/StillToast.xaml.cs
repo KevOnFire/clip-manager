@@ -44,6 +44,12 @@ public partial class StillToast : UserControl
         }
     }
 
+    /// <summary>„Speichern“ zeigen (beim Bereich ist das Bild schon gespeichert).</summary>
+    public bool CanSave
+    {
+        set => SaveButton.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     public void SetFormat(bool jpg)
     {
         PngOption.IsChecked = !jpg;
