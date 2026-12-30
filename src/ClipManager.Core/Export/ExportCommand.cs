@@ -627,7 +627,10 @@ public static class ExportCommand
         var delayMs = (int)Math.Round((sound.Start - offset.TotalSeconds) * 1000);
         if (delayMs > 0)
         {
+            // Zeiten danach neu zählen: kam davor ein atrim (Sound mitten aus der Datei), stimmten sie nicht. Die Stille ging
+            // verloren und der Sound lief am Anfang, oder FFmpeg brach ganz ab
             parts.Add($"adelay=delays={delayMs}:all=1");
+            parts.Add("asetpts=N/SR/TB");
         }
 
         parts.Add("apad");
@@ -717,7 +720,7 @@ public static class ExportCommand
             var delay = (int)Math.Round(at * 1000);
             sb.Append(parts.Count > 1 ? $"[f{key}_{i}]" : "");
             sb.Append($"atrim=start={F4(from)}:duration={F4(duration)},asetpts=PTS-STARTPTS");
-            sb.Append(delay > 0 ? $",adelay=delays={delay}:all=1" : "");
+            sb.Append(delay > 0 ? $",adelay=delays={delay}:all=1,asetpts=N/SR/TB" : "");
             sb.Append(parts.Count > 1 ? $"[g{key}_{i}];" : ",");
         }
 

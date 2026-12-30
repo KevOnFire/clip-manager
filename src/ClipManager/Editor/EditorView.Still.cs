@@ -570,6 +570,7 @@ public partial class EditorView
         _stillCts?.Cancel();
         _gifCts?.Cancel();
         ForgetDiscordSound();
+        EndVoice();
         try
         {
             Task.WaitAll(new[] { _stillTask, _gifTask, _discordSoundTask, _zoomTrackTask, _colorSpace ?? Task.CompletedTask }, TimeSpan.FromSeconds(3));

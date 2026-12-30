@@ -152,6 +152,7 @@ public partial class EditorView
         if (on)
         {
             CloseDiscordSound();
+            CloseVoice();
         }
 
         ZoomPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;

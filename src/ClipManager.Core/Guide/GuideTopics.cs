@@ -112,6 +112,13 @@ public static class GuideTopics
                     Tr("Unter dem Filmstreifen auf „Objekte“ stellst du ein, wann etwas zu sehen ist.", "Under “Objects” below the filmstrip you set when something is visible."),
                     Tr("Unter „Zoom“ mit „+ Zoom hier“ nah ranholen. Auf Wunsch folgt der Zoom einem Gegner von selbst.", "Under “Zoom”, get close with “+ Zoom here”. If you like, the zoom follows an enemy by itself."),
                 ], TourSpot.Modes, Tr("unschärfe sound keyframe verfolgen verpixeln", "blur sound keyframe track pixelate")),
+            new("stimme", cut, Tr("Eigene Stimme aufnehmen", "Record your own voice"), Tr("Sprich einen Kommentar zum Clip ein, der Clip läuft dabei mit.", "Record a comment for the clip while the clip plays along."),
+                [
+                    Tr("Abspielkopf dahin setzen, wo es losgehen soll. Unter „Objekte“ auf das Mikro drücken.", "Put the playhead where it should start. Under “Objects”, press the microphone."),
+                    Tr("Auf das große Mikro drücken und sprechen. Nochmal drücken, dann ist die Aufnahme fertig.", "Press the big microphone and speak. Press it again and the recording is done."),
+                    Tr("In der Aufnahme über eine Stelle ziehen, um sie rauszuschneiden, stumm, leiser oder lauter zu machen.", "Drag across a part of the recording to cut it out, mute it or make it quieter or louder."),
+                    Tr("„Einfügen“ drücken. Ein Klick auf den Balken öffnet die Aufnahme später wieder.", "Press “Insert”. Clicking the bar opens the recording again later."),
+                ], TourSpot.Modes, Tr("mikro mikrofon sprachaufnahme kommentar erzählen voiceover sprechen", "mic microphone voice recording comment narrate voiceover speak")),
             new("bild", cut, Tr("Bild oder GIF machen", "Make an image or GIF"), Tr("Beides kannst du danach direkt in Discord einfügen.", "You can paste both straight into Discord afterwards."),
                 [
                     Tr("Video an der Stelle anhalten.", "Pause the video at the right spot."),

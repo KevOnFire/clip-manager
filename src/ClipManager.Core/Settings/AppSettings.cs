@@ -130,6 +130,9 @@ public sealed class AppSettings
     /// <summary>Zuletzt gewählte Einstellungen für GIFs und Standbilder.</summary>
     public SnapshotSettings Snapshots { get; set; } = new();
 
+    /// <summary>Zuletzt gewählte Einstellungen für Sprachaufnahmen im Editor.</summary>
+    public VoiceSettings Voice { get; set; } = new();
+
     /// <summary>Lautstärke der Vorschau im Editor (0–1), gilt für alle Clips.</summary>
     public double PreviewVolume { get; set; } = 0.8;
 

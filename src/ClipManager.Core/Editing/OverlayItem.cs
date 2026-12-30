@@ -124,6 +124,19 @@ public sealed class OverlayItem
     /// </summary>
     public double? WishLength { get; set; }
 
+    // ---------- Sprachaufnahme (ein Sound, den man selbst eingesprochen hat) ----------
+
+    /// <summary>Gehört zu dieser Aufnahme. Liegt ein rausgeschnittener Teil dazwischen, sind es mehrere Balken (<see cref="VoiceLayout"/>).</summary>
+    public string? VoiceId { get; set; }
+
+    /// <summary>Die ganze, unbearbeitete Aufnahme. <see cref="SoundPath"/> ist die Fassung mit allen Änderungen.</summary>
+    public string? VoicePath { get; set; }
+
+    /// <summary>Bearbeitete Stellen der Aufnahme. Null, wenn keine.</summary>
+    public List<VoicePart>? VoiceParts { get; set; }
+
+    public bool IsVoice => IsSound && VoiceId != null && VoicePath != null;
+
     public bool IsSound => Kind == OverlayKind.Sound;
 
     /// <summary>Tatsächliche Übergänge, siehe <see cref="FadesWithin"/>.</summary>
@@ -195,6 +208,7 @@ public sealed class OverlayItem
     {
         var copy = (OverlayItem)MemberwiseClone();
         copy.Paths = Paths?.Select(p => p.Select(pt => (double[])pt.Clone()).ToList()).ToList();
+        copy.VoiceParts = VoiceParts?.ToList();
         return copy;
     }
 

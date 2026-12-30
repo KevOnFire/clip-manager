@@ -241,6 +241,7 @@ public partial class EditorView
         _soundCardFor = id;
         YieldGif();
         CloseDiscordSound();
+        CloseVoice();
         BuildSoundCard();
         SoundCard.Visibility = Visibility.Visible;
         PositionSoundCard();
@@ -271,9 +272,35 @@ public partial class EditorView
     {
         if (_soundCardFor is { } id)
         {
-            _timeline?.RemoveOverlay(id);
+            RemoveSound(id);
             SelectOverlay(null);
             CloseSoundCard();
+        }
+    }
+
+    /// <summary>Alle Balken, die zusammengehören: bei einer Sprachaufnahme kann es mehrere geben, sonst nur der eine.</summary>
+    private List<OverlayItem> SoundBars(string id) => _timeline?.FindOverlay(id) is not { } item ? []
+        : item.VoiceId is not { } voice ? [item]
+        : _timeline.Overlays.Where(o => o.VoiceId == voice).OrderBy(o => o.Start).ToList();
+
+    private void UpdateSound(string id, Action<OverlayItem> apply, bool recordUndo = true)
+    {
+        foreach (var bar in SoundBars(id).Select(b => b.Id).ToList())
+        {
+            _timeline?.UpdateOverlay(bar, apply, recordUndo);
+            recordUndo = false; // alles zusammen ein Schritt
+        }
+    }
+
+    private void RemoveSound(string id)
+    {
+        if (_timeline?.FindOverlay(id)?.VoiceId is { } voice)
+        {
+            _timeline.SetVoice(voice, []);
+        }
+        else
+        {
+            _timeline?.RemoveOverlay(id);
         }
     }
 
@@ -303,8 +330,8 @@ public partial class EditorView
         static string Percent(double v) => $"{Math.Round(v * 100):0} %";
         static string Seconds(double v) => $"{v:0.0} s";
         AddSoundSlider(Tr("Lautstärke", "Volume"), 0, OverlayItem.MaxSoundVolume, item.Volume, Percent, (o, v) => o.Volume = v, id);
-        AddSoundSlider(Tr("Einblenden", "Fade in"), 0, OverlayItem.MaxSoundFade, item.FadeIn, Seconds, (o, v) => o.FadeIn = Math.Round(v, 1), id);
-        AddSoundSlider(Tr("Ausblenden", "Fade out"), 0, OverlayItem.MaxSoundFade, item.FadeOut, Seconds, (o, v) => o.FadeOut = Math.Round(v, 1), id);
+        AddSoundSlider(Tr("Einblenden", "Fade in"), 0, OverlayItem.MaxSoundFade, SoundBars(id)[0].FadeIn, Seconds, (o, v) => o.FadeIn = Math.Round(v, 1), SoundBars(id)[0].Id, all: false);
+        AddSoundSlider(Tr("Ausblenden", "Fade out"), 0, OverlayItem.MaxSoundFade, SoundBars(id)[^1].FadeOut, Seconds, (o, v) => o.FadeOut = Math.Round(v, 1), SoundBars(id)[^1].Id, all: false);
 
         var duck = new CheckBox
         {
@@ -315,7 +342,7 @@ public partial class EditorView
             ToolTip = Tr("Für Musik: die Tonspuren des Clips werden um 12 dB leiser, mit weichem Übergang",
                 "For music: the clip's audio tracks get 12 dB quieter, with a soft transition"),
         };
-        duck.Click += (_, _) => _timeline?.UpdateOverlay(id, o => o.DuckClip = duck.IsChecked == true);
+        duck.Click += (_, _) => UpdateSound(id, o => o.DuckClip = duck.IsChecked == true);
         SoundCardPanel.Children.Add(duck);
 
         var loop = new CheckBox
@@ -332,7 +359,10 @@ public partial class EditorView
             _timeline?.UpdateOverlay(id, o => o.Loop = loop.IsChecked == true);
             BuildSoundCard();
         };
-        SoundCardPanel.Children.Add(loop);
+        if (!item.IsVoice)
+        {
+            SoundCardPanel.Children.Add(loop);
+        }
 
         var keepSpeed = new CheckBox
         {
@@ -344,7 +374,10 @@ public partial class EditorView
                 "The sound always plays at normal speed, even if the clip is slower or faster at that point"),
         };
         keepSpeed.Click += (_, _) => _timeline?.UpdateOverlay(id, o => o.KeepSpeed = keepSpeed.IsChecked == true);
-        SoundCardPanel.Children.Add(keepSpeed);
+        if (!item.IsVoice)
+        {
+            SoundCardPanel.Children.Add(keepSpeed);
+        }
 
         var listen = new Wpf.Ui.Controls.Button
         {
@@ -366,7 +399,7 @@ public partial class EditorView
         SoundCardPanel.Children.Add(listen);
     }
 
-    private void AddSoundSlider(string label, double min, double max, double value, Func<double, string> format, Action<OverlayItem, double> apply, string id)
+    private void AddSoundSlider(string label, double min, double max, double value, Func<double, string> format, Action<OverlayItem, double> apply, string id, bool all = true)
     {
         var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
         var name = new TextBlock { Text = label, Width = 92, VerticalAlignment = VerticalAlignment.Center };
@@ -387,7 +420,14 @@ public partial class EditorView
         slider.ValueChanged += (_, e) =>
         {
             shown.Text = format(e.NewValue);
-            _timeline?.UpdateOverlay(id, o => apply(o, e.NewValue), recordUndo: false);
+            if (all)
+            {
+                UpdateSound(id, o => apply(o, e.NewValue), recordUndo: false);
+            }
+            else
+            {
+                _timeline?.UpdateOverlay(id, o => apply(o, e.NewValue), recordUndo: false);
+            }
         };
         row.Children.Add(name);
         row.Children.Add(shown);
