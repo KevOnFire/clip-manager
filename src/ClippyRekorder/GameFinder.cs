@@ -150,23 +150,40 @@ internal static partial class GameFinder
     }
 
     /// <summary>
-    /// Füllt das Spiel gerade einen ganzen Monitor? Dann dessen Kennung, im Fenster "". null = etwas anderes ist vorne.
+    /// Das Fenster des Spiels, wenn man es gerade wirklich sieht: Es ist vorne, oder nichts liegt darüber (man klickt auf dem zweiten
+    /// Monitor etwas an). Sonst 0.
     /// </summary>
-    public static string? FilledMonitor(Game game)
+    /// <param name="last">Das Ergebnis vom letzten Mal.</param>
+    public static nint VisibleWindow(Game game, nint last)
     {
-        var window = Win32.GetForegroundWindow();
-        if (window == 0 || !Win32.GetWindowRect(window, out var area))
+        var front = Win32.GetForegroundWindow();
+        if (front != 0 && Belongs(front, game))
         {
-            return null;
+            return front;
         }
 
+        if (last == 0 || !Win32.GetWindowRect(last, out var area) || area.Width <= 0 || area.Height <= 0)
+        {
+            return 0;
+        }
+
+        // Mitte und vier Stellen drumherum. Minimierte Fenster liegen weit außerhalb, dort findet Windows nichts
+        foreach (var (x, y) in new[] { (2, 2), (1, 1), (3, 1), (1, 3), (3, 3) })
+        {
+            var hit = Win32.WindowFromPoint((uint)(area.Left + area.Width * x / 4) | (long)(area.Top + area.Height * y / 4) << 32);
+            if (hit == 0 || !Belongs(hit, game))
+            {
+                return 0;
+            }
+        }
+
+        return last;
+    }
+
+    private static bool Belongs(nint window, Game game)
+    {
         _ = Win32.GetWindowThreadProcessId(window, out var process);
-        if (process != game.Process && !string.Equals(PathOf(process), game.Path, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return IsFullscreen(window, area) ? Screen.IdOfWindow(window) : "";
+        return process == game.Process || string.Equals(PathOf(process), game.Path, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Unter Linux (nur Tests) steht das „Spiel“ in einer Datei: exe, Name, Fenstertitel, Fensterklasse.</summary>

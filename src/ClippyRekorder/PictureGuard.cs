@@ -1,14 +1,41 @@
 namespace ClippyRekorder;
 
 /// <summary>
+/// Klemmt die Aufnahme, oder ist der Bildschirm wirklich schwarz (Spiel startet, Ladebildschirm)? Windows Graphics Capture hilft nur im
+/// ersten Fall. Ist auf dem echten Bildschirm etwas zu sehen (<see cref="ScreenLook"/>), geht es deshalb schnell. Sonst dauert es länger,
+/// aber nicht ewig: Manche Spiele im exklusiven Vollbild sieht auch der Blick auf den Bildschirm nur schwarz.
+/// </summary>
+/// <param name="blind">So lange, wenn dort nichts zu sehen ist.</param>
+internal sealed class Blackout(long blind = 20000)
+{
+    public const long Sighted = 4000;
+
+    private long _since = -1, _seenSince = -1;
+
+    public void Reset() => (_since, _seenSince) = (-1, -1);
+
+    /// <summary>Etwa jede Sekunde, solange nichts ankommt.</summary>
+    /// <param name="seen">Auf dem Bildschirm ist etwas zu sehen.</param>
+    /// <param name="sighted">So lange muss dort etwas zu sehen sein, während hier nichts ankommt.</param>
+    /// <returns>Es liegt an der Aufnahme, also anders versuchen.</returns>
+    public bool Look(bool seen, long now, long sighted = Sighted)
+    {
+        _since = _since < 0 ? now : _since;
+        _seenSince = !seen ? -1 : _seenSince < 0 ? now : _seenSince;
+        return _seenSince >= 0 && now - _seenSince >= sighted || now - _since >= blind;
+    }
+}
+
+/// <summary>
 /// Bleibt das Bild vom Bildschirm schwarz, nimmt OBS ihn auf dem anderen Weg auf (DXGI oder Windows Graphics Capture). Welcher bei welchem
 /// Spiel und Treiber schwarz bleibt, lässt sich vorher nicht sagen. Ist wirklich alles schwarz (Ladebildschirm, Sperrbildschirm), schadet
 /// das Wechseln nicht, es wird dann aber immer seltener.
-/// Auf WGC bleibt es nur so lange wie nötig, denn manche Windows zeichnen dabei einen gelben Rahmen (<see cref="Border"/>): Hat DXGI wieder
-/// ein Bild, geht es zurück.
+/// Auf WGC bleibt es nur so lange wie nötig: Hat DXGI wieder ein Bild, geht es zurück. Wo Windows dabei einen gelben Rahmen zeichnet
+/// (<see cref="Border"/>), wird DXGI nur neu gestartet. WGC kommt dort allein dann, wenn DXGI noch gar kein Bild hatte, seit die Aufnahme läuft.
 /// </summary>
-/// <param name="avoidWgc">WGC hätte einen Rahmen: nie damit anfangen und länger warten, damit er nicht bei jedem Ladebildschirm aufblitzt.</param>
-internal sealed class MonitorGuard(int method, bool avoidWgc = false)
+/// <param name="avoidWgc">WGC hätte einen Rahmen.</param>
+/// <param name="dxgiWorks">DXGI hatte auf diesem PC schon einmal ein Bild, seit die Aufnahme läuft.</param>
+internal sealed class MonitorGuard(int method, bool avoidWgc = false, bool dxgiWorks = false)
 {
     public const int Dxgi = 1, Wgc = 2;
 
@@ -16,26 +43,29 @@ internal sealed class MonitorGuard(int method, bool avoidWgc = false)
 
     private const long FirstProbe = 2000, NextProbe = 10000, StableFor = 60000;
 
-    private readonly long _blackFor = avoidWgc ? 15000 : 4000;
+    private readonly Blackout _blackout = avoidWgc ? new(long.MaxValue) : new();
 
     /// <summary>Hat der Nutzer selbst WGC eingestellt, bleibt es dabei.</summary>
     private readonly bool _wantsWgc = method == Wgc && !avoidWgc;
 
     private long _probeAt = -1, _probePause = NextProbe, _backSince = -1;
 
-    private long _blackSince = -1, _waitUntil, _pause = FirstPause;
+    private long _waitUntil, _pause = FirstPause;
     private int _tries;
 
     /// <summary>Wie in OBS: 0 = sucht OBS aus, am PC meistens DXGI.</summary>
     public int Method { get; private set; } = avoidWgc ? Dxgi : method;
+
+    public bool DxgiWorks { get; private set; } = dxgiWorks;
 
     /// <summary>Seit dem letzten Wechsel war noch kein Bild da.</summary>
     public bool IsTrying { get; private set; }
 
     /// <summary>Etwa jede Sekunde, solange aufgenommen wird.</summary>
     /// <param name="black">null = weiß man gerade nicht.</param>
-    /// <returns>Es soll jetzt der andere Weg (<see cref="Method"/>) sein.</returns>
-    public bool Look(bool? black, long now)
+    /// <param name="seen">Auf dem echten Bildschirm ist etwas zu sehen. Zählt nur, wenn es schwarz ist.</param>
+    /// <returns>Jetzt mit <see cref="Method"/> neu anfangen.</returns>
+    public bool Look(bool? black, long now, bool seen = false)
     {
         if (black is not { } isBlack)
         {
@@ -44,6 +74,7 @@ internal sealed class MonitorGuard(int method, bool avoidWgc = false)
 
         if (!isBlack)
         {
+            DxgiWorks |= Method == Dxgi;
             if (IsTrying && Method == Wgc && !_wantsWgc)
             {
                 _probeAt = now + (_probePause == NextProbe ? FirstProbe : _probePause);
@@ -53,22 +84,19 @@ internal sealed class MonitorGuard(int method, bool avoidWgc = false)
                 (_probePause, _backSince) = (NextProbe, -1);
             }
 
-            (_blackSince, _tries, _pause, _waitUntil, IsTrying) = (-1, 0, FirstPause, 0, false);
+            _blackout.Reset();
+            (_tries, _pause, _waitUntil, IsTrying) = (0, FirstPause, 0, false);
             return false;
         }
 
-        if (_blackSince < 0)
-        {
-            _blackSince = now;
-        }
-
-        if (now - _blackSince < _blackFor || now < _waitUntil)
+        if (!_blackout.Look(seen, now) || now < _waitUntil)
         {
             return false;
         }
 
-        Method = Method == Wgc ? Dxgi : Wgc;
-        (_blackSince, IsTrying, _probeAt, _backSince) = (now, true, -1, -1);
+        Method = Method == Wgc || avoidWgc && (DxgiWorks || _tries % 2 == 0) ? Dxgi : Wgc;
+        _blackout.Reset();
+        (IsTrying, _probeAt, _backSince) = (true, -1, -1);
         if (++_tries % 2 == 0)
         {
             // Beide Wege sind schwarz, dann ist es wohl der Bildschirm selbst
@@ -80,7 +108,7 @@ internal sealed class MonitorGuard(int method, bool avoidWgc = false)
     }
 
     /// <summary>Der Bildschirm ist gerade gesperrt: Was davor war, zählt nicht.</summary>
-    public void Forget() => _blackSince = -1;
+    public void Forget() => _blackout.Reset();
 
     /// <summary>WGC läuft, und es ist Zeit nachzusehen, ob DXGI wieder ein Bild hat.</summary>
     public bool ShouldProbe(long now) => Method == Wgc && !IsTrying && _probeAt >= 0 && now >= _probeAt;
@@ -92,7 +120,8 @@ internal sealed class MonitorGuard(int method, bool avoidWgc = false)
         _probePause = Math.Min(_probePause * 2, LongestPause);
         if (works)
         {
-            (Method, _blackSince, _probeAt, _backSince) = (Dxgi, -1, -1, now);
+            _blackout.Reset();
+            (Method, _probeAt, _backSince) = (Dxgi, -1, now);
         }
         else
         {
@@ -110,38 +139,53 @@ internal sealed class GameGuard
     /// <summary>So lange braucht die Spielaufnahme bei manchen Spielen wirklich.</summary>
     private const long HookWithin = 10000;
 
-    private const long BlackFor = 4000, GoodFor = 2000;
+    private const long GoodFor = 2000;
 
-    private long _missingSince = -1, _blackSince = -1, _goodSince = -1;
+    private readonly Blackout _missing = new(), _black = new();
+    private long _goodSince = -1;
 
     /// <summary>Gerade ist das Fenster dran.</summary>
     public bool UsesWindow { get; private set; }
 
-    public void Forget() => (_missingSince, _blackSince, _goodSince, UsesWindow) = (-1, -1, -1, false);
+    public void Forget()
+    {
+        _missing.Reset();
+        _black.Reset();
+        (_goodSince, UsesWindow) = (-1, false);
+    }
 
     /// <summary>Etwa jede Sekunde, solange ein Spiel da ist.</summary>
     /// <param name="hooked">Die Spielaufnahme hängt am Spiel.</param>
     /// <param name="black">Ihr Bild ist schwarz, null = weiß man gerade nicht.</param>
+    /// <param name="seen">Man sieht das Spiel, und auf dem Bildschirm ist dort etwas zu sehen.</param>
     /// <returns><see cref="UsesWindow"/> hat sich geändert.</returns>
-    public bool Look(bool hooked, bool? black, long now)
+    public bool Look(bool hooked, bool? black, long now, bool seen = false)
     {
-        _missingSince = hooked ? -1 : _missingSince < 0 ? now : _missingSince;
+        var stuck = false;
         if (!hooked)
         {
-            (_blackSince, _goodSince) = (-1, -1);
+            _black.Reset();
+            _goodSince = -1;
+            stuck = _missing.Look(seen, now, HookWithin);
         }
-        else if (black == true)
+        else
         {
-            (_blackSince, _goodSince) = (_blackSince < 0 ? now : _blackSince, -1);
-        }
-        else if (black == false)
-        {
-            (_blackSince, _goodSince) = (-1, _goodSince < 0 ? now : _goodSince);
+            _missing.Reset();
+            if (black == true)
+            {
+                _goodSince = -1;
+                stuck = _black.Look(seen, now);
+            }
+            else if (black == false)
+            {
+                _black.Reset();
+                _goodSince = _goodSince < 0 ? now : _goodSince;
+            }
         }
 
         var wanted = UsesWindow
             ? !(_goodSince >= 0 && now - _goodSince >= GoodFor)
-            : _missingSince >= 0 && now - _missingSince >= HookWithin || _blackSince >= 0 && now - _blackSince >= BlackFor;
+            : stuck;
         if (wanted == UsesWindow)
         {
             return false;

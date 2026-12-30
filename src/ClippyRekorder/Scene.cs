@@ -30,13 +30,17 @@ internal sealed class Scene : IDisposable
     private nint _gameWindow, _gameWindowItem;
     private bool _gameWindowSeen;
 
-    /// <summary>Statt des Fensters der Monitor, den das Spiel ganz ausfüllt: So kommt es ohne gelben Rahmen aus, siehe <see cref="Border"/>.</summary>
+    /// <summary>Statt des Fensters der Monitor, auf dem das Spiel ist: So kommt es ohne gelben Rahmen aus, siehe <see cref="Border"/>.</summary>
     private string _gameScreen = "";
-
-    /// <summary>Auch der Monitor war beim Spiel schwarz, dann lieber mit Rahmen als gar kein Bild.</summary>
-    private bool _gameScreenFailed;
-    private long _gameScreenBlack = -1;
+    private readonly Blackout _gameScreenBlack = new(long.MaxValue);
     private bool _gameScreenShown;
+    private Obs.Crop _gameScreenCrop;
+
+    /// <summary>Das Fenster des Spiels, solange man es sieht, siehe <see cref="GameFinder.VisibleWindow"/>.</summary>
+    private nint _gameSeen;
+
+    /// <summary>DXGI hatte auf diesem PC schon ein Bild. Dann kommt nie etwas mit gelbem Rahmen, auch wenn es zwischendurch schwarz ist.</summary>
+    private static bool s_dxgiWorks;
     private Game? _game;
 
     /// <summary>Zweite Aufnahme des Bildschirms per DXGI, nur kurz da, um zu sehen, ob das wieder geht. 0 = gerade keine.</summary>
@@ -55,7 +59,7 @@ internal sealed class Scene : IDisposable
             var options = (JsonObject)settings.MonitorSettings.DeepClone();
             options["monitor_id"] = settings.Monitor.Length > 0 ? settings.Monitor : Screen.PrimaryId();
             _monitorOptions = options;
-            _monitorGuard = new MonitorGuard(options["method"] is JsonValue m && m.TryGetValue(out int method) ? method : 0, Border.ShowsUp);
+            _monitorGuard = new MonitorGuard(options["method"] is JsonValue m && m.TryGetValue(out int method) ? method : 0, Border.ShowsUp, s_dxgiWorks);
             options["method"] = _monitorGuard.Method;
             _monitor = Create(Platform.MonitorCapture, Tr("Bildschirm", "Screen"), options);
             _monitorItem = Add(_monitor, size);
@@ -186,7 +190,7 @@ internal sealed class Scene : IDisposable
         }
 
         _window = window;
-        (_game, _gameScreenFailed) = (game, false);
+        (_game, _gameSeen) = (game, 0);
         _gameGuard.Forget();
         _gamePeek.Forget();
         DropGameWindow();
@@ -246,7 +250,9 @@ internal sealed class Scene : IDisposable
 
         var black = _monitorPeek.IsBlack(_monitor);
         var tried = _monitorGuard.IsTrying;
-        if (_monitorGuard.Look(black, now))
+        var restart = _monitorGuard.Look(black, now, black == true && ScreenLook.ShowsMonitor(Text(_monitorOptions["monitor_id"])));
+        s_dxgiWorks |= _monitorGuard.DxgiWorks;
+        if (restart)
         {
             Log.Write($"Der Bildschirm ist schwarz, Versuch mit {(_monitorGuard.Method == MonitorGuard.Wgc ? "Windows Graphics Capture" : "DXGI")}");
             _monitorOptions["method"] = _monitorGuard.Method;
@@ -334,9 +340,18 @@ internal sealed class Scene : IDisposable
             return;
         }
 
-        if (!_gameGuard.Look(hooked, hooked ? _gamePeek.IsBlack(Game) : null, now))
+        _gameSeen = _game is { } game ? GameFinder.VisibleWindow(game, _gameSeen) : 0;
+        if (Border.ShowsUp && _gameWindow == 0 && _gameSeen == 0)
         {
-            if (_gameWindow != 0 && Border.ShowsUp)
+            return; // Vom Monitor gäbe es jetzt nur, was vor dem Spiel liegt
+        }
+
+        // Ohne gelben Rahmen gibt es nichts zu verlieren, dann muss auch niemand nachsehen
+        var black = hooked ? _gamePeek.IsBlack(Game) : null;
+        var seen = _gameWindow == 0 && (!hooked || black == true) && (Border.ShowsUp || SeesGame());
+        if (!_gameGuard.Look(hooked, black, now, seen))
+        {
+            if (_gameWindow != 0 && _gameScreen.Length > 0)
             {
                 CheckGameScreen(now);
             }
@@ -353,18 +368,24 @@ internal sealed class Scene : IDisposable
 
         Log.Write(hooked ? "Die Spielaufnahme liefert nur Schwarz, stattdessen kommt das Fenster des Spiels"
             : "Die Spielaufnahme kommt nicht an das Spiel (Adminrechte oder Anti-Cheat), stattdessen kommt sein Fenster");
-        ShowGameWindow(Border.ShowsUp && _game is { } game && !_gameScreenFailed ? GameFinder.FilledMonitor(game) ?? "" : "");
+        ShowGameWindow(Border.ShowsUp ? Screen.IdOfWindow(_gameSeen) : "");
 
         // Hing sie schon einmal am Spiel, hat sie danach auch den Ton losgelassen
         Update(Game, GameOptions(settings));
     }
 
-    /// <param name="screen">Kennung des Monitors, den das Spiel ausfüllt, "" = sein Fenster aufnehmen.</param>
+    /// <summary>Man sieht das Fenster des Spiels, und dort ist auf dem echten Bildschirm auch etwas zu sehen.</summary>
+    private bool SeesGame() => _gameSeen != 0 && ScreenLook.ShowsWindow(_gameSeen);
+
+    private static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : "";
+
+    /// <param name="screen">Kennung des Monitors, auf dem das Spiel ist, "" = sein Fenster aufnehmen.</param>
     private void ShowGameWindow(string screen)
     {
         DropGameWindow();
         _gameScreen = screen;
-        (_gameScreenBlack, _gameScreenShown) = (-1, true);
+        _gameScreenBlack.Reset();
+        (_gameScreenShown, _gameScreenCrop) = (true, default);
         _gameWindow = screen.Length > 0
             ? Create(Platform.MonitorCapture, "Spiel (Monitor)", new JsonObject
             {
@@ -377,48 +398,66 @@ internal sealed class Scene : IDisposable
         _gameWindowItem = Add(_gameWindow, _size);
         if (screen.Length > 0)
         {
-            Log.Write("Das Spiel füllt den Monitor, sein Bild kommt deshalb von dort und ohne gelben Rahmen");
+            CropToGame();
+            Log.Write("Das Bild vom Spiel kommt vom Monitor, so gibt es keinen gelben Rahmen");
+        }
+    }
+
+    /// <summary>Vom Monitor nur den Teil, auf dem das Spiel ist. Im Vollbild ist das alles.</summary>
+    private void CropToGame()
+    {
+        var (all, game) = (Screen.AreaOf(_gameScreen), Screen.ContentOf(_gameSeen));
+        if (game.Width <= 0 || game.Height <= 0)
+        {
+            return;
+        }
+
+        var crop = new Obs.Crop(Math.Max(0, game.Left - all.Left), Math.Max(0, game.Top - all.Top), Math.Max(0, all.Right - game.Right),
+            Math.Max(0, all.Bottom - game.Bottom));
+        if (crop != _gameScreenCrop && crop.Left + crop.Right < all.Width && crop.Top + crop.Bottom < all.Height)
+        {
+            _gameScreenCrop = crop;
+            Obs.obs_sceneitem_set_crop(_gameWindowItem, ref crop);
         }
     }
 
     /// <summary>
-    /// Fenster oder Monitor, je nachdem, ob das Spiel gerade alles ausfüllt. Ist etwas anderes vorne, wird der Monitor ausgeblendet: Wer nur
-    /// Spiele aufnimmt, will seinen Desktop nicht im Clip haben.
+    /// Der Ausschnitt folgt dem Spiel. Liegt etwas anderes davor, wird der Monitor ausgeblendet: Wer nur Spiele aufnimmt, will seinen
+    /// Desktop nicht im Clip haben.
     /// </summary>
     private void CheckGameScreen(long now)
     {
-        var filled = _game is { } game ? GameFinder.FilledMonitor(game) : null;
-        if (filled is not null && !_gameScreenFailed && filled != _gameScreen)
-        {
-            ShowGameWindow(filled);
-            return;
-        }
-
-        if (_gameScreen.Length == 0)
-        {
-            return;
-        }
-
-        var show = filled is not null || !GameOnly;
+        var show = _gameSeen != 0;
         if (_gameScreenShown != show)
         {
             _gameScreenShown = show;
-            Obs.obs_sceneitem_set_visible(_gameWindowItem, _gameScreenShown);
+            Obs.obs_sceneitem_set_visible(_gameWindowItem, show);
             _windowPeek.Forget();
         }
 
-        if (!_gameScreenShown || Border.IsScreenLocked() || _windowPeek.IsBlack(_gameWindow) != true)
+        if (!show)
         {
-            _gameScreenBlack = -1;
+            _gameScreenBlack.Reset();
             return;
         }
 
-        _gameScreenBlack = _gameScreenBlack < 0 ? now : _gameScreenBlack;
-        if (now - _gameScreenBlack >= 15000)
+        if (Screen.IdOfWindow(_gameSeen) is { Length: > 0 } screen && screen != _gameScreen)
         {
-            Log.Write("Auch der Monitor bleibt beim Spiel schwarz, dann eben sein Fenster");
-            _gameScreenFailed = true;
-            ShowGameWindow("");
+            ShowGameWindow(screen);
+            return;
+        }
+
+        CropToGame();
+        var black = Border.IsScreenLocked() ? null : _windowPeek.IsBlack(_gameWindow);
+        s_dxgiWorks |= black == false;
+        if (black != true)
+        {
+            _gameScreenBlack.Reset();
+        }
+        else if (_gameScreenBlack.Look(SeesGame(), now, 15000))
+        {
+            Log.Write($"Der Monitor bleibt beim Spiel schwarz, {(s_dxgiWorks ? "neuer Versuch" : "dann eben sein Fenster")}");
+            ShowGameWindow(s_dxgiWorks ? _gameScreen : "");
         }
     }
 

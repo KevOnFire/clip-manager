@@ -9,9 +9,9 @@ public class PictureGuardTests
     {
         var guard = new MonitorGuard(0);
         Assert.False(guard.Look(false, 0));
-        Assert.False(guard.Look(true, 1000));
-        Assert.False(guard.Look(true, 4000));
-        Assert.True(guard.Look(true, 5000));
+        Assert.False(guard.Look(true, 1000, seen: true));
+        Assert.False(guard.Look(true, 4000, seen: true));
+        Assert.True(guard.Look(true, 5000, seen: true));
         Assert.Equal(MonitorGuard.Wgc, guard.Method);
         Assert.True(guard.IsTrying);
         Assert.False(guard.Look(null, 6000));
@@ -24,8 +24,8 @@ public class PictureGuardTests
     public void Monitor_GoesBackToDxgiAndProbesLessOften()
     {
         var guard = new MonitorGuard(0);
-        guard.Look(true, 0);
-        Assert.True(guard.Look(true, 4000));
+        guard.Look(true, 0, seen: true);
+        Assert.True(guard.Look(true, 4000, seen: true));
         Assert.False(guard.ShouldProbe(5000));
         guard.Look(false, 5000);
         Assert.False(guard.ShouldProbe(6000));
@@ -38,8 +38,8 @@ public class PictureGuardTests
         Assert.False(guard.ShouldProbe(900000));
 
         // DXGI ist gleich wieder schwarz: jetzt länger bei WGC bleiben
-        guard.Look(true, 36000);
-        Assert.True(guard.Look(true, 40000));
+        guard.Look(true, 36000, seen: true);
+        Assert.True(guard.Look(true, 40000, seen: true));
         guard.Look(false, 41000);
         Assert.False(guard.ShouldProbe(60000));
         Assert.True(guard.ShouldProbe(81000));
@@ -55,11 +55,55 @@ public class PictureGuardTests
 
         var border = new MonitorGuard(MonitorGuard.Wgc, avoidWgc: true);
         Assert.Equal(MonitorGuard.Dxgi, border.Method);
-        border.Look(true, 0);
-        Assert.False(border.Look(true, 14000));
-        border.Forget(); // Sperrbildschirm
-        Assert.False(border.Look(true, 16000));
-        Assert.True(border.Look(true, 31000));
+    }
+
+    [Fact]
+    public void Monitor_ReallyBlackScreenTakesLongerThanAStuckCapture()
+    {
+        var guard = new MonitorGuard(0);
+        guard.Look(true, 0);
+        Assert.False(guard.Look(true, 19000));
+        Assert.True(guard.Look(true, 20000));
+
+        // Erst schwarz (Spiel startet), dann ein Bild: Die Aufnahme bekommt noch einen Moment, um es auch zu sehen
+        guard = new MonitorGuard(0);
+        guard.Look(true, 0);
+        Assert.False(guard.Look(true, 15000, seen: true));
+        Assert.False(guard.Look(false, 16000));
+        Assert.False(guard.Look(true, 17000, seen: true));
+    }
+
+    [Fact]
+    public void Monitor_NeverShowsTheBorderOnceDxgiWorked()
+    {
+        var guard = new MonitorGuard(0, avoidWgc: true);
+        guard.Look(false, 0);
+        Assert.True(guard.DxgiWorks);
+        for (var t = 1000L; t < 3600000; t += 1000)
+        {
+            Assert.False(guard.Look(true, t)); // Wirklich schwarz
+        }
+
+        var restarts = 0;
+        for (var t = 3600000L; t < 7200000; t += 1000)
+        {
+            restarts += guard.Look(true, t, seen: true) ? 1 : 0;
+            Assert.Equal(MonitorGuard.Dxgi, guard.Method);
+        }
+
+        Assert.InRange(restarts, 2, 40);
+    }
+
+    [Fact]
+    public void Monitor_TakesTheBorderOnlyWhereDxgiNeverWorked()
+    {
+        var guard = new MonitorGuard(0, avoidWgc: true);
+        guard.Look(true, 0, seen: true);
+        Assert.True(guard.Look(true, 4000, seen: true));
+        Assert.Equal(MonitorGuard.Dxgi, guard.Method);
+        guard.Look(true, 5000, seen: true);
+        Assert.True(guard.Look(true, 9000, seen: true));
+        Assert.Equal(MonitorGuard.Wgc, guard.Method);
     }
 
     [Fact]
@@ -86,10 +130,10 @@ public class PictureGuardTests
         var guard = new GameGuard();
         for (var t = 0; t < 10000; t += 1000)
         {
-            Assert.False(guard.Look(false, null, t));
+            Assert.False(guard.Look(false, null, t, seen: true));
         }
 
-        Assert.True(guard.Look(false, null, 10000));
+        Assert.True(guard.Look(false, null, 10000, seen: true));
         Assert.True(guard.UsesWindow);
 
         // Hängt sie später doch noch am Spiel, zählt sie erst mit einem Bild
@@ -104,9 +148,21 @@ public class PictureGuardTests
     {
         var guard = new GameGuard();
         Assert.False(guard.Look(true, null, 0));
-        Assert.False(guard.Look(true, true, 1000));
-        Assert.True(guard.Look(true, true, 5000));
+        Assert.False(guard.Look(true, true, 1000, seen: true));
+        Assert.True(guard.Look(true, true, 5000, seen: true));
         guard.Forget();
+        Assert.False(guard.UsesWindow);
+    }
+
+    [Fact]
+    public void Game_WaitsWhileTheGameItselfIsBlack()
+    {
+        var guard = new GameGuard();
+        Assert.False(guard.Look(false, null, 0));
+        Assert.False(guard.Look(false, null, 15000));
+        Assert.False(guard.Look(true, true, 16000));
+        Assert.False(guard.Look(true, true, 30000));
+        Assert.False(guard.Look(true, false, 31000));
         Assert.False(guard.UsesWindow);
     }
 }

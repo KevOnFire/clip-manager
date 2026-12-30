@@ -14,7 +14,7 @@ internal static class Border
 
     private const string Consent = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureWithoutBorder";
 
-    /// <summary>Mit WGC wäre er zu sehen. Dann nur, wenn es wirklich nicht anders geht.</summary>
+    /// <summary>Mit WGC wäre er zu sehen. Dann nur, wenn DXGI auf diesem PC gar nicht geht.</summary>
     public static bool ShowsUp { get; } = Read();
 
     private static bool Read()
