@@ -34,7 +34,7 @@ public partial class SplashSettingsCard : UserControl
         PreviewHost.Content = _preview;
         foreach (var design in SplashDesigns.All)
         {
-            var picture = new SplashStage { Still = true, Height = 84, Width = 134 };
+            var picture = new SplashStage { Still = true, Height = 84, Width = 124 };
             _tiles[design.Id] = (AddTile(design.Id, design.Name, design.Hint, picture), picture);
         }
 
@@ -82,8 +82,8 @@ public partial class SplashSettingsCard : UserControl
         var tile = new ToggleButton
         {
             Tag = id,
-            Width = 152,
-            Margin = new Thickness(0, 0, 10, 10),
+            Width = 142, // drei nebeneinander, auch im kleinen Fenster
+            Margin = new Thickness(0, 0, 8, 8),
             Cursor = Cursors.Hand,
             ToolTip = hint,
             Template = TileTemplate(),
