@@ -19,9 +19,10 @@ internal static class Border
 
     private static bool Read()
     {
-        // Der Test-Server hat ein neues Windows, soll aber auch diesen Weg gehen
-        var shows = OperatingSystem.IsWindows() && (Environment.OSVersion.Version.Build < FirstWithout || IsDenied()
-            || Environment.GetEnvironmentVariable("CLIPPY_TEST_RAHMEN") == "1");
+        // Der Test-Server soll beide Wege gehen. Er hat ein neues Windows, darf den Rahmen aber nicht ausschalten
+        var test = Environment.GetEnvironmentVariable("CLIPPY_TEST_RAHMEN");
+        var shows = OperatingSystem.IsWindows() && (test == "1"
+            || test != "0" && (Environment.OSVersion.Version.Build < FirstWithout || IsDenied()));
         if (shows)
         {
             Log.Write("Dieses Windows zeichnet bei Windows Graphics Capture einen gelben Rahmen, das wird möglichst vermieden");

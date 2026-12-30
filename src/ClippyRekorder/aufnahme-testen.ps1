@@ -20,6 +20,8 @@ $stand = "$daten/aufnahme-stand.txt"
 $clips = "$Out/Clips Größe"
 $testbild = '-an -f lavfi -i testsrc2=size=1280x720:rate=60'
 $fehler = 0
+# Erst einmal wie ein Windows 11 ohne gelben Rahmen, siehe Border.cs
+$env:CLIPPY_TEST_RAHMEN = '0'
 
 function Notiz([string] $text) { Write-Host $text; Add-Content -Path "$Out/ergebnis.txt" -Value $text -Encoding utf8 }
 function Pruefe([bool] $ok, [string] $was) {
@@ -303,7 +305,7 @@ $schwarz = Start-Process "$Out/browser/firefox.exe" -PassThru -ArgumentList '-fs
 Start-Sleep 30
 $schwarz.Kill()
 Pruefe ((Get-Content $protokoll -Raw) -notmatch 'Der Bildschirm ist schwarz') 'Mit gelbem Rahmen: Bei schwarzem Bildschirm wird nicht umgeschaltet'
-$env:CLIPPY_TEST_RAHMEN = $null
+$env:CLIPPY_TEST_RAHMEN = '0'
 [void] (NeuStarten)
 
 # ---------- 6) Ganzer Bildschirm, kleineres Bild ----------
