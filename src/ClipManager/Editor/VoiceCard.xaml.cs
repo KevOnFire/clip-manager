@@ -62,6 +62,12 @@ public partial class VoiceCard : UserControl
 
     public event EventHandler? InsertRequested;
 
+    /// <summary>„Letzte Aufnahme“ wieder öffnen.</summary>
+    public event EventHandler? ResumeRequested;
+
+    /// <summary>Am Titel gezogen, um so viel.</summary>
+    public event EventHandler<Vector>? Dragged;
+
     /// <summary>Mikro oder ein Haken geändert (steht schon in den Einstellungen).</summary>
     public event EventHandler? OptionsChanged;
 
@@ -80,7 +86,8 @@ public partial class VoiceCard : UserControl
 
     // ---------- Schritte ----------
 
-    public void ShowStart(VoiceSettings settings, string info)
+    /// <param name="waiting">Länge der Aufnahme, die noch nicht eingefügt ist, null = keine da.</param>
+    public void ShowStart(VoiceSettings settings, string info, double? waiting)
     {
         _settings = settings;
         _filling = true;
@@ -91,7 +98,10 @@ public partial class VoiceCard : UserControl
         MicBox.SelectedItem = mics.FirstOrDefault(m => m.Id == settings.Mic) ?? mics.FirstOrDefault();
         _filling = false;
         InfoText.Text = info;
+        MainButton.IsEnabled = true;
         SetStep(VoiceStep.Start);
+        ResumeButton.Visibility = waiting == null ? Visibility.Collapsed : Visibility.Visible;
+        ResumeButton.Content = Tr($"Letzte Aufnahme ({SnapshotTexts.Length(waiting ?? 0)})", $"Last recording ({SnapshotTexts.Length(waiting ?? 0)})");
     }
 
     public void ShowRecording()
@@ -142,7 +152,7 @@ public partial class VoiceCard : UserControl
         HintText.Visibility = StartPanel.Visibility = If(Step == VoiceStep.Start);
         Clock.Visibility = RecordingText.Visibility = If(Step == VoiceStep.Recording);
         Wave.Visibility = EditPanel.Visibility = If(Step == VoiceStep.Edit);
-        CountText.Visibility = Visibility.Collapsed;
+        CountText.Visibility = ResumeButton.Visibility = Visibility.Collapsed;
         if (Step == VoiceStep.Recording)
         {
             MainButton.Background = Red;
@@ -371,6 +381,31 @@ public partial class VoiceCard : UserControl
     private void Main_Hover(object sender, MouseEventArgs e) => ShowMainIcon();
 
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Resume_Click(object sender, RoutedEventArgs e) => ResumeRequested?.Invoke(this, EventArgs.Empty);
+
+    // ---------- Am Titel verschieben ----------
+
+    private Point? _grab;
+
+    private void Header_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _grab = e.GetPosition(this);
+        Header.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void Header_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_grab is { } grab)
+        {
+            Dragged?.Invoke(this, e.GetPosition(this) - grab);
+        }
+    }
+
+    private void Header_MouseUp(object sender, MouseButtonEventArgs e) => Header.ReleaseMouseCapture();
+
+    private void Header_LostCapture(object sender, MouseEventArgs e) => _grab = null;
 
     private void Again_Click(object sender, RoutedEventArgs e) => RecordRequested?.Invoke(this, EventArgs.Empty);
 

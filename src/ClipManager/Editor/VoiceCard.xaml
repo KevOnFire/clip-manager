@@ -35,13 +35,32 @@
     </UserControl.Resources>
     <Border Padding="16,12,16,14" Style="{StaticResource SnapCard}">
         <StackPanel>
-            <DockPanel>
+            <!-- Hier anfassen = Karte verschieben. Die Knöpfe nehmen ihre Klicks selbst -->
+            <DockPanel
+                x:Name="Header"
+                Background="Transparent"
+                Cursor="SizeAll"
+                LostMouseCapture="Header_LostCapture"
+                MouseLeftButtonDown="Header_MouseDown"
+                MouseLeftButtonUp="Header_MouseUp"
+                MouseMove="Header_MouseMove"
+                ToolTip="{l:Tr 'Hier anfassen und ziehen = Karte verschieben', 'Grab here and drag = move the card'}">
                 <ui:Button
                     Click="Close_Click"
                     DockPanel.Dock="Right"
                     Icon="{ui:SymbolIcon Dismiss24}"
                     Style="{StaticResource SnapClose}"
                     ToolTip="{l:Tr 'Schließen (Esc)', 'Close (Esc)'}" />
+                <ui:Button
+                    x:Name="ResumeButton"
+                    Margin="0,0,8,0"
+                    Click="Resume_Click"
+                    Cursor="Arrow"
+                    DockPanel.Dock="Right"
+                    Icon="{ui:SymbolIcon History24}"
+                    Style="{StaticResource SnapButton}"
+                    ToolTip="{l:Tr 'Noch nicht eingefügt: weiter bearbeiten', 'Not inserted yet: keep editing'}"
+                    Visibility="Collapsed" />
                 <TextBlock
                     VerticalAlignment="Center"
                     FontSize="14"
