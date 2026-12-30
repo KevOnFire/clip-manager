@@ -11,9 +11,16 @@ internal static unsafe class Screen
     /// <summary>Größe des Monitors mit dieser Kennung, sonst des Hauptmonitors. (0, 0) = unbekannt.</summary>
     public static (int Width, int Height) SizeOf(string id)
     {
+        var area = AreaOf(id);
+        return (area.Width, area.Height);
+    }
+
+    /// <summary>Dasselbe mit Lage, leer = unbekannt.</summary>
+    public static Win32.Rect AreaOf(string id)
+    {
         if (!OperatingSystem.IsWindows())
         {
-            return (0, 0);
+            return default;
         }
 
         Found.Clear();
@@ -35,12 +42,25 @@ internal static unsafe class Screen
     /// <summary>Kennung des Monitors, auf dem dieses Fenster ist.</summary>
     public static string IdOfWindow(nint window) => IdOf(Win32.MonitorFromWindow(window, 2));
 
+    /// <summary>Der Inhalt eines Fensters ohne Titelleiste und Rand, in Pixeln auf dem Desktop. Leer = gibt es nicht (mehr).</summary>
+    public static Win32.Rect ContentOf(nint window)
+    {
+        long corner = 0;
+        if (!Win32.GetClientRect(window, out var area) || !Win32.ClientToScreen(window, ref corner))
+        {
+            return default;
+        }
+
+        var (x, y) = ((int)corner, (int)(corner >> 32));
+        return new Win32.Rect { Left = x, Top = y, Right = x + area.Width, Bottom = y + area.Height };
+    }
+
     private static nint Primary => Win32.MonitorFromPoint(0, 1);
 
-    private static (int, int) AreaOf(nint monitor)
+    private static Win32.Rect AreaOf(nint monitor)
     {
         var info = new Win32.MonitorInfo { Size = sizeof(Win32.MonitorInfo) };
-        return Win32.GetMonitorInfo(monitor, ref info) ? (info.Area.Width, info.Area.Height) : (0, 0);
+        return Win32.GetMonitorInfo(monitor, ref info) ? info.Area : default;
     }
 
     private static string IdOf(nint monitor)

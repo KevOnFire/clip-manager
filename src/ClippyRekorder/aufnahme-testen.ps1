@@ -20,6 +20,8 @@ $stand = "$daten/aufnahme-stand.txt"
 $clips = "$Out/Clips Größe"
 $testbild = '-an -f lavfi -i testsrc2=size=1280x720:rate=60'
 $fehler = 0
+# Erst einmal wie ein Windows 11 ohne gelben Rahmen, siehe Border.cs
+$env:CLIPPY_TEST_RAHMEN = '0'
 
 function Notiz([string] $text) { Write-Host $text; Add-Content -Path "$Out/ergebnis.txt" -Value $text -Encoding utf8 }
 function Pruefe([bool] $ok, [string] $was) {
@@ -265,7 +267,7 @@ $env:SDL_RENDER_DRIVER = $null
 Start-Sleep 2; NachVorne $spiel
 Pruefe (Warte { (Stand 'recorder') -eq 'capturing' } 40) 'Mit gelbem Rahmen: Spiel im Vollbild wird aufgenommen'
 $text = Get-Content $protokoll -Raw
-Pruefe ($text -match 'sein Bild kommt deshalb von dort' -and $text -notmatch 'Spiel \(Fenster\)') 'Und zwar vom Monitor, ohne Windows Graphics Capture'
+Pruefe ($text -match 'Das Bild vom Spiel kommt vom Monitor' -and $text -notmatch 'Spiel \(Fenster\)') 'Und zwar vom Monitor, ohne Windows Graphics Capture'
 Start-Sleep 13
 $vorher = @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count
 [void] (Frage @{ cmd = 'clip' })
@@ -274,7 +276,36 @@ Start-Sleep 1
 $datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
 if ($datei) { PruefeClip $datei 'Spiel vom Monitor' 10; Remove-Item $datei }
 $spiel.Kill()
-$env:CLIPPY_TEST_RAHMEN = $null
+Start-Sleep 5
+# Im Fenster nur der Ausschnitt mit dem Spiel: Das ist hier ganz rot, der Desktop drumherum nicht
+$env:SDL_RENDER_DRIVER = 'software'
+$spiel = Start-Process "$steam/common/testspiel_ordner/spiel.exe" -PassThru -ArgumentList '-x 640 -y 360 -left 200 -top 150 -an -f lavfi -i color=red:size=640x360:rate=30'
+$env:SDL_RENDER_DRIVER = $null
+Start-Sleep 2; NachVorne $spiel
+Pruefe (Warte { (Stand 'recorder') -eq 'capturing' } 40) 'Mit gelbem Rahmen: Spiel im Fenster wird aufgenommen'
+Start-Sleep 13
+$vorher = @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count
+[void] (Frage @{ cmd = 'clip' })
+Pruefe (Warte { @(Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4').Count -gt $vorher } 15) 'Clip davon gespeichert'
+Start-Sleep 1
+$datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($datei) {
+    $rot = & "$ff/ffmpeg.exe" -v error -i $datei.FullName -vf 'fps=1,signalstats,metadata=print:key=lavfi.signalstats.VAVG:file=-' -f null - | Select-String 'VAVG=([\d.]+)' | ForEach-Object { [double]$_.Matches[0].Groups[1].Value }
+    Pruefe ($rot.Count -gt 0 -and ($rot | Measure-Object -Minimum).Minimum -gt 200) "Und nur das Spiel, nicht der Desktop drumherum (Rot $(($rot | Measure-Object -Minimum).Minimum))"
+    Remove-Item $datei
+}
+Pruefe ((Get-Content $protokoll -Raw) -notmatch 'Spiel \(Fenster\)') 'Auch das ohne Windows Graphics Capture'
+$spiel.Kill()
+# Beim Starten ist ein Spiel oft erst einmal schwarz (Kev 30.12.): Auch dann nie eine Aufnahme mit gelbem Rahmen
+Einstellungen 'monitor' 8 -6 30 480
+[void] (Frage @{ cmd = 'reload' })
+Pruefe (Warte { (Stand 'recorder') -eq 'capturing' } 20) 'Mit gelbem Rahmen: Ganzer Bildschirm nimmt auf'
+Start-Sleep 5
+$schwarz = Start-Process "$Out/browser/firefox.exe" -PassThru -ArgumentList '-fs -an -f lavfi -i color=black:size=1280x720:rate=30'
+Start-Sleep 30
+$schwarz.Kill()
+Pruefe ((Get-Content $protokoll -Raw) -notmatch 'Der Bildschirm ist schwarz') 'Mit gelbem Rahmen: Bei schwarzem Bildschirm wird nicht umgeschaltet'
+$env:CLIPPY_TEST_RAHMEN = '0'
 [void] (NeuStarten)
 
 # ---------- 6) Ganzer Bildschirm, kleineres Bild ----------
@@ -303,7 +334,7 @@ if ($datei) { PruefeClip $datei 'Bildschirm mit Spiel' 8 }
 $spiel.Kill()
 Start-Sleep 2
 $schwarz = Start-Process "$Out/browser/firefox.exe" -PassThru -ArgumentList '-fs -an -f lavfi -i color=black:size=1280x720:rate=30'
-Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm ist schwarz, Versuch mit Windows Graphics Capture' } 25) 'Schwarzer Bildschirm wird bemerkt'
+Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm ist schwarz, Versuch mit Windows Graphics Capture' } 45) 'Schwarzer Bildschirm wird bemerkt'
 $schwarz.Kill()
 Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Bild vom Bildschirm ist wieder da' } 15) 'Und das Bild kommt wieder'
 Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm kommt wieder über DXGI' } 40) 'Danach geht es zurück zu DXGI (sonst bleibt der gelbe Rahmen)'

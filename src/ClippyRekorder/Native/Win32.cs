@@ -35,6 +35,16 @@ internal static unsafe partial class Win32
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct BitmapInfo
+    {
+        public int Size, Width, Height;
+        public ushort Planes, Bits;
+        public uint Compression, ImageSize;
+        public int DotsX, DotsY;
+        public uint Colors, Important, Table;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct CopyData
     {
         public nint Id;
@@ -55,6 +65,51 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetWindowRect(nint window, out Rect area);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetClientRect(nint window, out Rect area);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ClientToScreen(nint window, ref long point);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint WindowFromPoint(long point);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetDC(nint window);
+
+    [LibraryImport("user32.dll")]
+    public static partial int ReleaseDC(nint window, nint dc);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateCompatibleDC(nint dc);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteDC(nint dc);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial nint CreateDIBSection(nint dc, BitmapInfo* info, uint usage, out byte* bits, nint section, uint offset);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial nint SelectObject(nint dc, nint thing);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteObject(nint thing);
+
+    [LibraryImport("gdi32.dll")]
+    public static partial int SetStretchBltMode(nint dc, int mode);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool StretchBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int fromWidth, int fromHeight, uint how);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GdiFlush();
 
     [LibraryImport("user32.dll")]
     public static partial uint GetWindowThreadProcessId(nint window, out uint process);
