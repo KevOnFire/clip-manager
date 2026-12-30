@@ -179,7 +179,7 @@ public static class SplashShapes
     /// <summary>Punkte im Dreieck abtasten: Ohrspitzen ragen auch mal nur quer durch eine Ecke.</summary>
     private static bool TouchesWolf((double X, double Y) a, (double X, double Y) b, (double X, double Y) c)
     {
-        const int steps = 30;
+        const int steps = 16;
         for (var i = 0; i <= steps; i++)
         {
             for (var j = 0; j <= steps - i; j++)

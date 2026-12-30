@@ -157,8 +157,9 @@ internal static partial class SplashScenes
                 }
 
                 var (x, y) = drops[i];
+                // Höchstens von der Oberkante des Startfensters, sonst taucht der Tropfen abgeschnitten auf
                 using (p.Opacity(k * 3))
-                using (p.At(x, Lerp(y - 420, y, EaseIn(k))))
+                using (p.At(x, Lerp(Math.Max(y - 420, -200), y, EaseIn(k))))
                 {
                     p.Fill(Drop, Solid(f.At(y / 640)));
                     p.Circle(-6, 6, 4, Solid(White(0.8)));
@@ -284,6 +285,7 @@ internal static partial class SplashScenes
             Ember(p, "#FF8A2A", 0, 0, 175, 0.5 * f.Progress);
             using (p.Logo(0, 12, 222))
             {
+                SplashShapes.Hidden(0, 0); // schon im ersten Bild rechnen, nicht erst mitten in der Animation
                 var front = Lerp(720, -60, f.Progress); // so weit nach oben brennt es schon
                 var flames = SplashShapes.Flames;
                 foreach (var (color, grow) in new[] { (Mix(f.First, "#FF3B1F", 0.35), 1.25), (Mix(f.Last, "#FF7A1A", 0.5), 0.92), ("#FFB52E", 0.6) })

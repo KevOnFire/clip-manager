@@ -36,6 +36,49 @@ public class SplashTests
         });
     }
 
+    /// <summary>Die Kennungen stehen in settings.json: Umbenennen würde die Auswahl der Nutzer still zurücksetzen.</summary>
+    [Theory]
+    [InlineData("origami")]
+    [InlineData("wasserfarbe")]
+    [InlineData("schuppen")]
+    [InlineData("baender")]
+    [InlineData("feuer")]
+    [InlineData("zeichenregen")]
+    [InlineData("equalizer")]
+    [InlineData("klangwellen")]
+    [InlineData("synthwave")]
+    public void NewDesigns_CanBeChosen_AndSurviveRestart(string id)
+    {
+        using var dir = new TempDir();
+        var store = new SettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var settings = new AppSettings();
+        settings.Splash.Design = id;
+        settings.Splash.SetColors(SplashDesigns.Find(id), new[] { "#112233" });
+        store.Save(settings);
+
+        var loaded = store.Load().Splash;
+        var design = SplashDesigns.Pick(loaded, new Random(1));
+        Assert.Equal(id, design.Id);
+        Assert.Equal(new[] { "#112233" }, loaded.ColorsFor(design));
+        Assert.False(string.IsNullOrWhiteSpace(design.Name));
+        Assert.False(string.IsNullOrWhiteSpace(design.Hint));
+    }
+
+    [Fact]
+    public void EveryId_IsInTheList_AndHasItsOwnScene()
+    {
+        var ids = typeof(SplashDesigns).GetFields().Where(f => f.IsLiteral && f.Name is not (nameof(SplashDesigns.Random) or nameof(SplashDesigns.Default)))
+            .ToDictionary(f => f.Name, f => (string)f.GetRawConstantValue()!);
+        Assert.Equal(ids.Values.Order(), SplashDesigns.All.Select(d => d.Id).Order());
+
+        // Ohne eigene Zeile in SplashScenes käme still der „Baukasten“ (default)
+        var scenes = File.ReadAllText(ScenesPath());
+        Assert.All(ids.Keys.Where(name => name != nameof(SplashDesigns.Build)), name => Assert.Contains($"case SplashDesigns.{name}:", scenes));
+    }
+
+    private static string ScenesPath([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "ClipManager", "Splash", "SplashScenes.cs");
+
     [Fact]
     public void Random_NeverTwiceInARow_AndReachesAll()
     {
