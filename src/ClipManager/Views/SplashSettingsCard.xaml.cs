@@ -20,6 +20,9 @@ public partial class SplashSettingsCard : UserControl
     private readonly SplashStage _preview = new() { Demo = true, Version = AppUpdater.CurrentVersionText, Margin = new Thickness(0, 6, 0, 6) };
     private readonly Dictionary<string, (ToggleButton Tile, SplashStage Picture)> _tiles = new();
 
+    /// <summary>Häkchen oben rechts auf den Kacheln, nur bei „Zufällig“ zu sehen.</summary>
+    private readonly Dictionary<string, SymbolIcon> _ticks = new();
+
     /// <summary>Dieses Design steht in der Vorschau (bei „Zufällig“ das zuletzt angesehene).</summary>
     private SplashDesign _shown = SplashDesigns.Find(null);
 
@@ -32,15 +35,14 @@ public partial class SplashSettingsCard : UserControl
     {
         InitializeComponent();
         PreviewHost.Content = _preview;
+        var dice = new SymbolIcon { Symbol = SymbolRegular.ArrowShuffle24, FontSize = 34, Height = 84, HorizontalAlignment = HorizontalAlignment.Center };
+        AddTile(SplashDesigns.Random, Tr("Zufällig", "Random"), Tr("Bei jedem Start ein anderer. Danach die anhaken, die mitmachen.", "A different one every time. Then tick the ones that take part."), dice);
         foreach (var design in SplashDesigns.All)
         {
             var picture = new SplashStage { Still = true, Height = 84, Width = 124 };
             _tiles[design.Id] = (AddTile(design.Id, design.Name, design.Hint, picture), picture);
-            RandomList.Children.Add(RandomChip(design));
         }
 
-        var dice = new SymbolIcon { Symbol = SymbolRegular.ArrowShuffle24, FontSize = 34, Height = 84, HorizontalAlignment = HorizontalAlignment.Center };
-        AddTile(SplashDesigns.Random, Tr("Zufällig", "Random"), Tr("Bei jedem Start ein anderer. Du suchst aus, welche mitmachen.", "A different one every time. You choose which ones take part."), dice);
         foreach (var preset in SplashDesigns.Presets)
         {
             PresetList.Children.Add(PresetButton(preset));
@@ -88,8 +90,16 @@ public partial class SplashSettingsCard : UserControl
             Cursor = Cursors.Hand,
             ToolTip = hint,
             Template = TileTemplate(),
-            Content = new StackPanel { Children = { picture, text } },
         };
+        var content = new Grid { Children = { new StackPanel { Children = { picture, text } } } };
+        if (id != SplashDesigns.Random)
+        {
+            var tick = new SymbolIcon { FontSize = 22, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+            _ticks[id] = tick;
+            content.Children.Add(tick);
+        }
+
+        tile.Content = content;
         System.Windows.Automation.AutomationProperties.SetName(tile, name);
         tile.Click += (_, _) => Choose(id);
         TileList.Children.Add(tile);
@@ -116,90 +126,74 @@ public partial class SplashSettingsCard : UserControl
         return template;
     }
 
+    /// <summary>
+    /// Klick auf eine Kachel: wählt sie aus. Ist „Zufällig“ an, hakt der Klick sie an oder ab; nochmal auf „Zufällig“ schaltet es wieder aus,
+    /// dann gilt der Startbildschirm aus der Vorschau.
+    /// </summary>
     private void Choose(string id)
     {
-        Settings.Design = id;
-        App.SaveSettings();
-        if (id != SplashDesigns.Random)
+        if (id == SplashDesigns.Random)
+        {
+            Settings.Design = Settings.IsRandom ? _shown.Id : id;
+            ShowColors();
+        }
+        else
         {
             _shown = SplashDesigns.Find(id);
+            if (Settings.IsRandom)
+            {
+                Settings.SetInRandom(_shown, !Settings.IsInRandom(_shown));
+            }
+            else
+            {
+                Settings.Design = id;
+            }
+
             ShowColors();
             _preview.Restart();
         }
 
+        App.SaveSettings();
         ShowChoice();
     }
 
     private void ShowChoice()
     {
-        var id = Settings.IsRandom ? SplashDesigns.Random : SplashDesigns.Find(Settings.Design).Id;
+        var random = Settings.IsRandom;
+        var chosen = SplashDesigns.Find(Settings.Design).Id;
         foreach (var tile in TileList.Children.OfType<ToggleButton>())
         {
-            tile.IsChecked = (string)tile.Tag == id;
+            var id = (string)tile.Tag;
+            tile.IsChecked = id == SplashDesigns.Random ? random : random ? Settings.IsInRandom(SplashDesigns.Find(id)) : id == chosen;
         }
 
-        RandomPanel.Visibility = Settings.IsRandom ? Visibility.Visible : Visibility.Collapsed;
-        ShowRandom();
-        ColorPanel.Visibility = Settings.IsRandom ? Visibility.Collapsed : Visibility.Visible;
-        HintText.Text = Settings.IsRandom
-            ? Tr("Bei jedem Start kommt ein anderer. Jeder behält seine eigenen Farben: Zum Ändern kurz den gewünschten anklicken, danach wieder „Zufällig“.",
-                "A different one appears at every start. Each keeps its own colors: to change them, click the one you want, then “Random” again.")
-            : _shown.Hint;
-    }
-
-    // ---------- Zufällig ----------
-    private Button RandomChip(SplashDesign design)
-    {
-        var chip = new Button
+        foreach (var (id, tick) in _ticks)
         {
-            Tag = design,
-            Height = 32,
-            Margin = new Thickness(0, 0, 8, 8),
-            ToolTip = design.Hint,
-            Content = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Children =
-                {
-                    new SymbolIcon { FontSize = 16, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center },
-                    new TextBlock { Text = design.Name, VerticalAlignment = VerticalAlignment.Center },
-                },
-            },
-        };
-        chip.Click += (_, _) =>
-        {
-            Settings.SetInRandom(design, !Settings.IsInRandom(design));
-            App.SaveSettings();
-            ShowRandom();
-            // Gleich oben zeigen, worum es geht
-            _shown = design;
-            ShowColors();
-            _preview.Restart();
-        };
-        return chip;
-    }
-
-    private void ShowRandom()
-    {
-        var count = 0;
-        foreach (var chip in RandomList.Children.OfType<Button>())
-        {
-            var design = (SplashDesign)chip.Tag;
-            var on = Settings.IsInRandom(design);
-            count += on ? 1 : 0;
-            chip.Style = (Style)FindResource(on ? "ChipButtonActive" : "ChipButton");
-            ((SymbolIcon)((StackPanel)chip.Content).Children[0]).Symbol = on ? SymbolRegular.CheckmarkCircle24 : SymbolRegular.Circle24;
-            System.Windows.Automation.AutomationProperties.SetName(chip, on ? Tr($"{design.Name}, ausgewählt", $"{design.Name}, selected") : design.Name);
+            var on = Settings.IsInRandom(SplashDesigns.Find(id));
+            tick.Visibility = random ? Visibility.Visible : Visibility.Collapsed;
+            tick.Symbol = on ? SymbolRegular.CheckmarkCircle24 : SymbolRegular.Circle24;
+            tick.Filled = on;
+            tick.SetResourceReference(ForegroundProperty, on ? "AccentFillColorDefaultBrush" : "TextFillColorSecondaryBrush");
         }
 
+        RandomPanel.Visibility = random ? Visibility.Visible : Visibility.Collapsed;
+        ColorPanel.Visibility = random ? Visibility.Collapsed : Visibility.Visible;
+        HintText.Text = random ? RandomHint() : _shown.Hint;
+    }
+
+    private static string RandomHint()
+    {
         var all = SplashDesigns.All.Count;
-        RandomInfo.Text = count switch
+        var count = SplashDesigns.All.Count(Settings.IsInRandom);
+        // Immer zwei Zeilen, sonst rutschen beim Anhaken die Kacheln unter der Maus weg
+        var state = count switch
         {
-            0 => Tr("Nichts ausgewählt, deshalb kommen alle dran.", "Nothing selected, so all of them take turns."),
-            1 => Tr("Nur einer ausgewählt, deshalb kommt immer derselbe.", "Only one selected, so it is always the same one."),
-            _ when count == all => Tr($"Alle {all} sind dabei. Anklicken nimmt einen raus.", $"All {all} are included. Click one to leave it out."),
-            _ => Tr($"{count} von {all} ausgewählt.", $"{count} of {all} selected."),
+            0 => Tr("Keiner angehakt, also sind alle dabei.", "None ticked, so all are included."),
+            1 => Tr("Nur einer angehakt, kommt also immer.", "Only one ticked, so it always comes."),
+            _ => Tr($"{count} von {all} wechseln sich ab.", $"{count} of {all} take turns."),
         };
+        return state + " " + Tr("Klick auf die Bilder hakt sie an oder ab, nochmal „Zufällig“ schaltet es aus.",
+            "Click the pictures to tick or untick them, “Random” again turns it off.");
     }
 
     private void RandomAll_Click(object sender, RoutedEventArgs e) => ChooseRandom(null);
@@ -210,7 +204,7 @@ public partial class SplashSettingsCard : UserControl
     {
         Settings.RandomFrom = ids;
         App.SaveSettings();
-        ShowRandom();
+        ShowChoice();
     }
 
     // ---------- Farben ----------
