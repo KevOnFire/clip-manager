@@ -6,6 +6,7 @@ public sealed class ToastRenderer : IDisposable
     private readonly ToastConfig _config;
     private readonly ToastImage? _wolf;
     private readonly ToastImage? _logo;
+    private readonly ToastGameColors? _colors;
     private double _lastDrawn = double.NaN;
     private ToastImage? _frame;
     private int _frameIndex = -1;
@@ -21,7 +22,8 @@ public sealed class ToastRenderer : IDisposable
         _wolf = scene.Wolf is { } wolf && wolf.Width > need * 1.2 ? wolf.Resized(need) : null;
         var side = ToastDesigns.StartLogoSide(Design.Id);
         _logo = config.StartLogo && side > 0 ? scene.Logo?.Tile(Math.Max(1, (int)Math.Round(side * layout.Scale))) : null;
-        Scene = scene with { Wolf = _wolf ?? scene.Wolf, Logo = _logo, SideX = layout.SideX, SideY = layout.SideY, AlignX = config.X, Box = config.StartBox() };
+        _colors = ToastDesigns.UsesGameColors(Design.Id) && scene.Logo is { } icon ? ToastGameColors.From(icon) : null;
+        Scene = scene with { Wolf = _wolf ?? scene.Wolf, Logo = _logo, Colors = _colors, SideX = layout.SideX, SideY = layout.SideY, AlignX = config.X, Box = config.StartBox() };
         Canvas = new ToastCanvas((int)layout.Window.W, (int)layout.Window.H, pixels);
     }
 
@@ -107,5 +109,6 @@ public sealed class ToastRenderer : IDisposable
         Canvas.Dispose();
         _wolf?.Dispose();
         _logo?.Dispose();
+        _colors?.Dispose();
     }
 }

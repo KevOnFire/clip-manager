@@ -510,9 +510,15 @@ public sealed unsafe class ToastCanvas : IDisposable
     }
 
     /// <summary>Form mit einem Bild füllen, das x/y/w/h ganz ausfüllt (Rand glatt, anders als beim Ausschneiden).</summary>
-    public void FillImage(ToastPath path, ToastImage image, double x, double y, double w, double h)
+    /// <param name="stretch">Verzerren statt überstehen lassen.</param>
+    public void FillImage(ToastPath path, ToastImage image, double x, double y, double w, double h, bool stretch = false)
     {
-        var k = Math.Max(w / image.Width, h / image.Height);
+        var (kx, ky) = (w / image.Width, h / image.Height);
+        if (!stretch)
+        {
+            kx = ky = Math.Max(kx, ky);
+        }
+
         IntPtr texture, m;
         CastShadow(255, Bounds(path, IntPtr.Zero), (g, brush) => GdipFillPath(g, brush, path.Handle));
         var attributes = Attributes(Alpha);
@@ -521,7 +527,7 @@ public sealed unsafe class ToastCanvas : IDisposable
         var status = GdipCreateTextureIA(image.Handle, attributes, 0, 0, image.Width, image.Height, &texture);
         GdipDisposeImageAttributes(attributes);
         Check(status);
-        GdipCreateMatrix2((float)k, 0, 0, (float)k, (float)(x + (w - image.Width * k) / 2), (float)(y + (h - image.Height * k) / 2), &m);
+        GdipCreateMatrix2((float)kx, 0, 0, (float)ky, (float)(x + (w - image.Width * kx) / 2), (float)(y + (h - image.Height * ky) / 2), &m);
         GdipSetTextureTransform(texture, m);
         GdipFillPath(_graphics, texture, path.Handle);
         GdipDeleteMatrix(m);

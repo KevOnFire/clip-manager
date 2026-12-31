@@ -266,7 +266,7 @@ public partial class ToastEdgeTests
     public void Start_Designs_AreTheOnesKevPicked_AndNowhereElse()
     {
         Assert.Equal([
-            "recneon", "recpille", "reclasche", "recwolf", "recglitch", "recmodul",
+            "recneon", "recpille", "reclasche", "recgleiten", "recfarbe", "recwolf", "recglitch", "recmodul",
             "reclinie", "recring", "reckante", "rectippen", "recwechsel", "reckontur", "recstaub", "reclicht", "recsturm", "recfinale",
         ], ToastDesigns.Start.Select(d => d.Id));
         Assert.DoesNotContain(ToastDesigns.All.Concat(ToastDesigns.Mic), d => d.Id.StartsWith("rec", StringComparison.Ordinal));
@@ -658,6 +658,90 @@ public partial class ToastEdgeTests
             Assert.True(name.Count > 0 && name.Min(q => q.X) - right < side * 0.6, $"{where}: Name steht nicht neben dem Logo");
             Assert.True(name.Max(q => q.X) < with.Layout.Box.Right - with.Layout.Window.X, $"{where}: Name ragt raus");
             Assert.Empty(Find(Moving(with, with.Seconds), (b, g, r) => g > 60 && b < g / 2 && r < g / 2));
+        }
+    }
+
+    // ---------- Hintergrund in den Farben des Spiels ----------
+
+    /// <summary>Icon aus einer linken und einer rechten Farbe (0xAARRGGBB), vormultipliziert wie aus der Zeichenfläche.</summary>
+    private static byte[] Icon(uint left, uint right) => Enumerable.Range(0, 32 * 32).SelectMany(i =>
+    {
+        var c = i % 32 < 16 ? left : right;
+        var a = c >> 24;
+        return new[] { (byte)((c & 255) * a / 255), (byte)((c >> 8 & 255) * a / 255), (byte)((c >> 16 & 255) * a / 255), (byte)a };
+    }).ToArray();
+
+    private static (int B, int G, int R) At(byte[] p, double x, double y)
+    {
+        var i = ((int)(y * ToastGameColors.Height) * ToastGameColors.Width + (int)(x * ToastGameColors.Width)) * 4;
+        return (p[i], p[i + 1], p[i + 2]);
+    }
+
+    /// <summary>Egal welches Icon: überall deckend, nie so hell, dass man weiße Schrift nicht mehr liest, und nie ein schwarzes Loch.</summary>
+    [Theory]
+    [InlineData(0xFFFFFFFF, 0xFFFFFFFF)]
+    [InlineData(0xFF000000, 0xFF000000)]
+    [InlineData(0xFFFFFF00, 0xFF00FFFF)]
+    [InlineData(0x00000000, 0xFF00FF00)]
+    [InlineData(0x00000000, 0x00000000)]
+    public void GameColors_AlwaysReadable(uint left, uint right)
+    {
+        var (p, bright) = ToastGameColors.Compute(Icon(left, right), 32);
+        Assert.Equal(0xFFu, bright >> 24);
+        for (var y = 0; y < ToastGameColors.Height; y++)
+        for (var x = 0; x < ToastGameColors.Width; x++)
+        {
+            var i = (y * ToastGameColors.Width + x) * 4;
+            var light = (0.114 * p[i] + 0.587 * p[i + 1] + 0.299 * p[i + 2]) / 255;
+            Assert.Equal(255, p[i + 3]);
+            // Ganz oben kommt noch der Lichtrand dazu
+            Assert.InRange(light, 0.1, ToastGameColors.Brightest + 0.1);
+        }
+    }
+
+    [Fact]
+    public void GameColors_KeepTheColorsOfTheIcon_WhereTheyWere()
+    {
+        var (p, _) = ToastGameColors.Compute(Icon(0xFFE01020, 0xFF1040E0), 32);
+        var (left, right) = (At(p, 0.1, 0.5), At(p, 0.9, 0.5));
+        Assert.True(left.R > 3 * left.B && right.B > 3 * right.R, $"{left} {right}");
+        // Weicher Übergang: von Punkt zu Punkt nur kleine Schritte
+        Assert.All(Enumerable.Range(1, ToastGameColors.Width - 1), x =>
+        {
+            var (a, b) = (At(p, (x - 0.5) / ToastGameColors.Width, 0.5), At(p, (x + 0.5) / ToastGameColors.Width, 0.5));
+            Assert.InRange(Math.Abs(a.R - b.R) + Math.Abs(a.B - b.B), 0, 24);
+        });
+
+        // Durchsichtiges zählt nicht mit, auch dort steht die Farbe vom Rest
+        var (half, bright) = ToastGameColors.Compute(Icon(0x00000000, 0xFF10C040), 32);
+        Assert.True(At(half, 0.05, 0.5) is var q && q.G > 2 * q.R && q.G > 2 * q.B, $"{q}");
+        Assert.True((bright >> 8 & 255) > 200 && (bright >> 16 & 255) < 80, $"{bright:X}");
+    }
+
+    /// <summary>Banner in Spielfarbe, auch wenn das Logo vor dem Namen aus ist. Eigene Kastenfarbe geht vor, ohne Icon bleibt es dunkel.</summary>
+    [Fact]
+    public void Start_GameColors_FillTheBanner()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
+        static int Green(byte[] p) => Enumerable.Range(0, p.Length / 4).Count(i => p[i * 4 + 1] > 80 && p[i * 4] < 60 && p[i * 4 + 2] < 60);
+        foreach (var d in ToastDesigns.Start.Where(d => ToastDesigns.UsesGameColors(d.Id)))
+        foreach (var x in new[] { "0", "0.5", "1" })
+        {
+            int Count(string extra, ToastImage? icon)
+            {
+                using var r = StartRenderer(d, $"startx={x}\nstartlogo=0\n{extra}", RedDead, icon);
+                return Green(Moving(r, 2.3));
+            }
+
+            Assert.True(Count("", logo) > 8000, $"{d.Id} {x}: {Count("", logo)}");
+            Assert.Equal(0, Count("", null));
+            Assert.Equal(0, Count("startkasten=#000000", logo));
         }
     }
 

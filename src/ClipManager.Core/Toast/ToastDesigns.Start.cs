@@ -3,7 +3,7 @@ namespace ClipManager.Core.Toast;
 /// <summary>
 /// Designs für „Recording: Spiel“ (Kev, 22.12.2026: 1, 2, 3, 7, 8 und 15 aus https://claude.ai/artifact/BgqcQ8dJqHzS1p14xdAYcY).
 /// Übertragen aus <c>rec.js</c>/<c>rec2.js</c> der Vorschau. <see cref="ToastScene.Text"/> = „Recording“, <see cref="ToastScene.Sub"/> = Spiel.
-/// Die zehn vom 23.12.2026 stehen in <c>ToastDesigns.Start2.cs</c>.
+/// Die zehn vom 23.12.2026 stehen in <c>ToastDesigns.Start2.cs</c>, die zwei in Spielfarben in <c>ToastDesigns.Start3.cs</c>.
 /// Kasten, Schriftfarbe und Punkt sind einstellbar (<see cref="ToastBox"/>). Die Kästen sind so breit wie der Text.
 /// </summary>
 public static partial class ToastDesigns
@@ -23,6 +23,10 @@ public static partial class ToastDesigns
         new("recpille", Tr("Punkt klappt auf", "Dot unfolds"), Tr("Erst nur der Punkt, dann zieht er sich zur Pille auf und am Ende wieder zu.",
             "Just the dot at first, then it stretches into a pill and closes again at the end."), 410, 60, true, true, false, 0, 0, PulseEnd, 0.75, 60, RecPill),
         new("reclasche", Tr("Seiten-Lasche", "Side tab"), Tr("Schiebt sich vom Bildschirmrand rein.", "Slides in from the edge of the screen."), 410, 60, true, true, true, 0, 0, PulseEnd, 0.35, 60, RecTab),
+        new("recgleiten", Tr("Gleitet rein", "Glides in"), Tr("Banner in den Farben des Spiels: schnell da, bremst ganz weich ab.",
+            "Banner in the game's colors: in fast, slows down softly."), 410, 60, true, true, true, 0, 0, PulseEnd, 0.38, 60, RecGlide),
+        new("recfarbe", Tr("Farbe zuerst", "Color first"), Tr("Ein Streifen in der Spielfarbe schießt vor, das Banner zieht hinterher.",
+            "A streak in the game's color shoots ahead, the banner follows."), 422, 60, true, true, true, 0, 0, PulseEnd, 0.38, 60, RecColorFirst),
         new("recwolf", Tr("Mini-Wolf", "Mini wolf"), Tr("Clippy ploppt rein und sagt, was er aufnimmt.", "Clippy pops in and says what it's recording."), 480, 112, true, true, false, 0, 0, PulseEnd, 0.25, 60, RecWolf),
         new("recglitch", "Glitch", Tr("Zuckt ins Bild wie eine alte Kassette, dann steht der Name da.",
             "Twitches into view like an old tape, then the name appears."), 430, 70, true, true, false, 40, 0, 1.8, 0.3, 30, RecGlitch),
@@ -53,7 +57,7 @@ public static partial class ToastDesigns
     /// <summary>Deckkraft des Kastens, die das Design selbst vorsieht (0…1).</summary>
     public static double StartBoxOpacity(string design) => design switch
     {
-        "recwolf" or "recmodul" or "recfinale" => 1,
+        "recwolf" or "recmodul" or "recfinale" or "recgleiten" or "recfarbe" => 1,
         "recneon" or "recpille" or "reclasche" => 0.94,
         _ => 0,
     };
@@ -63,6 +67,7 @@ public static partial class ToastDesigns
     {
         "recmodul" => 21,
         "recpille" or "reclasche" or "recwolf" => 25,
+        "recgleiten" or "recfarbe" => 26,
         "recneon" => 26,
         "recglitch" or "recring" or "reckante" or "rectippen" or "recwechsel" => 30,
         "reclinie" or "recstaub" or "reclicht" => 34,

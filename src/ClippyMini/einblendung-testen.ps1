@@ -110,7 +110,7 @@ $w = 640; $h = 260
 $leerbild = Foto 'ohne' $w $h
 $designs = 'neon', 'bild', 'lade', 'klappe', 'blende', 'blendeclippy', 'glitch', 'klammer', 'miniwolf', 'gif:testgif'
 $mikros = 'mikro', 'mikrowolf', 'mikroklammer'
-$starts = 'recneon', 'recpille', 'reclasche', 'recwolf', 'recglitch', 'recmodul',
+$starts = 'recneon', 'recpille', 'reclasche', 'recgleiten', 'recfarbe', 'recwolf', 'recglitch', 'recmodul',
     'reclinie', 'recring', 'reckante', 'rectippen', 'recwechsel', 'reckontur', 'recstaub', 'reclicht', 'recsturm', 'recfinale'
 $bogen = New-Object System.Drawing.Bitmap ($w * 2), ($h * ($designs.Count + 2 * $mikros.Count + $starts.Count) + 460)
 $zeichnen = [System.Drawing.Graphics]::FromImage($bogen)

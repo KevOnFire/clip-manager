@@ -327,7 +327,7 @@ internal static unsafe class Program
             _wolf = LoadWolf();
             var (a, b) = config.Colors();
             var scene = new ToastScene(a, b, config.DisplayText, sub, _wolf, null, "", 0, 0);
-            if (start && config.StartLogo)
+            if (start && (config.StartLogo || ToastDesigns.UsesGameColors(config.Design)))
             {
                 _logo = GameLogo.Load(sub, title);
                 // Beim Test soll man auch ohne bekanntes Icon sehen, wo es sitzt
