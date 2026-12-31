@@ -36,10 +36,11 @@ public partial class SplashSettingsCard : UserControl
         {
             var picture = new SplashStage { Still = true, Height = 84, Width = 124 };
             _tiles[design.Id] = (AddTile(design.Id, design.Name, design.Hint, picture), picture);
+            RandomList.Children.Add(RandomChip(design));
         }
 
         var dice = new SymbolIcon { Symbol = SymbolRegular.ArrowShuffle24, FontSize = 34, Height = 84, HorizontalAlignment = HorizontalAlignment.Center };
-        AddTile(SplashDesigns.Random, Tr("Zufällig", "Random"), Tr("Bei jedem Start ein anderer.", "A different one every time."), dice);
+        AddTile(SplashDesigns.Random, Tr("Zufällig", "Random"), Tr("Bei jedem Start ein anderer. Du suchst aus, welche mitmachen.", "A different one every time. You choose which ones take part."), dice);
         foreach (var preset in SplashDesigns.Presets)
         {
             PresetList.Children.Add(PresetButton(preset));
@@ -137,11 +138,79 @@ public partial class SplashSettingsCard : UserControl
             tile.IsChecked = (string)tile.Tag == id;
         }
 
+        RandomPanel.Visibility = Settings.IsRandom ? Visibility.Visible : Visibility.Collapsed;
+        ShowRandom();
         ColorPanel.Visibility = Settings.IsRandom ? Visibility.Collapsed : Visibility.Visible;
         HintText.Text = Settings.IsRandom
             ? Tr("Bei jedem Start kommt ein anderer. Jeder behält seine eigenen Farben: Zum Ändern kurz den gewünschten anklicken, danach wieder „Zufällig“.",
                 "A different one appears at every start. Each keeps its own colors: to change them, click the one you want, then “Random” again.")
             : _shown.Hint;
+    }
+
+    // ---------- Zufällig ----------
+    private Button RandomChip(SplashDesign design)
+    {
+        var chip = new Button
+        {
+            Tag = design,
+            Height = 32,
+            Margin = new Thickness(0, 0, 8, 8),
+            ToolTip = design.Hint,
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new SymbolIcon { FontSize = 16, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock { Text = design.Name, VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+        };
+        chip.Click += (_, _) =>
+        {
+            Settings.SetInRandom(design, !Settings.IsInRandom(design));
+            App.SaveSettings();
+            ShowRandom();
+            // Gleich oben zeigen, worum es geht
+            _shown = design;
+            ShowColors();
+            _preview.Restart();
+        };
+        return chip;
+    }
+
+    private void ShowRandom()
+    {
+        var count = 0;
+        foreach (var chip in RandomList.Children.OfType<Button>())
+        {
+            var design = (SplashDesign)chip.Tag;
+            var on = Settings.IsInRandom(design);
+            count += on ? 1 : 0;
+            chip.Style = (Style)FindResource(on ? "ChipButtonActive" : "ChipButton");
+            ((SymbolIcon)((StackPanel)chip.Content).Children[0]).Symbol = on ? SymbolRegular.CheckmarkCircle24 : SymbolRegular.Circle24;
+            System.Windows.Automation.AutomationProperties.SetName(chip, on ? Tr($"{design.Name}, ausgewählt", $"{design.Name}, selected") : design.Name);
+        }
+
+        var all = SplashDesigns.All.Count;
+        RandomInfo.Text = count switch
+        {
+            0 => Tr("Nichts ausgewählt, deshalb kommen alle dran.", "Nothing selected, so all of them take turns."),
+            1 => Tr("Nur einer ausgewählt, deshalb kommt immer derselbe.", "Only one selected, so it is always the same one."),
+            _ when count == all => Tr($"Alle {all} sind dabei. Anklicken nimmt einen raus.", $"All {all} are included. Click one to leave it out."),
+            _ => Tr($"{count} von {all} ausgewählt.", $"{count} of {all} selected."),
+        };
+    }
+
+    private void RandomAll_Click(object sender, RoutedEventArgs e) => ChooseRandom(null);
+
+    private void RandomNone_Click(object sender, RoutedEventArgs e) => ChooseRandom([]);
+
+    private void ChooseRandom(List<string>? ids)
+    {
+        Settings.RandomFrom = ids;
+        App.SaveSettings();
+        ShowRandom();
     }
 
     // ---------- Farben ----------

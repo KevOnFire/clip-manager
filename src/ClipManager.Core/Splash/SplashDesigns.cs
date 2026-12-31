@@ -80,7 +80,8 @@ public static class SplashDesigns
     public static SplashDesign Find(string? id) =>
         All.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)) ?? All.First(d => d.Id == Default);
 
-    /// <summary>Welcher bei diesem Start gezeigt wird. „Zufällig“ nimmt nie zweimal hintereinander denselben.</summary>
+    /// <summary>Welcher bei diesem Start gezeigt wird. „Zufällig“ wechselt zwischen den angehakten und nimmt nie zweimal
+    /// hintereinander denselben (außer es ist nur einer angehakt).</summary>
     public static SplashDesign Pick(SplashSettings settings, Random random)
     {
         if (!settings.IsRandom)
@@ -88,8 +89,16 @@ public static class SplashDesigns
             return Find(settings.Design);
         }
 
-        var choices = All.Where(d => d.Id != settings.LastRandom).ToList();
+        var chosen = RandomChoices(settings);
+        var choices = chosen.Count == 1 ? chosen : chosen.Where(d => d.Id != settings.LastRandom).ToList();
         return choices[random.Next(choices.Count)];
+    }
+
+    /// <summary>Zwischen welchen „Zufällig“ wechselt; ist nichts (Bekanntes) angehakt, sind es alle.</summary>
+    public static IReadOnlyList<SplashDesign> RandomChoices(SplashSettings settings)
+    {
+        var chosen = All.Where(settings.IsInRandom).ToList();
+        return chosen.Count > 0 ? chosen : All;
     }
 
     /// <summary>

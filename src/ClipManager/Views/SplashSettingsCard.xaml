@@ -50,6 +50,30 @@
 
             <WrapPanel x:Name="TileList" Margin="0,14,0,0" />
 
+            <!-- Nur bei „Zufällig“: zwischen welchen gewechselt wird -->
+            <StackPanel x:Name="RandomPanel" Margin="0,8,0,0">
+                <TextBlock
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                    Text="{l:Tr 'Zwischen welchen soll gewechselt werden?', 'Which ones should take turns?'}" />
+                <TextBlock
+                    x:Name="RandomInfo"
+                    Margin="0,2,0,10"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <WrapPanel x:Name="RandomList" />
+                <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                    <Button
+                        Click="RandomAll_Click"
+                        Content="{l:Tr 'Alle auswählen', 'Select all'}"
+                        Style="{StaticResource ChipButtonAdd}" />
+                    <Button
+                        Click="RandomNone_Click"
+                        Content="{l:Tr 'Alle abwählen', 'Clear all'}"
+                        Style="{StaticResource ChipButtonAdd}" />
+                </StackPanel>
+            </StackPanel>
+
             <StackPanel x:Name="ColorPanel" Margin="0,8,0,0">
                 <TextBlock
                     x:Name="ColorTitle"

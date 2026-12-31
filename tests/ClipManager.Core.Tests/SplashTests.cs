@@ -224,6 +224,66 @@ public class SplashTests
     // ---------- Auswahl ----------
 
     [Fact]
+    public void Random_OnlyTakesTheChosenOnes()
+    {
+        var settings = new SplashSettings { Design = SplashDesigns.Random, RandomFrom = [] };
+        settings.SetInRandom(SplashDesigns.Find(SplashDesigns.Neon), true);
+        settings.SetInRandom(SplashDesigns.Find(SplashDesigns.Fire), true);
+        settings.SetInRandom(SplashDesigns.Find(SplashDesigns.Rain), true);
+        settings.SetInRandom(SplashDesigns.Find(SplashDesigns.Rain), false);
+
+        // Zwei angehakt = immer abwechselnd
+        var random = new Random(1);
+        for (var i = 0; i < 20; i++)
+        {
+            var id = SplashDesigns.Pick(settings, random).Id;
+            Assert.Contains(id, new[] { SplashDesigns.Neon, SplashDesigns.Fire });
+            Assert.NotEqual(settings.LastRandom, id);
+            settings.LastRandom = id;
+        }
+
+        // Nur einer = immer der, auch zweimal hintereinander
+        settings.SetInRandom(SplashDesigns.Find(SplashDesigns.Fire), false);
+        settings.LastRandom = SplashDesigns.Neon;
+        Assert.Equal(SplashDesigns.Neon, SplashDesigns.Pick(settings, random).Id);
+    }
+
+    [Fact]
+    public void Random_AllTicked_IsRememberedAsAll_SoNewOnesJoin()
+    {
+        var settings = new SplashSettings();
+        var neon = SplashDesigns.Find(SplashDesigns.Neon);
+        Assert.True(settings.IsInRandom(neon));
+        settings.SetInRandom(neon, false);
+        Assert.False(settings.IsInRandom(neon));
+        Assert.Equal(SplashDesigns.All.Count - 1, settings.RandomFrom!.Count);
+        settings.SetInRandom(neon, true);
+        Assert.Null(settings.RandomFrom);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("[ null, \"gibtsnichtmehr\" ]")]
+    public void Random_NothingKnownChosen_TakesAll(string json)
+    {
+        var settings = System.Text.Json.JsonSerializer.Deserialize<SplashSettings>($"{{ \"Chosen\": \"zufall\", \"RandomFrom\": {json} }}")!;
+        Assert.Equal(SplashDesigns.All.Count, SplashDesigns.RandomChoices(settings).Count);
+        Assert.NotNull(SplashDesigns.Pick(settings, new Random(1)));
+    }
+
+    [Fact]
+    public void Random_ChoiceSurvivesRestart()
+    {
+        using var dir = new TempDir();
+        var store = new SettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var settings = new AppSettings();
+        settings.Splash.RandomFrom = [SplashDesigns.Neon, SplashDesigns.Fire];
+        store.Save(settings);
+        Assert.Equal(new[] { SplashDesigns.Neon, SplashDesigns.Fire }, store.Load().Splash.RandomFrom);
+    }
+
+    [Fact]
     public void Pick_FixedDesign_IgnoresLastRandom()
     {
         var settings = new SplashSettings { Design = SplashDesigns.Neon, LastRandom = SplashDesigns.Neon };

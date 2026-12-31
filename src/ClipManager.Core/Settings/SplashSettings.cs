@@ -19,8 +19,24 @@ public sealed class SplashSettings
     /// <summary>Bei „Zufällig“: welcher zuletzt dran war (kommt nicht gleich nochmal).</summary>
     public string? LastRandom { get; set; }
 
+    /// <summary>
+    /// Bei „Zufällig“: zwischen diesen wird gewechselt (Kennungen). Null = zwischen allen, auch denen, die später dazukommen.
+    /// Leer (alle abgewählt) zählt wie alle, damit immer einer kommt.
+    /// </summary>
+    public List<string>? RandomFrom { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsRandom => string.Equals(Design, SplashDesigns.Random, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Ist das Design bei „Zufällig“ angehakt?</summary>
+    public bool IsInRandom(SplashDesign design) => RandomFrom?.Contains(design.Id, StringComparer.OrdinalIgnoreCase) ?? true;
+
+    /// <summary>Haken bei „Zufällig“ setzen oder wegnehmen.</summary>
+    public void SetInRandom(SplashDesign design, bool on)
+    {
+        var chosen = SplashDesigns.All.Where(d => d == design ? on : IsInRandom(d)).Select(d => d.Id).ToList();
+        RandomFrom = chosen.Count == SplashDesigns.All.Count ? null : chosen;
+    }
 
     /// <summary>Farben eines Designs: eigene (nur gültige, höchstens <see cref="MaxColors"/>), sonst seine Standardfarben.</summary>
     public IReadOnlyList<string> ColorsFor(SplashDesign design)
