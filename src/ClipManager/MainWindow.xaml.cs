@@ -623,6 +623,13 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
+        // Gerade ersetzt und die Bibliothek hat ihn noch nicht neu eingelesen: Länge und Tonspuren vom alten Clip passen nicht mehr.
+        var current = ClipFile.Reread(clip);
+        if (current != clip)
+        {
+            (clip, info) = (current, null);
+        }
+
         CloseEditor();
         _library.StopPreviews();
         _library.MarkSeen(clip.Path);
@@ -631,7 +638,7 @@ public partial class MainWindow : FluentWindow
         {
             if (ReferenceEquals(_editor, editor))
             {
-                _library.FocusClip(editor.ClipPath);
+                _library.FocusClip(editor.ReplacedBy ?? editor.ClipPath);
                 _editor = null;
                 ShowLibrary();
             }

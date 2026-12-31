@@ -4,7 +4,12 @@ namespace ClipManager.Core.Export;
 /// <param name="LimitMb">Größe, für die er gerechnet wurde (null = volle Qualität).</param>
 /// <param name="Fits">False, wenn er trotz allem größer geworden ist als das Limit.</param>
 /// <param name="Details">Auflösung und Bitrate zum Anzeigen.</param>
-public sealed record FinishedExport(string Path, double? LimitMb, long Bytes, bool Fits, string Details);
+/// <param name="Separate">Die Tonspuren sind einzeln drin (null = alles in einer Spur).</param>
+public sealed record FinishedExport(string Path, double? LimitMb, long Bytes, bool Fits, string Details, SeparateAudio? Separate = null)
+{
+    /// <summary>Andere Programme spielen nur Spur 1: Klingt der Clip dort wie das Ergebnis?</summary>
+    public bool PlaysEverywhere => Separate is not { MixFirst: false };
+}
 
 /// <summary>
 /// Merkt sich im Export-Fenster alle schon fertigen Fassungen des Clips, damit nichts zweimal gerechnet wird
@@ -23,13 +28,16 @@ public sealed class FinishedExports(Func<string, bool>? exists = null)
     /// </summary>
     public FinishedExport? ForSize(double? limitMb)
     {
-        var full = Last(e => e.LimitMb == null);
+        var full = Last(e => e.LimitMb == null && e.PlaysEverywhere);
         return limitMb is not { } limit || (full != null && full.Bytes <= Bytes(limit)) ? full : Last(e => e.LimitMb == limit);
     }
 
+    /// <summary>Volle Qualität zum Speichern: mit einzelnen Tonspuren, wenn es welche zu trennen gibt.</summary>
+    public FinishedExport? ForKeeping(bool separate) => Last(e => e.LimitMb == null && (e.Separate != null) == separate);
+
     /// <summary>Beste (größte) Fassung, die unter diese Grenze passt.</summary>
     public FinishedExport? Best(long maxBytes) =>
-        _all.Where(e => e.Bytes <= maxBytes && _exists(e.Path)).MaxBy(e => e.Bytes);
+        _all.Where(e => e.PlaysEverywhere && e.Bytes <= maxBytes && _exists(e.Path)).MaxBy(e => e.Bytes);
 
     public static long Bytes(double mb) => (long)(mb * 1024 * 1024);
 

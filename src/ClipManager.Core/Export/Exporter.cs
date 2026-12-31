@@ -22,7 +22,8 @@ public sealed record ExportRequest(
     int SourceWidth = 0,
     IReadOnlyList<SpeedRange>? Speeds = null,
     IReadOnlyList<SoundLayer>? Sounds = null,
-    string? PremixedAudio = null)
+    string? PremixedAudio = null,
+    SeparateAudio? Separate = null)
 {
     /// <summary>Länge des fertigen Clips (mit Zeitlupe/Zeitraffer).</summary>
     public TimeSpan OutputDuration => Speeds is { Count: > 0 }
@@ -78,7 +79,7 @@ public sealed class Exporter
             var label = attempt == 1 ? Tr("Exportiere", "Exporting") : Tr($"Noch zu groß, Versuch {attempt}", $"Still too big, attempt {attempt}");
             var args = ExportCommand.Build(
                 request.Input, partial, request.Ranges, request.AudioTracks, plan, request.Encoder, request.SourceHeight, request.SourceFps, request.Overlays,
-                request.Zooms, request.SourceWidth, request.Speeds, request.Sounds, request.PremixedAudio);
+                request.Zooms, request.SourceWidth, request.Speeds, request.Sounds, request.PremixedAudio, request.Separate);
             Log.Info($"Export Versuch {attempt}: {plan.Describe()}, Encoder {request.Encoder}");
 
             var (exitCode, stderr) = await RunFfmpegAsync(request.FfmpegPath, args, outputDuration, label, progress, ct).ConfigureAwait(false);

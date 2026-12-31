@@ -43,6 +43,9 @@ public partial class ExportWindow : FluentWindow
     private readonly IReadOnlyList<TrackEdit> _audio;
     private readonly TimeSpan _outputDuration;
 
+    /// <summary>So bleiben die Tonspuren in voller Qualität einzeln (null = es gibt nichts zu trennen).</summary>
+    private SeparateAudio? _separate;
+
     // Zeitlupe/Zeitraffer
     private readonly IReadOnlyList<SpeedRange> _speeds;
     private readonly bool _saveMode;
@@ -96,6 +99,7 @@ public partial class ExportWindow : FluentWindow
         _saveMode = saveMode;
         _quickReplace = quickReplace;
         _audio = timeline.AudibleTracks.ToList();
+        _separate = PlanTracks();
         _speeds = timeline.Speeds;
         _outputDuration = timeline.OutputDuration;
         _way = way;
@@ -153,7 +157,7 @@ public partial class ExportWindow : FluentWindow
 
             if (_quickReplace)
             {
-                if (await ExportAsync(null) is { Fits: true } export && !_closing)
+                if (await ExportAsync(null, keep: true) is { Fits: true } export && !_closing)
                 {
                     await ReplaceOriginalAsync(export);
                 }
@@ -193,6 +197,9 @@ public partial class ExportWindow : FluentWindow
     /// nicht mehr nutzbar). Der Editor schließt sich dann.
     /// </summary>
     public bool OriginalReplaced { get; private set; }
+
+    /// <summary>Pfad des neuen Clips, wenn das Ersetzen geklappt hat (aus .mkv wird .mp4).</summary>
+    public string? ReplacedBy { get; private set; }
 
     /// <summary>Limit, mit dem für die gerade gewählte Art gerechnet würde (null = volle Qualität).</summary>
     private double? LimitMb => _way switch
@@ -239,9 +246,16 @@ public partial class ExportWindow : FluentWindow
             Log.Error("Export-Vorbereitung fehlgeschlagen", ex);
         }
 
+        _separate = PlanTracks(); // jetzt sind die Namen der Spuren bekannt
         _prepared = true;
         UpdateView();
     }
+
+    private SeparateAudio? PlanTracks() => SeparateAudio.Plan(
+        _timeline.Tracks,
+        App.Settings.EnabledTracksFor(_timeline.Tracks.Count),
+        SoundLayers().Any(s => s.End > _ranges[0].Start.TotalSeconds && s.Start < _ranges[^1].End.TotalSeconds),
+        i => _info?.AudioTracks.ElementAtOrDefault(i)?.Title);
 
     private void Way_Checked(object sender, RoutedEventArgs e)
     {
@@ -330,7 +344,8 @@ public partial class ExportWindow : FluentWindow
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
-    private double EstimateMb(ExportPlan plan) => (plan.VideoKbps + plan.AudioKbps) * _outputDuration.TotalSeconds / 8192;
+    private double EstimateMb(ExportPlan plan) =>
+        (plan.VideoKbps + (plan.AudioKbps * (LimitMb == null && _separate is { } separate ? separate.Count : 1))) * _outputDuration.TotalSeconds / 8192;
 
     private static string SizeText(long bytes) => (bytes / (1024d * 1024)).ToString("0.0", Translation.Culture) + " MB";
 
@@ -407,7 +422,8 @@ public partial class ExportWindow : FluentWindow
 
     /// <summary>Rechnet eine Fassung des Clips und merkt sie sich. Null = abgebrochen oder fehlgeschlagen (steht dann im Fenster).</summary>
     /// <param name="limitMb">Größe, unter die er passen soll (null = volle Qualität).</param>
-    private async Task<FinishedExport?> ExportAsync(double? limitMb)
+    /// <param name="keep">Zum Speichern: einzelne Tonspuren auch dann, wenn Spur 1 dadurch nicht das ganze Ergebnis ist.</param>
+    private async Task<FinishedExport?> ExportAsync(double? limitMb, bool keep = false)
     {
         if (_cts != null || App.LocateFfmpeg() is not { } ffmpeg)
         {
@@ -457,8 +473,12 @@ public partial class ExportWindow : FluentWindow
             }
         }
 
+        // Volle Qualität: Tonspuren einzeln lassen. Wird nur rausgezogen oder kopiert, muss Spur 1 alles enthalten.
+        var separate = limitMb == null && _separate is { } tracks && (keep || tracks.MixFirst) ? _separate : null;
+
         // VST-Plugins: Ton erst selbst mit den Plugins mischen (wie in der Vorschau), FFmpeg nimmt dann diese WAV.
         string? premix = null;
+        var stemFiles = new List<string>();
         if (UsesEffects && _audio.Count > 0)
         {
             try
@@ -476,10 +496,17 @@ public partial class ExportWindow : FluentWindow
                 {
                     throw new InvalidOperationException(Tr("Die Tonspuren konnten nicht geholt werden.", "The audio tracks couldn't be extracted."));
                 }
+
+                if (separate != null)
+                {
+                    separate = await RenderStemsAsync(separate, stemFiles, mixProgress, ct);
+                }
             }
             catch (Exception ex)
             {
                 DeleteLayerFolder(layerFolder);
+                DeleteFile(premix);
+                stemFiles.ForEach(DeleteFile);
                 EndBusy();
                 if (ex is not OperationCanceledException)
                 {
@@ -507,7 +534,11 @@ public partial class ExportWindow : FluentWindow
             _info?.Width ?? 0,
             _speeds,
             SoundLayers(), // mit Plugins (premix) nimmt ExportCommand nur die, die noch nicht im fertigen Mix stecken
-            premix);
+            premix,
+            separate == null || !Features.Overlays ? separate : separate with
+            {
+                Stems = separate.Stems.Select(s => s with { Edit = OverlaySounds.WithClipDucking([s.Edit], _timeline.Overlays)[0] }).ToList(),
+            });
 
         ExportResult result;
         try
@@ -527,6 +558,7 @@ public partial class ExportWindow : FluentWindow
         {
             DeleteLayerFolder(layerFolder);
             DeleteFile(premix);
+            stemFiles.ForEach(DeleteFile);
             EndBusy();
             return null;
         }
@@ -538,6 +570,7 @@ public partial class ExportWindow : FluentWindow
 
         DeleteLayerFolder(layerFolder);
         DeleteFile(premix);
+        stemFiles.ForEach(DeleteFile);
         if (result.OutputPath == null)
         {
             EndBusy();
@@ -545,7 +578,7 @@ public partial class ExportWindow : FluentWindow
             return null;
         }
 
-        var export = new FinishedExport(result.OutputPath, limitMb, result.Bytes, result.Success, result.Plan?.Describe() ?? string.Empty);
+        var export = new FinishedExport(result.OutputPath, limitMb, result.Bytes, result.Success, result.Plan?.Describe() ?? string.Empty, separate);
         _finished.Add(export);
         EndBusy();
         if (!result.Success && !_closing)
@@ -555,6 +588,28 @@ public partial class ExportWindow : FluentWindow
         }
 
         return export;
+    }
+
+    /// <summary>Jede Spur einzeln durch ihre Plugins rechnen. Danach stecken Lautstärke und Stellen schon in der WAV.</summary>
+    private async Task<SeparateAudio> RenderStemsAsync(SeparateAudio separate, List<string> files, IProgress<double> progress, CancellationToken ct)
+    {
+        var stems = new List<AudioStem>();
+        foreach (var stem in separate.Stems)
+        {
+            var solo = stem.Silent ? null : _timeline.Solo(stem.Edit.Index);
+            if (solo is not { HasActiveEffects: true })
+            {
+                stems.Add(stem);
+                continue;
+            }
+
+            var file = await EditorView.RenderEffectsMixAsync(_clip, solo, _ranges[0].Start, _ranges[^1].End, progress, ct)
+                ?? throw new InvalidOperationException(Tr("Die Tonspuren konnten nicht geholt werden.", "The audio tracks couldn't be extracted."));
+            files.Add(file);
+            stems.Add(stem with { Premixed = file, Edit = new TrackEdit(stem.Edit.Index, stem.Edit.Enabled, 1, []) });
+        }
+
+        return separate with { Stems = stems };
     }
 
     private static string Shorten(string? text)

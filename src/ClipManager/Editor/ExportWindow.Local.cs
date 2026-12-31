@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using ClipManager.Core;
 using ClipManager.Core.Discord;
+using ClipManager.Core.Editing;
 using ClipManager.Core.Export;
 using ClipManager.Core.Settings;
 using Microsoft.Win32;
@@ -108,6 +109,11 @@ public partial class ExportWindow
                     $"Clippy makes the clip smaller than {limit:0} MB. Then you can drag it right out of the video above.")
                 : Tr("Ohne Größenlimit, so gut wie das Original. Danach kannst du ihn oben direkt rausziehen.",
                     "No size limit, as good as the original. Then you can drag it right out of the video above.");
+        if (LocalLimitMb == null && _separate != null)
+        {
+            LocalHint.Text += Tr(" Die Tonspuren bleiben beim Speichern einzeln.", " The audio tracks stay separate when you save.");
+        }
+
         LocalMainButton.Content = ready != null ? Tr("Kopieren (in Discord Strg+V)", "Copy (Ctrl+V in Discord)")
             : LocalLimitMb is { } mb ? Tr($"Auf {mb:0} MB komprimieren", $"Compress to {mb:0} MB")
             : Tr("In voller Qualität exportieren", "Export in full quality");
@@ -116,9 +122,11 @@ public partial class ExportWindow
     }
 
     /// <summary>Fassung in der gewählten Größe, wird nur gerechnet, wenn es sie noch nicht gibt.</summary>
-    private async Task<FinishedExport?> LocalExportAsync()
+    /// <param name="keep">Zum Speichern oder Ersetzen: volle Qualität behält dann immer alle Tonspuren.</param>
+    private async Task<FinishedExport?> LocalExportAsync(bool keep = false)
     {
-        if (_finished.ForSize(LocalLimitMb) is { } ready)
+        keep &= LocalLimitMb == null;
+        if ((keep ? _finished.ForKeeping(_separate != null) : _finished.ForSize(LocalLimitMb)) is { } ready)
         {
             return ready;
         }
@@ -130,7 +138,7 @@ public partial class ExportWindow
             App.SaveSettings();
         }
 
-        var export = await ExportAsync(LocalLimitMb);
+        var export = await ExportAsync(LocalLimitMb, keep);
         return _closing ? null : export;
     }
 
@@ -178,7 +186,7 @@ public partial class ExportWindow
             return;
         }
 
-        if (await LocalExportAsync() is { } export)
+        if (await LocalExportAsync(keep: true) is { } export)
         {
             await SaveToAsync(export, dialog.FileName);
         }
@@ -186,7 +194,7 @@ public partial class ExportWindow
 
     private async void SaveCopy_Click(object sender, RoutedEventArgs e)
     {
-        if (await LocalExportAsync() is { } export)
+        if (await LocalExportAsync(keep: true) is { } export)
         {
             await SaveToAsync(export, ExportCommand.OutputPath(Path.GetDirectoryName(_clip.Path)!, _clip.Path, Tr("Kopie", "Copy")));
         }
@@ -199,6 +207,7 @@ public partial class ExportWindow
             await Task.Run(() => File.Copy(export.Path, target, overwrite: true));
             _savedPath = target;
             MarkSeen(target);
+            SaveTrackState(export, target);
             UpdateView();
             ShowStatus(Tr($"✓ Gespeichert: {target}", $"✓ Saved: {target}"));
         }
@@ -224,7 +233,7 @@ public partial class ExportWindow
             return;
         }
 
-        if (await LocalExportAsync() is { } export)
+        if (await LocalExportAsync(keep: true) is { } export)
         {
             await ReplaceOriginalAsync(export);
         }
@@ -255,7 +264,13 @@ public partial class ExportWindow
         ShowStatus(Tr("Original wird ersetzt …", "Replacing original …"));
         try
         {
-            await Task.Run(() => File.Copy(export.Path, part, overwrite: true));
+            await Task.Run(() =>
+            {
+                File.Copy(export.Path, part, overwrite: true);
+
+                // Datum behalten: Clips ohne Datum im Namen rutschten sonst in der Bibliothek ganz nach oben
+                File.SetLastWriteTimeUtc(part, File.GetLastWriteTimeUtc(original));
+            });
 
             // Der Editor muss die Datei loslassen, sonst kann Windows sie nicht verschieben.
             _editor?.ReleaseClip();
@@ -298,7 +313,9 @@ public partial class ExportWindow
                 SharedLinks.MovePath(original, target);
             }
 
+            SaveTrackState(export, target);
             EditorView.NotifyEditsChanged(original);
+            ReplacedBy = target;
         }
         catch (Exception ex)
         {
@@ -307,6 +324,36 @@ public partial class ExportWindow
 
         _replacing = false;
         Close();
+    }
+
+    /// <summary>
+    /// Sind im neuen Clip andere Spuren an als sonst (z. B. nur der Mix), das für ihn merken. Sonst klänge er beim Öffnen anders
+    /// als das Ergebnis.
+    /// </summary>
+    private void SaveTrackState(FinishedExport export, string path)
+    {
+        if (export.Separate is not { } separate
+            || separate.EnabledAfterwards(App.Settings.EnabledTracksFor(separate.Count)) is not { } enabled)
+        {
+            return;
+        }
+
+        try
+        {
+            var timeline = new EditTimeline(_outputDuration);
+            timeline.InitTracks(separate.Count, App.Settings.EnabledTracksFor(separate.Count));
+            for (var i = 0; i < separate.Count; i++)
+            {
+                timeline.SetTrackEnabled(i, enabled.Contains(i));
+            }
+
+            App.Db.SaveEdit(path, timeline.ToState());
+            EditorView.NotifyEditsChanged(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Spuren für \"{path}\" konnten nicht gemerkt werden", ex);
+        }
     }
 
     /// <summary>Selbst gespeicherte Dateien nicht als "NEU" in der Bibliothek markieren.</summary>

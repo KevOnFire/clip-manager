@@ -93,7 +93,7 @@ public class SoundObjectTests
         var sounds = new[] { new SoundLayer("a.wav", 3, 5, 0, 1, 0, 0, false) };
         var filter = ExportCommand.BuildFilter(ranges, S(2), ExportPlanner.DefaultMix(1), plan, 1080, 60, sounds: sounds);
         Assert.Contains("[1:a:0]atrim=start=0:duration=2", filter);
-        Assert.Contains("[sp0]asplit=2[sx0_0][sx0_1];", filter);
+        Assert.Contains("[px0]asplit=2[sx0_0][sx0_1];", filter);
         Assert.Contains("[ax0_0][ax0_1]concat=n=2:v=0:a=1[tx0];", filter);
         Assert.Contains("[t0][tx0]amix=inputs=2:duration=longest:normalize=0[a]", filter);
     }

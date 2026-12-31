@@ -63,7 +63,8 @@ public static class ExportCommand
         int sourceWidth = 0,
         IReadOnlyList<SpeedRange>? speeds = null,
         IReadOnlyList<SoundLayer>? sounds = null,
-        string? premixedAudio = null)
+        string? premixedAudio = null,
+        SeparateAudio? separate = null)
     {
         if (ranges.Count == 0)
         {
@@ -83,6 +84,13 @@ public static class ExportCommand
         // Jedes Objekt-Bild als eigene Quelle, wiederholt über die ganze Länge (GIF: Bildfolge in Schleife).
         args.AddRange(OverlayInputArgs(layers, offset, (end - offset).TotalSeconds, sourceFps));
 
+        // Spur 1 bleibt sie selbst: dann gibt es keinen gemeinsamen Mix, nur die einzelnen Spuren.
+        var allSounds = sounds;
+        if (separate is { MixFirst: false })
+        {
+            (audioTracks, sounds, premixedAudio) = (Array.Empty<TrackEdit>(), null, null);
+        }
+
         // Ton mit VST-Plugins: Clippy hat ihn schon fertig gemischt (ab dem Sprungpunkt, eigene Sounds inklusive).
         // Dazu kommen nur noch Sounds, die ihr Tempo behalten: der fertige Mix wird ja noch langsamer/schneller gemacht.
         string? audioInput = null;
@@ -96,7 +104,101 @@ public static class ExportCommand
 
         // Eigene Sounds als weitere Quellen (nach den Objekt-Bildern). Wiederholen = Datei endlos.
         var soundLayers = VisibleSounds(sounds, offset, end);
-        foreach (var sound in soundLayers)
+        AddSoundInputs(args, soundLayers);
+
+        var filter = BuildFilter(ranges, offset, audioTracks, plan, sourceHeight, sourceFps, layers, zooms, sourceWidth, speeds, soundLayers, audioInput);
+        var hasMix = audioTracks.Count + soundLayers.Count > 0;
+        IReadOnlyList<SoundLayer> stemSounds = Array.Empty<SoundLayer>();
+        if (separate != null)
+        {
+            // Die einzelnen Spuren: Plugin-WAVs und eigene Sounds nochmal als eigene Quellen hinten dran.
+            var next = 1 + layers.Count + (audioInput != null ? 1 : 0) + soundLayers.Count;
+            var premixInput = next;
+            foreach (var stem in separate.Stems.Where(s => s.Premixed != null))
+            {
+                args.AddRange(new[] { "-i", stem.Premixed! });
+                next++;
+            }
+
+            stemSounds = separate.SoundTrack ? VisibleSounds(allSounds, offset, end) : stemSounds;
+            AddSoundInputs(args, stemSounds);
+            filter += ";" + StemFilter(ranges, offset, separate, speeds, premixInput, stemSounds, next);
+        }
+
+        args.AddRange(new[]
+        {
+            "-filter_complex", filter,
+            "-map", "[v]",
+        });
+
+        var titles = new List<string?>();
+        if (hasMix)
+        {
+            args.AddRange(new[] { "-map", "[a]" });
+            titles.Add(separate?.MixTitle);
+        }
+
+        if (separate != null)
+        {
+            for (var i = 0; i < separate.Stems.Count; i++)
+            {
+                args.AddRange(new[] { "-map", $"[stem{i}]" });
+                titles.Add(separate.Stems[i].Title);
+            }
+
+            if (stemSounds.Count > 0)
+            {
+                args.AddRange(new[] { "-map", "[stemx]" });
+                titles.Add(Tr("Eigene Sounds", "Own sounds"));
+            }
+        }
+
+        if (titles.Count > 0)
+        {
+            args.AddRange(new[] { "-c:a", "aac", "-b:a", $"{plan.AudioKbps}k", "-ac", "2" });
+        }
+
+        args.AddRange(EncoderArgs(encoder, plan.VideoKbps));
+        args.AddRange(KeyframeArgs(encoder));
+        args.AddRange(new[] { "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-map_metadata", "-1" });
+        for (var i = 0; i < titles.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(titles[i]))
+            {
+                // Einen Titel schreibt FFmpeg bei Tonspuren in MP4 nicht mit, diesen Namen schon
+                args.AddRange(new[] { $"-metadata:s:a:{i}", $"handler_name={AudioTrackInfo.NamePrefix}{titles[i]}" });
+            }
+
+            if (titles.Count > 1)
+            {
+                // Andere Programme sollen Spur 1 nehmen
+                args.AddRange(new[] { $"-disposition:a:{i}", i == 0 ? "default" : "0" });
+            }
+        }
+
+        args.AddRange(new[] { "-y", output });
+        return args;
+    }
+
+    /// <summary>Sekunden zwischen zwei Schlüsselbildern.</summary>
+    public const int KeyframeSeconds = 1;
+
+    /// <summary>
+    /// Jede Sekunde ein echtes Schlüsselbild (IDR). Ohne diese Angaben setzte NVENC nur das allererste, der Windows-Player
+    /// konnte dann nirgends einsteigen: nach dem Ersetzen stand das Bild 3–4 s als dunkle Fläche mit Resten da, und jeder
+    /// Sprung in der Zeitleiste rechnete ab dem Anfang des Clips (Kev, 31.12.2026).
+    /// </summary>
+    private static IEnumerable<string> KeyframeArgs(VideoEncoder encoder)
+    {
+        yield return "-force_key_frames";
+        yield return $"expr:gte(t,n_forced*{KeyframeSeconds})";
+        yield return encoder == VideoEncoder.Amd ? "-forced_idr" : "-forced-idr";
+        yield return "1";
+    }
+
+    private static void AddSoundInputs(List<string> args, IReadOnlyList<SoundLayer> sounds)
+    {
+        foreach (var sound in sounds)
         {
             if (sound.Loop)
             {
@@ -105,21 +207,40 @@ public static class ExportCommand
 
             args.AddRange(new[] { "-i", sound.Path });
         }
+    }
 
-        args.AddRange(new[]
+    /// <summary>
+    /// Die einzelnen Tonspuren neben dem Mix, genauso geschnitten und im selben Tempo: "[stem0]", "[stem1]" …, eigene Sounds
+    /// zusammen in "[stemx]". <paramref name="premixInput"/> / <paramref name="soundInput"/> = Nummer der ersten Quelle.
+    /// </summary>
+    private static string StemFilter(
+        IReadOnlyList<TimeRange> ranges, TimeSpan offset, SeparateAudio separate, IReadOnlyList<SpeedRange>? speeds, int premixInput, IReadOnlyList<SoundLayer> sounds, int soundInput)
+    {
+        var sb = new StringBuilder();
+        var pieces = PiecesOf(ranges, speeds);
+        for (var i = 0; i < separate.Stems.Count; i++)
         {
-            "-filter_complex", BuildFilter(ranges, offset, audioTracks, plan, sourceHeight, sourceFps, layers, zooms, sourceWidth, speeds, soundLayers, audioInput),
-            "-map", "[v]",
-        });
-
-        if (audioTracks.Count + soundLayers.Count > 0)
-        {
-            args.AddRange(new[] { "-map", "[a]", "-c:a", "aac", "-b:a", $"{plan.AudioKbps}k", "-ac", "2" });
+            var stem = separate.Stems[i];
+            var raw = stem.Silent ? TrackSource(new TrackEdit(stem.Edit.Index, true, 0, Array.Empty<TimeRange>()), offset)
+                : stem.Premixed != null ? $"[{premixInput++}:a:0]{TrackGainFilter(stem.Edit, offset)}"
+                : TrackSource(stem.Edit, offset);
+            AppendAudioPieces(sb, $"m{i}", raw, pieces, offset);
+            sb.Append($"[tm{i}]anull[stem{i}];");
         }
 
-        args.AddRange(EncoderArgs(encoder, plan.VideoKbps));
-        args.AddRange(new[] { "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-map_metadata", "-1", "-y", output });
-        return args;
+        if (sounds.Count > 0)
+        {
+            AppendMix(sb, new List<(string, string)>(), sounds, "mx", soundInput, ranges, pieces, offset, speeds, "stemx");
+        }
+
+        return sb.ToString().TrimEnd(';');
+    }
+
+    /// <summary>Stücke mit festem Tempo (ohne Zeitlupe/Zeitraffer genau die behaltenen Bereiche).</summary>
+    private static IReadOnlyList<SpeedPiece> PiecesOf(IReadOnlyList<TimeRange> ranges, IReadOnlyList<SpeedRange>? speeds)
+    {
+        var pieces = speeds is { Count: > 0 } ? SpeedMap.Pieces(ranges, speeds) : Array.Empty<SpeedPiece>();
+        return pieces.Count > 0 ? pieces : ranges.Select(r => new SpeedPiece(r, 1, false)).ToList();
     }
 
     public static IEnumerable<string> EncoderArgs(VideoEncoder encoder, int videoKbps)
@@ -166,15 +287,7 @@ public static class ExportCommand
     {
         var sb = new StringBuilder();
 
-        // Stücke mit festem Tempo (ohne Zeitlupe/Zeitraffer genau die behaltenen Bereiche).
-        var pieces = speeds is { Count: > 0 }
-            ? SpeedMap.Pieces(ranges, speeds)
-            : ranges.Select(r => new SpeedPiece(r, 1, false)).ToList();
-        if (pieces.Count == 0)
-        {
-            pieces = ranges.Select(r => new SpeedPiece(r, 1, false)).ToList();
-        }
-
+        var pieces = PiecesOf(ranges, speeds);
         var changesSpeed = pieces.Any(p => !p.IsNormal);
         var n = pieces.Count;
 
@@ -276,7 +389,6 @@ public static class ExportCommand
         // Ton: pro Spur (und pro eigenem Sound) die Bereiche aneinanderhängen, dann alles mischen
         var soundList = sounds ?? Array.Empty<SoundLayer>();
         var sources = new List<(string Key, string Raw)>();
-        var finished = new List<string>(); // schon geschnitten und an ihrem Platz (Sounds, die ihr Tempo behalten)
         foreach (var edit in audioTracks)
         {
             // Lautstärke und stumme Stellen zuerst, auf der ganzen Spur (Zeiten ab dem Sprungpunkt),
@@ -286,57 +398,67 @@ public static class ExportCommand
             sources.Add((edit.Index.ToString(CultureInfo.InvariantCulture), raw));
         }
 
-        if (soundList.Count > 0)
+        if (sources.Count + soundList.Count > 0)
         {
             sb.Append(';');
-            var firstInput = 1 + layers.Count + (audioInput != null ? 1 : 0);
-            for (var k = 0; k < soundList.Count; k++)
-            {
-                var input = $"[{firstInput + k}:a:0]";
-                if (soundList[k].FreeTiming(speeds) is { } timing)
-                {
-                    sb.Append(FreeSoundFilter(soundList[k], timing, ranges, pieces, input, $"x{k}"));
-                    finished.Add($"x{k}");
-                }
-                else
-                {
-                    sb.Append($"{input}{SoundFilter(soundList[k], offset)}[sp{k}]");
-                    sources.Add(($"x{k}", $"[sp{k}]"));
-                }
-
-                if (k < soundList.Count - 1)
-                {
-                    sb.Append(';');
-                }
-            }
-        }
-
-        if (sources.Count + finished.Count > 0)
-        {
-            sb.Append(';');
-            foreach (var (key, raw) in sources)
-            {
-                AppendAudioPieces(sb, key, raw, pieces, offset);
-            }
-
-            var keys = sources.Select(s => s.Key).Concat(finished).ToList();
-            if (keys.Count == 1)
-            {
-                sb.Append($"[t{keys[0]}]anull[a]");
-            }
-            else
-            {
-                foreach (var key in keys)
-                {
-                    sb.Append($"[t{key}]");
-                }
-
-                // normalize=0: Spuren nicht leiser machen, nur zusammenlegen (wie OBS-Spur 1)
-                sb.Append($"amix=inputs={keys.Count}:duration=longest:normalize=0[a]");
-            }
+            AppendMix(sb, sources, soundList, "x", 1 + layers.Count + (audioInput != null ? 1 : 0), ranges, pieces, offset, speeds, "a");
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Spuren und eigene Sounds schneiden, aufs Tempo bringen und zu "[<paramref name="output"/>]" zusammenlegen.
+    /// Sounds kommen aus den Quellen ab <paramref name="firstInput"/>, <paramref name="soundKey"/> hält ihre Namen auseinander.
+    /// </summary>
+    private static void AppendMix(
+        StringBuilder sb,
+        List<(string Key, string Raw)> sources,
+        IReadOnlyList<SoundLayer> sounds,
+        string soundKey,
+        int firstInput,
+        IReadOnlyList<TimeRange> ranges,
+        IReadOnlyList<SpeedPiece> pieces,
+        TimeSpan offset,
+        IReadOnlyList<SpeedRange>? speeds,
+        string output)
+    {
+        var finished = new List<string>(); // schon geschnitten und an ihrem Platz (Sounds, die ihr Tempo behalten)
+        for (var k = 0; k < sounds.Count; k++)
+        {
+            var input = $"[{firstInput + k}:a:0]";
+            var key = $"{soundKey}{k}";
+            if (sounds[k].FreeTiming(speeds) is { } timing)
+            {
+                sb.Append($"{FreeSoundFilter(sounds[k], timing, ranges, pieces, input, key)};");
+                finished.Add(key);
+            }
+            else
+            {
+                sb.Append($"{input}{SoundFilter(sounds[k], offset)}[p{key}];");
+                sources.Add((key, $"[p{key}]"));
+            }
+        }
+
+        foreach (var (key, raw) in sources)
+        {
+            AppendAudioPieces(sb, key, raw, pieces, offset);
+        }
+
+        var keys = sources.Select(s => s.Key).Concat(finished).ToList();
+        if (keys.Count == 1)
+        {
+            sb.Append($"[t{keys[0]}]anull[{output}]");
+            return;
+        }
+
+        foreach (var key in keys)
+        {
+            sb.Append($"[t{key}]");
+        }
+
+        // normalize=0: Spuren nicht leiser machen, nur zusammenlegen (wie OBS-Spur 1)
+        sb.Append($"amix=inputs={keys.Count}:duration=longest:normalize=0[{output}]");
     }
 
     /// <summary>
@@ -347,12 +469,7 @@ public static class ExportCommand
         IReadOnlyList<TimeRange> ranges, TimeSpan offset, TrackEdit track, IReadOnlyList<SpeedRange>? speeds, bool premixed)
     {
         var sb = new StringBuilder();
-        var pieces = speeds is { Count: > 0 } ? SpeedMap.Pieces(ranges, speeds) : Array.Empty<SpeedPiece>();
-        if (pieces.Count == 0)
-        {
-            pieces = ranges.Select(r => new SpeedPiece(r, 1, false)).ToList();
-        }
-
+        var pieces = PiecesOf(ranges, speeds);
         AppendAudioPieces(sb, "s", premixed ? "[0:a:0]" : TrackSource(track, offset), pieces, offset);
         return sb.Append("[ts]anull[a]").ToString();
     }
