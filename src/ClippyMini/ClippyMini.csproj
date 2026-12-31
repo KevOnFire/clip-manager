@@ -37,6 +37,8 @@
   <ItemGroup>
     <!-- Derselbe Code wie in Clippy (Einstellungen, Designs), aber ohne die große Core-Bibliothek -->
     <Compile Include="..\ClipManager.Core\Toast\*.cs" LinkBase="Toast" />
+    <!-- Gemerkte Spiel-Icons, für das Logo in „Recording: Spiel“ -->
+    <Compile Include="..\ClipManager.Core\Library\GameIconStore.cs" LinkBase="Toast" />
     <EmbeddedResource Include="wolf.png" LogicalName="wolf.png" />
     <!-- Clippys Kopf mit rotem oder gelbem Punkt, für das Symbol neben der Uhr -->
     <EmbeddedResource Include="symbole\*.png" LogicalName="%(Filename)" />

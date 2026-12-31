@@ -199,10 +199,11 @@ public partial class ToastEdgeTests
         var back = ToastConfig.Parse(new ToastConfig
         {
             StartEnabled = true, StartText = "Läuft", StartLook = look,
-            StartBoxColor = "#000000", StartBoxOpacity = 40, StartTextColor = "#FFD257", StartDot = false,
+            StartBoxColor = "#000000", StartBoxOpacity = 40, StartTextColor = "#FFD257", StartDot = false, StartLogo = false,
         }.Serialize());
         Assert.Equal((true, "Läuft", look), (back.StartEnabled, back.StartText, back.StartLook));
         Assert.Equal(new ToastBox(0xFF000000, 0.4, 0xFFFFD257, false), back.StartBox());
+        Assert.False(back.StartLogo);
         Assert.True(back.Active && !back.Enabled && !back.MicEnabled);
     }
 
@@ -371,11 +372,11 @@ public partial class ToastEdgeTests
         return pixels;
     }
 
-    private static ToastRenderer StartRenderer(ToastDesign d, string extra, string game = RedDead)
+    private static ToastRenderer StartRenderer(ToastDesign d, string extra, string game = RedDead, ToastImage? logo = null)
     {
         var config = ToastConfig.Parse($"startdesign={d.Id}\n{extra}").ForStart();
         var (a, b) = config.Colors();
-        return new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd), new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0));
+        return new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd), new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0) { Logo = logo });
     }
 
     /// <summary>Genau die Sekunde <paramref name="t"/> zeichnen, auch wenn das Programm dort das stehende Bild behält.</summary>
@@ -544,11 +545,12 @@ public partial class ToastEdgeTests
 
         const double duration = 4, frame = 1 / 60.0;
         using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
         var jumps = new List<string>();
         foreach (var d in ToastDesigns.Start.Where(d => d.StillFrom < duration))
         foreach (var game in new[] { "Rust", "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
         {
-            using var r = StartRenderer(d, $"startdauer={duration}", game);
+            using var r = StartRenderer(d, $"startdauer={duration}", game, logo);
             var end = duration - d.StillTail;
             var still = Moving(r, d.StillFrom);
             foreach (var t in new[] { d.StillFrom + 0.02, (d.StillFrom + end) / 2, end })
@@ -592,11 +594,12 @@ public partial class ToastEdgeTests
         const string look = "startkasten=#000000\nstartkastendeckkraft=100\nstartschrift=#FFFFFF\n";
         static bool White(byte[] p, int i, int from) => p[i * 4] > from && p[i * 4 + 1] > from && p[i * 4 + 2] > from;
         using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
         foreach (var d in ToastDesigns.Start)
         foreach (var game in new[] { "Rust", RedDead, "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
         {
-            using var brief = StartRenderer(d, look + $"startdauer={ToastDesigns.StartShortest}", game);
-            using var calm = StartRenderer(d, look + "startdauer=8", game);
+            using var brief = StartRenderer(d, look + $"startdauer={ToastDesigns.StartShortest}", game, logo);
+            using var calm = StartRenderer(d, look + "startdauer=8", game, logo);
             // Zwei Zeitpunkte, damit der ablaufende Ring nicht mitzählt
             var (early, late) = (Moving(calm, 2.4), Moving(calm, 6.5));
             var name = Enumerable.Range(0, early.Length / 4).Where(i => White(early, i, 235) && White(late, i, 235)).ToList();
@@ -608,6 +611,62 @@ public partial class ToastEdgeTests
             });
             Assert.True(best > 0.9, $"{d.Id} {game}: höchstens {best:P0} vom Namen zu sehen");
         }
+    }
+
+    private static ToastImage GreenLogo() =>
+        new(Enumerable.Range(0, 32 * 32).SelectMany(_ => new byte[] { 0, 255, 0, 255 }).ToArray(), 32, 32);
+
+    /// <summary>
+    /// Logo vor dem Namen: ganz zu sehen, quadratisch, links vom Namen, auch bei viel zu langen Namen, und am Ende wieder weg.
+    /// Ausgeschaltet oder ohne Bild sieht alles aus wie ohne Logo.
+    /// </summary>
+    [Fact]
+    public void Start_Logo_StandsInFrontOfTheName()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
+        foreach (var d in ToastDesigns.Start)
+        foreach (var x in new[] { 0, 1 })
+        foreach (var game in new[] { "Rust", "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
+        {
+            var where = $"{d.Id} {x} {game}";
+            var look = $"startx={x}\nstartkasten=#000000\nstartkastendeckkraft=100\nstartschrift=#0000FF";
+            using var with = StartRenderer(d, look, game, logo);
+            using var without = StartRenderer(d, look, game);
+            using var off = StartRenderer(d, look + "\nstartlogo=0", game, logo);
+            var (p, plain) = (Moving(with, 2.2), Moving(without, 2.2));
+            Assert.Equal(plain, Moving(off, 2.2));
+
+            List<(int X, int Y)> Find(byte[] pixels, Func<byte, byte, byte, bool> match) => Enumerable.Range(0, pixels.Length / 4)
+                .Where(i => match(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2])).Select(i => (i % with.Canvas.Width, i / with.Canvas.Width)).ToList();
+            var green = Find(p, (b, g, r) => b < 60 && g > 200 && r < 60);
+            Assert.True(green.Count > 0, $"{where}: Logo fehlt");
+            Assert.Empty(Find(plain, (b, g, r) => b < 60 && g > 200 && r < 60));
+            var side = ToastDesigns.StartLogoSide(d.Id) * with.Layout.Scale;
+            var (left, right) = (green.Min(q => q.X), green.Max(q => q.X));
+            Assert.InRange(right - left + 1, side - 3, side + 2);
+            Assert.InRange(green.Max(q => q.Y) - green.Min(q => q.Y) + 1, side - 3, side + 2);
+
+            // Blaue Schrift auf Höhe der Logo-Mitte: der Name fängt gleich rechts daneben an
+            var middle = (green.Min(q => q.Y) + green.Max(q => q.Y)) / 2;
+            var name = Find(p, (b, g, r) => b > 200 && g < 60 && r < 60).Where(q => q.X > right && Math.Abs(q.Y - middle) < side / 3).ToList();
+            Assert.True(name.Count > 0 && name.Min(q => q.X) - right < side * 0.6, $"{where}: Name steht nicht neben dem Logo");
+            Assert.True(name.Max(q => q.X) < with.Layout.Box.Right - with.Layout.Window.X, $"{where}: Name ragt raus");
+            Assert.Empty(Find(Moving(with, with.Seconds), (b, g, r) => g > 60 && b < g / 2 && r < g / 2));
+        }
+    }
+
+    [Fact]
+    public void Start_Logo_IsOnByDefault_AndEveryDesignHasRoom()
+    {
+        Assert.True(ToastConfig.Parse("start=1").StartLogo);
+        Assert.False(ToastConfig.Parse("startlogo=0").StartLogo);
+        Assert.All(ToastDesigns.Start, d => Assert.InRange(ToastDesigns.StartLogoSide(d.Id), 15, d.Height * 0.6));
     }
 
     /// <summary>Kasten und Punkt aus den Einstellungen kommen bei jedem Design an.</summary>

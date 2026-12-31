@@ -81,6 +81,9 @@ public sealed class ToastConfig
     /// <summary>Aufnahme-Punkt vor dem Text.</summary>
     public bool StartDot { get; set; } = true;
 
+    /// <summary>Logo des Spiels vor dem Namen.</summary>
+    public bool StartLogo { get; set; } = true;
+
     public ToastBox StartBox() => new(
         TryHex(StartBoxColor, out var box) ? box : null, StartBoxOpacity < 0 ? null : StartBoxOpacity / 100,
         TryHex(StartTextColor, out var text) ? text : null, StartDot);
@@ -356,6 +359,7 @@ public sealed class ToastConfig
         Num("startkastendeckkraft", StartBoxOpacity);
         Add("startschrift", StartTextColor);
         Flag("startpunkt", StartDot);
+        Flag("startlogo", StartLogo);
         Flag("aufnahme", Recording);
         Flag("aufnahmeadmin", RecordingAdmin);
         Add("clipton", ClipSound);
@@ -418,6 +422,7 @@ public sealed class ToastConfig
         c.StartBoxOpacity = Num("startkastendeckkraft", c.StartBoxOpacity);
         c.StartTextColor = Str("startschrift", c.StartTextColor);
         c.StartDot = Flag("startpunkt", c.StartDot);
+        c.StartLogo = Flag("startlogo", c.StartLogo);
         c.KnowsRecording = values.ContainsKey("aufnahme");
         c.Recording = Flag("aufnahme", c.Recording);
         c.RecordingAdmin = Flag("aufnahmeadmin", c.RecordingAdmin);

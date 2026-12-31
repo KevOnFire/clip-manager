@@ -86,8 +86,7 @@ internal static class GameIcons
 {
     private const int MaxSize = 128;
 
-    private static readonly GameIconStore Store = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipManager", "Spiel-Icons"));
+    private static readonly GameIconStore Store = new(GameIconStore.DefaultFolder);
 
     private static readonly HttpClient Http = CreateClient();
     private static readonly Dictionary<string, GameIcon> Icons = new(StringComparer.Ordinal);
@@ -126,6 +125,9 @@ internal static class GameIcons
 
         return icon;
     }
+
+    /// <summary>Gemerkte Bilddatei des Spiels, null = noch keine. Sucht nicht.</summary>
+    public static string? FileOf(string game) => Store.Find(ClipGames.Key(game));
 
     /// <summary>Icon, das nur für einzelne Clips gewählt wurde (Schlüssel aus <see cref="SaveForClip"/>). null = Icons sind aus.</summary>
     public static GameIcon? GetForClip(string key, string? game)

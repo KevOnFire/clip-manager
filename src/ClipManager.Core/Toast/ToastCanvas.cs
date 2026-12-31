@@ -108,6 +108,17 @@ public sealed unsafe class ToastImage : IDisposable
         return new ToastImage(canvas.Pixels, width, height);
     }
 
+    /// <summary>Quadratische Kopie in genau dieser Größe mit runden Ecken (Spiel-Logo). Was nicht quadratisch ist, wird mittig beschnitten.</summary>
+    public ToastImage Tile(int side)
+    {
+        using var small = Resized(Width <= Height ? side : (int)Math.Ceiling(side * (double)Width / Height));
+        using var canvas = new ToastCanvas(side, side);
+        using var shape = new ToastPath().Round(0, 0, side, side, side * 0.2);
+        canvas.FillImage(shape, small, 0, 0, side, side);
+        canvas.Flush();
+        return new ToastImage(canvas.Pixels, side, side);
+    }
+
     /// <summary>Kopie von fertig gezeichneten Pixeln (vormultipliziert).</summary>
     private ToastImage(IntPtr premultiplied, int width, int height)
     {

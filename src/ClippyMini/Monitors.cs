@@ -43,16 +43,15 @@ internal static unsafe class Monitors
     /// <summary>Fenster des Spiels, das OBS aufnimmt; sonst das, was gerade vorne ist.</summary>
     private static IntPtr GameWindow(string title)
     {
-        if (title.Length > 0)
-        {
-            var game = FindWindowW(null, title);
-            if (game != IntPtr.Zero && IsWindowVisible(game) != 0 && IsIconic(game) == 0)
-            {
-                return game;
-            }
-        }
+        var game = FindGame(title);
+        return game != IntPtr.Zero && IsIconic(game) == 0 ? game : GetForegroundWindow();
+    }
 
-        return GetForegroundWindow();
+    /// <summary>Fenster mit genau diesem Titel, sonst null.</summary>
+    public static IntPtr FindGame(string title)
+    {
+        var game = title.Length > 0 ? FindWindowW(null, title) : IntPtr.Zero;
+        return game != IntPtr.Zero && IsWindowVisible(game) != 0 ? game : IntPtr.Zero;
     }
 
     private static (ToastRect Rect, string Device) Info(IntPtr monitor)

@@ -86,15 +86,17 @@ public sealed class NewSettingsTests
     {
         var found = new List<NewSetting>();
         var page = "";
-        foreach (var line in File.ReadLines(ViewPath()))
+        foreach (var line in File.ReadLines(ViewPath("SettingsView.xaml")))
         {
             page = Regex.Match(line, "<StackPanel x:Name=\"(Sec\\w+)\"") is { Success: true } section ? section.Groups[1].Value : page;
             found.AddRange(Regex.Matches(line, "\\b(?:New|Setting)=\"([^\"]+)\"").Select(m => new NewSetting(m.Groups[1].Value, page)));
         }
 
+        // Die Seite „Einblendung“ hat eine eigene Datei
+        found.AddRange(Regex.Matches(File.ReadAllText(ViewPath("ToastSettings.xaml")), "\\b(?:New|Setting)=\"([^\"]+)\"").Select(m => new NewSetting(m.Groups[1].Value, "SecToast")));
         Assert.Equal(NewSettings.All.OrderBy(n => n.Id), found.OrderBy(n => n.Id));
     }
 
-    private static string ViewPath([CallerFilePath] string here = "") =>
-        Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "ClipManager", "Views", "SettingsView.xaml");
+    private static string ViewPath(string file, [CallerFilePath] string here = "") =>
+        Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "ClipManager", "Views", file);
 }

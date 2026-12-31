@@ -5,6 +5,7 @@ public sealed class ToastRenderer : IDisposable
 {
     private readonly ToastConfig _config;
     private readonly ToastImage? _wolf;
+    private readonly ToastImage? _logo;
     private double _lastDrawn = double.NaN;
     private ToastImage? _frame;
     private int _frameIndex = -1;
@@ -18,7 +19,9 @@ public sealed class ToastRenderer : IDisposable
         // Clippy-Kopf passend verkleinern (größter ist der Mini-Wolf mit 96, kurz etwas größer beim Aufploppen)
         var need = (int)Math.Ceiling(96 * 1.3 * layout.Scale);
         _wolf = scene.Wolf is { } wolf && wolf.Width > need * 1.2 ? wolf.Resized(need) : null;
-        Scene = scene with { Wolf = _wolf ?? scene.Wolf, SideX = layout.SideX, SideY = layout.SideY, AlignX = config.X, Box = config.StartBox() };
+        var side = ToastDesigns.StartLogoSide(Design.Id);
+        _logo = config.StartLogo && side > 0 ? scene.Logo?.Tile(Math.Max(1, (int)Math.Round(side * layout.Scale))) : null;
+        Scene = scene with { Wolf = _wolf ?? scene.Wolf, Logo = _logo, SideX = layout.SideX, SideY = layout.SideY, AlignX = config.X, Box = config.StartBox() };
         Canvas = new ToastCanvas((int)layout.Window.W, (int)layout.Window.H, pixels);
     }
 
@@ -103,5 +106,6 @@ public sealed class ToastRenderer : IDisposable
         _frame?.Dispose();
         Canvas.Dispose();
         _wolf?.Dispose();
+        _logo?.Dispose();
     }
 }

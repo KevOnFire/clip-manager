@@ -4,13 +4,21 @@ namespace ClipManager.Core.Library;
 
 /// <summary>
 /// Gemerkte Spiel-Icons als Dateien (<c>%LocalAppData%\ClipManager\Spiel-Icons</c>), eine pro Spiel-Schlüssel
-/// (<see cref="ClipGames.Key"/>): selbst gewähltes Bild (<c>.eigen</c>) geht vor dem gefundenen (<c>.bild</c>).
+/// (<see cref="KeyOf"/>): selbst gewähltes Bild (<c>.eigen</c>) geht vor dem gefundenen (<c>.bild</c>).
 /// <c>.buchstabe</c> = bewusst nur der Anfangsbuchstabe, es wird nicht gesucht.
+/// Das Mini-Programm liest hier das Logo für „Recording: Spiel“, die Datei wird dort mit eingebaut und benutzt deshalb nichts anderes aus Core.
 /// <c>.nichts</c> = schon gesucht, nichts gefunden (nach <see cref="RetryAfter"/> wird nochmal gesucht).
 /// </summary>
 public sealed class GameIconStore(string folder)
 {
     public static readonly TimeSpan RetryAfter = TimeSpan.FromDays(14);
+
+    public static string DefaultFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipManager", "Spiel-Icons");
+
+    /// <summary>Schlüssel eines Spiels: nur Buchstaben und Ziffern, klein („R.E.P.O.“ = „R.E.P.O“ = „repo“).</summary>
+    public static string KeyOf(string game) =>
+        new(game.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
     // „g-“ davor, damit Spiele wie „Con“ oder „Aux“ unter Windows keine verbotenen Dateinamen ergeben.
     private string PathOf(string key, string kind) => Path.Combine(folder, $"g-{key}.{kind}");

@@ -351,6 +351,13 @@
                             Title="{l:Tr 'Aufnahme-Punkt zeigen', 'Show recording dot'}">
                             <ui:ToggleSwitch x:Name="DotSwitch" Checked="Dot_Changed" Unchecked="Dot_Changed" />
                         </views:SettingRow>
+                        <views:SettingRow
+                            Title="{l:Tr 'Spiel-Logo zeigen', 'Show game logo'}"
+                            Hint="{l:Tr 'Steht direkt vor dem Namen des Spiels.', 'Sits right in front of the game\'s name.'}"
+                            More="{l:Tr 'Clippy nimmt dasselbe Icon wie in der Bibliothek. Kennt es noch keins, nimmt es das Icon vom Spiel selbst. Gibt es gar keins, steht nur der Name da. Ändern kannst du es in der Bibliothek: Rechtsklick auf einen Clip → „Icon ändern“.', 'Clippy uses the same icon as in the library. If it doesn\'t know one yet, it uses the icon of the game itself. If there is none at all, only the name is shown. You can change it in the library: right-click a clip → “Change icon”.'}"
+                            New="spiellogo">
+                            <ui:ToggleSwitch x:Name="LogoSwitch" Checked="Logo_Changed" Unchecked="Logo_Changed" />
+                        </views:SettingRow>
                     </StackPanel>
                 </Border>
 

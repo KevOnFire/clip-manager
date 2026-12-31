@@ -85,6 +85,8 @@ public partial class ToastSettings : UserControl
     private ToastGraphics? _graphics;
     private ToastImage? _wolf;
     private ToastImage? _shot;
+    /// <summary>Icon des Spiels vom neuesten Clip, null = noch keins bekannt (dann steht in der Vorschau Clippys Kopf).</summary>
+    private ToastImage? _logo;
     private ToastRenderer? _stage;
     private WriteableBitmap? _stageBitmap;
     private ToastDesignTile? _hovered;
@@ -141,6 +143,7 @@ public partial class ToastSettings : UserControl
             _start = _config.ForStart();
             StartSwitch.IsChecked = _config.StartEnabled;
             DotSwitch.IsChecked = _config.StartDot;
+            LogoSwitch.IsChecked = _config.StartLogo;
             StartDesignList.ItemsSource ??= _startTiles;
             StartDesignList.SelectedItem = _startTiles.First(t => t.Design.Id == _start.Design);
             EnabledSwitch.IsChecked = _config.Enabled;
@@ -694,6 +697,15 @@ public partial class ToastSettings : UserControl
         }
     }
 
+    private void Logo_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_loading)
+        {
+            _config.StartLogo = LogoSwitch.IsChecked == true;
+            Changed(tiles: true);
+        }
+    }
+
     /// <summary>Farbauswahl: Knopf für „auto“, feste Farben, eigene Farbe per Farbkreis.</summary>
     /// <param name="show">Neu anzeigen mit den Werten von jetzt: Der Farbkreis geht erst kurz nach dem Klick daneben zu.</param>
     private void FillColors(Panel list, string autoName, IEnumerable<string> fixedColors, string current, string wheelStart, Action<string> set, Action show)
@@ -999,6 +1011,8 @@ public partial class ToastSettings : UserControl
         _stage = null;
         _shot?.Dispose();
         _shot = null;
+        _logo?.Dispose();
+        _logo = null;
         _wolf?.Dispose();
         _wolf = null;
         _graphics?.Dispose();
@@ -1023,8 +1037,16 @@ public partial class ToastSettings : UserControl
             var picture = await App.Thumbnails.GetOrCreateAsync(ffmpeg.Ffmpeg, newest, duration);
             _clipPath = newest.Path;
             _clipGame = ClipGames.Of(newest, App.Db.GetGames()) is { Length: > 0 } game ? ClipGames.Pretty(game) : "";
-            if (!_running || picture is null)
+            if (!_running)
             {
+                return;
+            }
+
+            LoadLogo();
+            if (picture is null)
+            {
+                RenderStage();
+                RenderTiles();
                 return;
             }
 
@@ -1052,12 +1074,27 @@ public partial class ToastSettings : UserControl
         }
     }
 
+    private void LoadLogo()
+    {
+        try
+        {
+            if (_logo is null && _clipGame.Length > 0 && GameIcons.FileOf(_clipGame) is { } file)
+            {
+                _logo = new ToastImage(File.ReadAllBytes(file));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Spiel-Logo für die Vorschau der Einblendung", ex);
+        }
+    }
+
     private ToastScene Scene(ToastConfig look)
     {
         var (a, b) = look.Colors();
         var game = _clipGame.Length > 0 ? _clipGame : Tr("Dein Spiel", "Your game");
         var start = ToastDesigns.Start.Any(d => d.Id == look.Design);
-        return new ToastScene(a, b, look.DisplayText, start ? game : _config.SubLine(game, DateTime.Now), _wolf, _shot, "0:30", 0, 0);
+        return new ToastScene(a, b, look.DisplayText, start ? game : _config.SubLine(game, DateTime.Now), _wolf, _shot, "0:30", 0, 0) { Logo = _logo ?? _wolf };
     }
 
     private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;

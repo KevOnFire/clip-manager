@@ -99,8 +99,7 @@ public static class ClipGames
     }
 
     /// <summary>Vergleichs-Schlüssel: nur Buchstaben und Ziffern, klein („R.E.P.O.“ = „R.E.P.O“ = „repo“).</summary>
-    public static string Key(string game) =>
-        new(game.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+    public static string Key(string game) => GameIconStore.KeyOf(game);
 
     /// <summary>Spiel des Clips: von Hand zugeordnet, sonst aus dem Namen. null = nicht erkannt.</summary>
     public static string? Of(ClipFile clip, IReadOnlyDictionary<string, string>? manual)
