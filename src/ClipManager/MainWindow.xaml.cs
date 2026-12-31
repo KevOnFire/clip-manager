@@ -187,10 +187,13 @@ public partial class MainWindow : FluentWindow
     {
         if (Recording.OwnRecorder.IsOn)
         {
-            ShowRecording(Recording.OwnRecorder.Status());
+            var recording = Recording.OwnRecorder.Status();
+            ShowRecording(recording);
+            _library.ShowRecording(recording);
             return;
         }
 
+        _library.ShowRecording(null);
         _recording = null;
         GameAudioWhat.Visibility = Visibility.Collapsed;
         var status = GameAudioStatus.Read(GameAudioFile, DateTimeOffset.UtcNow);

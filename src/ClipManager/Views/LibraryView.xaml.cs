@@ -80,6 +80,7 @@ public partial class LibraryView : UserControl
         PreviewMouseLeftButtonUp += (_, _) => EndDragSelect();
         FillShowBar(null);
         WatchDatePopup();
+        WatchRecordingPopup();
     }
 
     /// <summary>Einstellungen öffnen (Zahnrad oben rechts in der Glas-Leiste).</summary>

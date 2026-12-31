@@ -49,6 +49,9 @@ public sealed class RecordingConfig
     /// <summary>Beim Kodieren teure Extras weglassen (Vorausschau, zweiter Durchgang), das entlastet die Grafikkarte.</summary>
     public bool SaveGpu { get; set; } = true;
 
+    /// <summary>Leinwand und Clip-Größe je Monitor (Kennung), damit beim Hin- und Herwechseln jeder seine behält. Nur für Clippy, die Aufnahme liest es nicht.</summary>
+    public Dictionary<string, RecordingSize> MonitorSizes { get; set; } = [];
+
     /// <summary>Womit in OBS aufgenommen wurde, für die Kachel „Wie in OBS“. null = nie aus OBS übernommen.</summary>
     public RecordingFromObs? FromObs { get; set; }
 
@@ -149,6 +152,38 @@ public sealed class RecordingConfig
         }
     }
 
+    /// <summary>
+    /// Anderen Monitor aufnehmen. Leinwand und Clip-Größe passen danach zu ihm: beim ersten Mal ausgerechnet, später wie zuletzt auf diesem Monitor.
+    /// </summary>
+    /// <param name="setting">Was als <see cref="RecordingVideo.MonitorId"/> gespeichert wird, leer = immer der Hauptmonitor.</param>
+    /// <param name="from">Bisheriger Monitor, null = gerade nicht angeschlossen.</param>
+    public void SwitchMonitor(string setting, MonitorSize? from, MonitorSize to)
+    {
+        var video = Video;
+        var old = from?.Id ?? video.MonitorId;
+        video.MonitorId = setting;
+        if (old == to.Id)
+        {
+            return;
+        }
+
+        if (old.Length > 0)
+        {
+            MonitorSizes[old] = new RecordingSize(video.BaseWidth, video.BaseHeight, video.OutputWidth, video.OutputHeight);
+        }
+
+        if (MonitorSizes.TryGetValue(to.Id, out var known))
+        {
+            (video.BaseWidth, video.BaseHeight, video.OutputWidth, video.OutputHeight) = (known.BaseWidth, known.BaseHeight, known.OutputWidth, known.OutputHeight);
+        }
+        else if (from is null || (from.Width, from.Height) != (to.Width, to.Height))
+        {
+            var height = video.OutputHeight > 0 ? video.OutputHeight : video.BaseHeight;
+            (video.BaseWidth, video.BaseHeight) = (0, 0);
+            (video.OutputWidth, video.OutputHeight) = height > 0 && height < to.Height ? Obs.ObsSetupPlan.OutputSize(to.Width, to.Height, height) : (0, 0);
+        }
+    }
+
     public string Serialize() => JsonSerializer.Serialize(this, Json);
 
     /// <summary>Über eine Zwischendatei, damit die Aufnahme nie eine halbe Datei liest.</summary>
@@ -217,6 +252,12 @@ public sealed class RecordingConfig
         }
     }
 }
+
+/// <summary>Ein angeschlossener Monitor mit seiner Größe in Pixeln.</summary>
+public sealed record MonitorSize(string Id, int Width, int Height);
+
+/// <summary>Leinwand und Clip-Größe, 0 wie in <see cref="RecordingVideo"/>.</summary>
+public sealed record RecordingSize(int BaseWidth, int BaseHeight, int OutputWidth, int OutputHeight);
 
 public static class RecordingPicture
 {
