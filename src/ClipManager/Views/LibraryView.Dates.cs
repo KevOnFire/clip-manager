@@ -72,10 +72,17 @@ public partial class LibraryView
     /// <summary>Platz im Suchfeld: in schmalen Fenstern bleibt es klein, sonst fehlen die Reiter.</summary>
     private void FitSearchBox()
     {
-        var wide = ActualWidth >= 1240;
+        // Mit dem Aufnahme-Knopf wird es enger: erst wird das Feld klein, dann fällt „Clippy“ neben dem Logo weg
+        var wide = ActualWidth >= 1240 && (RecordingButton.Visibility != Visibility.Visible || FreeInBar(236) >= 0);
+        BrandText.Visibility = RecordingButton.Visibility == Visibility.Visible && FreeInBar(188) < 0 ? Visibility.Collapsed : Visibility.Visible;
+        BrandLogo.Margin = new Thickness(0, 0, BrandText.Visibility == Visibility.Visible ? 0 : 12, 0);
         SearchBox.Width = wide ? 236 : 188;
         DatePopup.HorizontalOffset = SearchBox.Width - 326; // rechts bündig mit dem Feld
         SearchBox.PlaceholderText = wide ? DatePlaceholder : Tr("Suchen …", "Search …");
+
+        var free = FreeInBar(SearchBox.Width);
+        RecordingText.Visibility = free >= 90 ? Visibility.Visible : Visibility.Collapsed;
+        RecordingText.MaxWidth = Math.Clamp(free, 90, 240);
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)

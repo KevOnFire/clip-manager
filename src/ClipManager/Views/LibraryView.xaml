@@ -677,6 +677,7 @@
                 </Border.Background>
                 <DockPanel>
                     <Image
+                        x:Name="BrandLogo"
                         Width="32"
                         Height="32"
                         VerticalAlignment="Center"
@@ -687,6 +688,7 @@
                         RenderOptions.BitmapScalingMode="HighQuality"
                         Source="pack://application:,,,/Assets/clippy.png" />
                     <TextBlock
+                        x:Name="BrandText"
                         Margin="10,0,14,0"
                         VerticalAlignment="Center"
                         DockPanel.Dock="Left"
@@ -698,6 +700,109 @@
                         VerticalAlignment="Center"
                         DockPanel.Dock="Right"
                         Orientation="Horizontal">
+                        <!-- Was Clippy gerade aufnimmt. Klick: Monitor und Bild umstellen (nur bei „Clippy selbst“, LibraryView.Recording.cs) -->
+                        <Button
+                            x:Name="RecordingButton"
+                            Height="36"
+                            Margin="0,0,10,0"
+                            Padding="11,0,10,0"
+                            Background="{StaticResource GlassDarkBrush}"
+                            BorderBrush="{StaticResource GlassEdgeBrush}"
+                            Click="RecordingButton_Click"
+                            Focusable="True"
+                            Style="{StaticResource DateCell}"
+                            Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse
+                                    x:Name="RecordingDot"
+                                    Width="8"
+                                    Height="8"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center" />
+                                <ContentControl
+                                    x:Name="RecordingIcon"
+                                    Width="18"
+                                    Height="18"
+                                    ContentTemplate="{StaticResource GameIconTemplate}"
+                                    Focusable="False"
+                                    Visibility="Collapsed" />
+                                <ui:SymbolIcon x:Name="RecordingSymbol" FontSize="17" Symbol="Desktop24" />
+                                <TextBlock
+                                    x:Name="RecordingText"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="13"
+                                    TextTrimming="CharacterEllipsis" />
+                                <ui:SymbolIcon Margin="8,0,0,0" FontSize="12" Symbol="ChevronDown24" />
+                            </StackPanel>
+                        </Button>
+                        <Popup
+                            x:Name="RecordingPopup"
+                            AllowsTransparency="True"
+                            Placement="Bottom"
+                            PlacementTarget="{Binding ElementName=RecordingButton}"
+                            PopupAnimation="Fade"
+                            StaysOpen="False"
+                            VerticalOffset="6">
+                            <Border
+                                x:Name="RecordingMenu"
+                                Width="372"
+                                Margin="0,0,14,14"
+                                Padding="12"
+                                Background="#F516121A"
+                                BorderBrush="{DynamicResource AccentLineBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Focusable="True"
+                                FocusVisualStyle="{x:Null}"
+                                PreviewKeyDown="RecordingPopup_PreviewKeyDown"
+                                TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="22" Opacity="0.55" ShadowDepth="6" />
+                                </Border.Effect>
+                                <StackPanel>
+                                    <TextBlock
+                                        Margin="2,0,0,8"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{l:Tr 'Welcher Monitor?', 'Which monitor?'}" />
+                                    <WrapPanel x:Name="RecordingMonitors" HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        Margin="2,12,0,6"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{l:Tr 'Was soll aufs Bild?', 'What should be in the picture?'}" />
+                                    <StackPanel x:Name="RecordingSources" />
+                                    <Border
+                                        x:Name="RecordingOnlyGame"
+                                        Margin="0,8,0,0"
+                                        Padding="8,8,4,0"
+                                        BorderBrush="#1CFFFFFF"
+                                        BorderThickness="0,1,0,0">
+                                        <DockPanel>
+                                            <ui:ToggleSwitch
+                                                x:Name="RecordingOnlyGameSwitch"
+                                                AutomationProperties.Name="{l:Tr 'Nur aufnehmen, solange ein Spiel läuft', 'Only record while a game is running'}"
+                                                Click="RecordingOnlyGame_Click"
+                                                DockPanel.Dock="Right" />
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                FontSize="13"
+                                                Text="{l:Tr 'Nur aufnehmen, solange ein Spiel läuft', 'Only record while a game is running'}"
+                                                TextWrapping="Wrap" />
+                                        </DockPanel>
+                                    </Border>
+                                    <TextBlock
+                                        x:Name="RecordingNote"
+                                        Margin="2,10,2,0"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </Popup>
                         <!-- Suche, rechts im Feld der Kalender. Darunter klappt der Vorschlag zum getippten Datum oder der Kalender auf -->
                         <Grid VerticalAlignment="Center">
                             <ui:TextBox

@@ -80,11 +80,43 @@ internal static class OwnRecorder
         try
         {
             _config?.Save(RecordingConfig.DefaultPath);
-            _ = Link?.SendAsync("reload");
+            if (Link is { } link)
+            {
+                _ = link.SendAsync("reload");
+            }
+            else if (IsOn)
+            {
+                _ = ReloadAsync();
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error("Aufnahme-Einstellungen speichern", ex);
+        }
+    }
+
+    /// <summary>Der Aufnahme Bescheid geben, wenn ihre Seite gar nicht offen ist (Knopf oben in der Bibliothek): kurz verbinden, danach wieder trennen.</summary>
+    private static async Task ReloadAsync()
+    {
+        await using var link = new RecorderLink();
+        var there = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        link.Connected += on =>
+        {
+            if (on)
+            {
+                there.TrySetResult();
+            }
+        };
+        link.Start();
+        try
+        {
+            await there.Task.WaitAsync(TimeSpan.FromSeconds(6));
+            await link.AskAsync("reload");
+        }
+        catch (TimeoutException)
+        {
+            // Läuft gerade nicht, beim nächsten Start liest sie die Einstellungen sowieso
+            Log.Info("Aufnahme nicht erreichbar, neue Einstellungen gelten ab ihrem nächsten Start");
         }
     }
 

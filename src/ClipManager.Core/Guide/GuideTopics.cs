@@ -67,9 +67,10 @@ public static class GuideTopics
             new(Clip, record, Tr("Einen Clip machen", "Make a clip"), Tr("Clippy merkt sich beim Spielen immer die letzte Zeit.", "While you play, Clippy always remembers the last stretch of time."),
                 [
                     Tr("Spiel starten. Unten in der Bibliothek steht dann „Nimmt auf“ und was gerade aufgenommen wird.", "Start a game. At the bottom of the library it then says “Recording” and what is being recorded."),
+                    Tr("Nimmt Clippy selbst auf, steht oben neben der Suche, was im Bild ist. Klick darauf, um den Monitor zu wechseln oder nur das Spiel aufzunehmen.", "If Clippy records by itself, you see what's in the picture at the top next to the search. Click it to switch the monitor or record only the game."),
                     Tr("Clip-Taste drücken, sobald etwas Gutes passiert ist.", "Press the clip hotkey as soon as something good has happened."),
                     Tr("Der Clip-Ton sagt dir, dass er gespeichert ist. Er liegt dann ganz vorne in der Bibliothek.", "The clip sound tells you it's saved. It's then right at the front of the library."),
-                ], TourSpot.Dock, Tr("aufnahme taste hotkey speichern", "record key hotkey save")),
+                ], TourSpot.Dock, Tr("aufnahme taste hotkey speichern monitor bildschirm desktop", "record key hotkey save monitor screen desktop")),
             new("probleme", record, Tr("Die Aufnahme klappt nicht", "Recording doesn't work"), Tr("Meistens hilft einer von diesen drei Punkten.", "Usually one of these three helps."),
                 [
                     Tr("Unten in der Bibliothek nachsehen, was aufgenommen wird. Dein Spiel fehlt? Unter Einstellungen → Aufnahme bei den Spielen eintragen.", "Check at the bottom of the library what is being recorded. Your game is missing? Add it under Settings → Recording in the games section."),

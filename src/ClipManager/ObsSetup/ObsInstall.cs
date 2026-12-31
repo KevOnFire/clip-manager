@@ -8,7 +8,9 @@ using NAudio.CoreAudioApi;
 namespace ClipManager.ObsSetup;
 
 /// <summary>Ein Monitor zur Auswahl (Id = Geräte-ID wie OBS sie für die Bildschirmaufnahme speichert).</summary>
-internal sealed record MonitorChoice(string Id, string Name, int Width, int Height, bool Primary)
+/// <param name="Number">Nummer wie in Windows.</param>
+/// <param name="Left">Linker Rand auf dem Desktop, für die Reihenfolge von links nach rechts.</param>
+internal sealed record MonitorChoice(string Id, string Name, int Width, int Height, bool Primary, string Number, int Left)
 {
     public override string ToString() => Name;
 }
@@ -459,7 +461,7 @@ internal sealed class ObsInstall
                 var digits = new string(info.Device.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
                 var number = digits.Length > 0 ? digits : (list.Count + 1).ToString();
                 var name = $"Monitor {number}: {width}×{height}" + (primary ? Tr(" (Hauptmonitor)", " (main monitor)") : "");
-                list.Add(new MonitorChoice(id, name, width, height, primary));
+                list.Add(new MonitorChoice(id, name, width, height, primary, number, info.Monitor.Left));
                 return true;
             }, IntPtr.Zero);
         }
