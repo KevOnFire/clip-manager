@@ -73,11 +73,7 @@ internal sealed class SplashPainter
     public static double Spring(double k) => k <= 0 ? 0 : k >= 1 ? 1 : 1 + (2.4 * Math.Pow(k - 1, 3)) + (1.4 * Math.Pow(k - 1, 2));
 
     /// <summary>Fester „Zufall“ 0–1 zu einer Nummer (sieht bei jedem Bild gleich aus).</summary>
-    public static double Rnd(double i)
-    {
-        var s = Math.Sin((i * 127.1) + 11.7) * 43758.5453;
-        return s - Math.Floor(s);
-    }
+    public static double Rnd(double i) => SplashShapes.Rnd(i);
 
     // ---------- Farben ----------
     public static Color Rgb(string hex, double alpha = 1)

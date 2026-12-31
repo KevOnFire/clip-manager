@@ -15,6 +15,7 @@ public static class NewSettings
     [
         new("sprache", "SecGeneral"),
         new("links", "SecExport"),
+        new("startbildschirm", "SecDesign"),
     ];
 
     /// <summary>

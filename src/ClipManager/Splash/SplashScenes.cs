@@ -25,7 +25,7 @@ internal sealed record SplashFrame(double Time, double Progress, double Exit, IR
 /// Die Startbildschirme (Vorschau: https://claude.ai/artifact/Ez2VyMk9Cz6hA5nsMaUq1P). Mitte = 0/0, Platz etwa 640 × 400,
 /// ohne Fenster dahinter: alles schwebt frei auf dem Bildschirm.
 /// </summary>
-internal static class SplashScenes
+internal static partial class SplashScenes
 {
     public const double Width = 720;
     public const double Height = 470;
@@ -38,11 +38,28 @@ internal static class SplashScenes
     // Baukasten: Gesicht und Ohren früh, damit man schnell etwas erkennt; Kopfhörer zum Schluss
     private static readonly (Geometry Shape, ClippyLogo.Part Part, bool Film)[] BuildOrder = MakeBuildOrder();
 
-    /// <summary>So lange bleibt das fertige Bild stehen, bevor es verschwindet. „Aufgewacht“ braucht Zeit zum Aufwachen.</summary>
-    public static double HoldSeconds(string design) => design == SplashDesigns.Awake ? 1.1 : 0.35;
+    // So lange läuft am Ende das Licht über den Wolf
+    private const double ScalesShine = 0.7;
+    private const double RibbonsShine = 0.6;
 
-    /// <summary>„Aufgewacht“ ist klein, auf der Kachel in den Einstellungen sonst kaum zu erkennen.</summary>
-    public static double TileZoom(string design) => design == SplashDesigns.Awake ? 1.45 : 1;
+    /// <summary>So lange bleibt das fertige Bild stehen, bevor es verschwindet. Bei manchen passiert am Ende noch etwas.</summary>
+    public static double HoldSeconds(string design) => design switch
+    {
+        SplashDesigns.Awake => 1.1, // aufwachen
+        SplashDesigns.Scales => ScalesShine + 0.15,
+        SplashDesigns.Ribbons => RibbonsShine + 0.15,
+        SplashDesigns.Fire or SplashDesigns.Rain or SplashDesigns.Bars or SplashDesigns.Waves => 0.8, // kurz fertig ansehen, es bewegt sich weiter
+        _ => 0.35,
+    };
+
+    /// <summary>Kleine Designs etwas vergrößern, sonst erkennt man sie auf der Kachel in den Einstellungen kaum.</summary>
+    public static double TileZoom(string design) => design switch
+    {
+        SplashDesigns.Awake => 1.45,
+        SplashDesigns.Origami or SplashDesigns.Watercolor or SplashDesigns.Scales or SplashDesigns.Ribbons or SplashDesigns.Fire
+            or SplashDesigns.Rain or SplashDesigns.Bars or SplashDesigns.Waves or SplashDesigns.Synthwave => 1.2,
+        _ => 1,
+    };
 
     public static void Draw(SplashPainter p, string design, SplashFrame f)
     {
@@ -53,6 +70,15 @@ internal static class SplashScenes
             case SplashDesigns.Sticker: Sticker(p, f); break;
             case SplashDesigns.Line: OneLine(p, f); break;
             case SplashDesigns.Awake: Awake(p, f); break;
+            case SplashDesigns.Origami: Art(p, f, Origami); break;
+            case SplashDesigns.Watercolor: Art(p, f, Watercolor); break;
+            case SplashDesigns.Scales: Art(p, f, Scales); break;
+            case SplashDesigns.Ribbons: Art(p, f, Ribbons); break;
+            case SplashDesigns.Fire: Art(p, f, Fire); break;
+            case SplashDesigns.Rain: Art(p, f, LetterRain); break;
+            case SplashDesigns.Bars: Art(p, f, Equalizer); break;
+            case SplashDesigns.Waves: Art(p, f, Waves); break;
+            case SplashDesigns.Synthwave: Art(p, f, Synthwave); break;
             case SplashDesigns.Card: Card(p, f); break;
             default: Build(p, f); break;
         }

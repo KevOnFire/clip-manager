@@ -765,7 +765,12 @@
                         </StackPanel>
                         <StackPanel>
                             <!-- Startbildschirm (eigene Datei: SplashSettingsCard) -->
-                            <views:SplashSettingsCard x:Name="SplashCard" />
+                            <Border>
+                                <Grid>
+                                    <views:SplashSettingsCard x:Name="SplashCard" />
+                                    <views:NewBadge Margin="0,14,14,0" Setting="startbildschirm" />
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </views:ColumnsPanel>
                 </StackPanel>

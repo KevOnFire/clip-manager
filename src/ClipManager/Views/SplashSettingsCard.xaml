@@ -19,9 +19,7 @@
                 Text="{l:Tr 'Was beim Öffnen von Clippy zu sehen ist. Anklicken wählt ihn aus.', 'What you see when Clippy opens. Click one to choose it.'}"
                 TextWrapping="Wrap" />
 
-            <WrapPanel x:Name="TileList" Margin="0,0,0,4" />
-
-            <!-- Große Vorschau vor einem ausgedachten Desktop -->
+            <!-- Große Vorschau vor einem ausgedachten Desktop, über den Kacheln: darunter wäre sie bei so vielen nicht mehr zu sehen -->
             <Border
                 Height="300"
                 ClipToBounds="True"
@@ -50,7 +48,24 @@
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap" />
 
-            <StackPanel x:Name="ColorPanel" Margin="0,16,0,0">
+            <WrapPanel x:Name="TileList" Margin="0,14,0,0" />
+
+            <!-- Nur bei „Zufällig“: dann hakt ein Klick auf die Kacheln an, welche mitmachen -->
+            <StackPanel
+                x:Name="RandomPanel"
+                Margin="0,4,0,0"
+                Orientation="Horizontal">
+                <Button
+                    Click="RandomAll_Click"
+                    Content="{l:Tr 'Alle auswählen', 'Select all'}"
+                    Style="{StaticResource ChipButtonAdd}" />
+                <Button
+                    Click="RandomNone_Click"
+                    Content="{l:Tr 'Alle abwählen', 'Clear all'}"
+                    Style="{StaticResource ChipButtonAdd}" />
+            </StackPanel>
+
+            <StackPanel x:Name="ColorPanel" Margin="0,8,0,0">
                 <TextBlock
                     x:Name="ColorTitle"
                     FontWeight="SemiBold"
