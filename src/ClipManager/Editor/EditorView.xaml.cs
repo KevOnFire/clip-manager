@@ -480,6 +480,9 @@ public partial class EditorView : System.Windows.Controls.UserControl
     /// <summary>Der Clip, der gerade bearbeitet wird.</summary>
     public string ClipPath => _clip.Path;
 
+    /// <summary>Neuer Pfad, wenn der Clip gerade ersetzt wurde (aus .mkv wird .mp4).</summary>
+    public string? ReplacedBy { get; private set; }
+
     public ClipFile CurrentClip => _clip;
 
     /// <summary>Länge des Clips, sobald er geladen ist.</summary>
@@ -1973,6 +1976,7 @@ public partial class EditorView : System.Windows.Controls.UserControl
         dialog.ShowDialog();
         if (dialog.OriginalReplaced)
         {
+            ReplacedBy = dialog.ReplacedBy;
             Close();
         }
         else

@@ -3,7 +3,14 @@ using System.Text.Json;
 
 namespace ClipManager.Core.Media;
 
-public sealed record AudioTrackInfo(int Index, string? Title, int Channels);
+public sealed record AudioTrackInfo(int Index, string? Title, int Channels)
+{
+    /// <summary>
+    /// So beginnt „handler_name“ bei Clips, die Clippy geschrieben hat. Bei anderen steht dort nur, welches Programm es war,
+    /// das ist kein Name für eine Spur.
+    /// </summary>
+    public const string NamePrefix = "Clippy: ";
+}
 
 /// <summary>Technische Infos zu einem Clip, gelesen mit ffprobe.</summary>
 public sealed record MediaInfo(
@@ -69,9 +76,12 @@ public sealed record MediaInfo(
                     {
                         var channels = stream.TryGetProperty("channels", out var c) ? c.GetInt32() : 0;
                         string? title = null;
-                        if (stream.TryGetProperty("tags", out var tags) && tags.TryGetProperty("title", out var tt))
+                        if (stream.TryGetProperty("tags", out var tags))
                         {
-                            title = tt.GetString();
+                            title = tags.TryGetProperty("title", out var tt) ? tt.GetString()
+                                : tags.TryGetProperty("handler_name", out var handler) && handler.GetString() is { } name
+                                    && name.StartsWith(AudioTrackInfo.NamePrefix, StringComparison.Ordinal) ? name[AudioTrackInfo.NamePrefix.Length..]
+                                : null;
                         }
 
                         audio.Add(new AudioTrackInfo(audio.Count, string.IsNullOrWhiteSpace(title) ? null : title, channels));
