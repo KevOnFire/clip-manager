@@ -21,8 +21,5 @@ jobs:
           & "$bin/ffmpeg" @src -bf 0 -x264-params 'keyint=5000:min-keyint=2000' v/lang0b.mp4
           & "$bin/ffmpeg" @src -bf 2 -g 60 v/kurz.mp4
           foreach ($f in 'lang','lang0b','kurz') { "$f $((& "$bin/ffprobe" -v error -select_streams v -show_entries packet=flags -of csv=p=0 v/$f.mp4 | Select-String K).Count) Schluesselbilder" }
-          dotnet run --project probe -c Release -- out v/lang.mp4 v/lang0b.mp4 v/kurz.mp4
-          foreach ($f in 'lang','lang0b','kurz') { foreach ($m in 'app','ohne','einmal') { & "$bin/ffmpeg" -v error -i "out/${f}_${m}_%02d.png" -vf 'scale=240:-1,tile=8x3' -frames:v 1 "out/t_${f}_$m.png" } }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: probe, path: "out/t_*.png" }
+          dotnet run --project probe -c Release -- out v/lang.mp4 v/kurz.mp4
+          foreach ($m in 'app','ohne') { foreach ($f in 'lang','kurz') { & "$bin/ffmpeg" -v error -i "out/${f}_${m}_%02d.png" -vf 'scale=160:-1,tile=12x2' -frames:v 1 -q:v 6 "out/t_${f}_$m.jpg"; "BILD ${f}_$m $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/out/t_${f}_$m.jpg")))" } }

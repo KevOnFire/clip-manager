@@ -3,7 +3,7 @@ public static class P {
   [STAThread] public static void Main(string[] a) {
     var app = new Application(); var outDir = a[0]; Directory.CreateDirectory(outDir);
     app.Startup += async (_, _) => { try {
-      foreach (var f in a.Skip(1)) foreach (var mode in new[]{"app","ohne","einmal"}) {
+      foreach (var f in a.Skip(1)) foreach (var mode in new[]{"app","ohne"}) {
         var p = new MediaElement{LoadedBehavior=MediaState.Manual,UnloadedBehavior=MediaState.Manual,ScrubbingEnabled=true,IsMuted=true,Width=320,Height=180};
         var w = new Window{Width=360,Height=240,Content=p,Left=0,Top=0}; w.Show();
         var opened = new TaskCompletionSource<bool>(); p.MediaOpened += (_,_)=>opened.TrySetResult(true); p.MediaFailed += (_,e)=>{Console.WriteLine(e.ErrorException); opened.TrySetResult(false);};
