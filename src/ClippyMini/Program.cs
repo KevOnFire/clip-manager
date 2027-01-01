@@ -61,7 +61,13 @@ internal static unsafe class Program
     {
         try
         {
-            Translation.Use(ToastConfig.Load(ToastConfig.DefaultPath).Language);
+            var config = ToastConfig.Load(ToastConfig.DefaultPath);
+            if (args.Contains("--ton"))
+            {
+                return ClipSound.Play(config);
+            }
+
+            Translation.Use(config.Language);
             return args.Contains("--beenden") ? StopRunning() : Run(args.Contains("--einmal"));
         }
         catch (Exception ex)
@@ -164,6 +170,7 @@ internal static unsafe class Program
             Recorder.Stop();
         }
 
+        ClipSound.Stop();
         TrayMenu.Current?.Dispose();
         Next.Clear();
         _nextStart = null;
@@ -295,7 +302,7 @@ internal static unsafe class Program
             _lastClip = now;
             if (!twice && signal.FromRecorder)
             {
-                ClipSound.Play(config.ClipSound, config.ClipSoundVolume);
+                ClipSound.Start(config);
             }
 
             if (twice || config.Paused || !config.Enabled)
