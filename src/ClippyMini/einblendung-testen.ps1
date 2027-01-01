@@ -216,7 +216,7 @@ public class Testfenster {
 $javaw = if ($env:JAVA_HOME_17_X64) { Join-Path $env:JAVA_HOME_17_X64 'bin/javaw.exe' } else { (Get-Command javaw).Source }
 $java = Start-Process $javaw -ArgumentList "`"$javaDatei`"" -PassThru
 $da = [IntPtr]::Zero
-for ($i = 0; $i -lt 100 -and $da -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $da = [Mini]::FindWindowW($null, 'Minecraft* 1.21.4 - Einzelspieler') }
+for ($i = 0; $i -lt 100 -and $da -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $da = [Mini]::FindWindowW([NullString]::Value, 'Minecraft* 1.21.4 - Einzelspieler') }
 Pruefe ($da -ne [IntPtr]::Zero) 'Java-Fenster ist da'
 Start-Sleep 1
 Set-Content $datei "an=0`nstart=1`nstartdesign=reclasche`nstartdauer=2.4" -Encoding utf8NoBOM
