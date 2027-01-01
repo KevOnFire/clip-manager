@@ -305,6 +305,11 @@
                 <Border x:Name="StartDesignCard" Style="{StaticResource Card}" Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock Margin="0,0,0,12" Style="{StaticResource CardTitle}" Text="{l:Tr 'Aussehen', 'Look'}" />
+                        <TextBlock
+                            Margin="0,-6,0,12"
+                            Opacity="0.7"
+                            Text="{l:Tr 'Jedes Design merkt sich seine eigenen Einstellungen. Nur Platz, Monitor und Text gelten für alle.', 'Each design remembers its own settings. Only position, monitor and text apply to all of them.'}"
+                            TextWrapping="Wrap" />
                         <ListBox
                             x:Name="StartDesignList"
                             Margin="0,0,-10,-10"

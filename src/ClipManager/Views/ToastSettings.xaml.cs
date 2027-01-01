@@ -142,8 +142,6 @@ public partial class ToastSettings : UserControl
             _mic = _config.MicLook();
             _start = _config.ForStart();
             StartSwitch.IsChecked = _config.StartEnabled;
-            DotSwitch.IsChecked = _config.StartDot;
-            LogoSwitch.IsChecked = _config.StartLogo;
             StartDesignList.ItemsSource ??= _startTiles;
             StartDesignList.SelectedItem = _startTiles.First(t => t.Design.Id == _start.Design);
             EnabledSwitch.IsChecked = _config.Enabled;
@@ -315,8 +313,13 @@ public partial class ToastSettings : UserControl
     {
         if (!_loading && StartDesignList.SelectedItem is ToastDesignTile tile)
         {
-            _start.Design = tile.Design.Id;
-            ShowBoxOpacity();
+            // Jedes Design hat seine eigenen Werte
+            _config.SetStartLook(_start);
+            _config.PickStart(tile.Design.Id);
+            _start = _config.ForStart();
+            _loading = true;
+            ShowLook();
+            _loading = false;
             _clock.Restart();
             Changed();
         }
@@ -662,6 +665,11 @@ public partial class ToastSettings : UserControl
             ShowBoxOpacity();
         }, ShowBox);
         FillColors(TextColorList, Tr("Automatisch", "Automatic"), TextColors, _config.StartTextColor, TextColors[0], hex => _config.StartTextColor = hex, ShowBox);
+        var before = _loading;
+        _loading = true;
+        DotSwitch.IsChecked = _config.StartDot;
+        LogoSwitch.IsChecked = _config.StartLogo;
+        _loading = before;
         ShowBoxOpacity();
     }
 
@@ -1208,7 +1216,7 @@ public partial class ToastSettings : UserControl
             var scale = Math.Min(Math.Min(monitor.W * 0.88 / d.Width, monitor.H * 0.84 / d.Height), 0.72 * dpi);
             var mic = _micTiles.Contains(tile);
             var start = _startTiles.Contains(tile);
-            var config = mic ? _config.ForMic(d.Id) : start ? _config.ForStart() : _config.Clamped();
+            var config = mic ? _config.ForMic(d.Id) : start ? _config.ForStart(d.Id) : _config.Clamped();
             config.Design = d.Id;
             (config.X, config.Y, config.Margin) = (d.Edge ? 1 : 0.5, 0.5, 0);
             (config.Duration, config.Tempo, config.Opacity) = (mic ? 3.6 : start ? 3.4 : Math.Clamp(d.Gif?.Length ?? 0, 2.8, 8), 1, 100);

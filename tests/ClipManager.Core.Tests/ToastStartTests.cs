@@ -227,6 +227,63 @@ public partial class ToastEdgeTests
         Assert.Equal(0xFF112233, c.ForStart().Colors().A);
     }
 
+    /// <summary>Was man an einem Design ändert, lässt die anderen in Ruhe. Nur Platz und Monitor gelten für alle (Kev, 01.01.2027).</summary>
+    [Fact]
+    public void Start_EachDesign_HasOwnStyle()
+    {
+        var c = ToastConfig.Parse("start=1");
+        c.PickStart("recfarbe");
+        Assert.Equal(new ToastStartStyle(), c.StartStyle("recfarbe"));
+        c.StartLook = c.StartLook with { X = 0.3, Size = 150, Opacity = 60, Color = "#112233" };
+        (c.StartBoxOpacity, c.StartDot, c.StartLogo) = (30, false, false);
+        var own = c.StartStyle("recfarbe");
+
+        c = ToastConfig.Parse(c.Serialize());
+        Assert.Equal(own, c.StartStyle("recfarbe"));
+        Assert.All(ToastDesigns.Start.Where(d => d.Id != "recfarbe"), d => Assert.Equal(new ToastStartStyle(), c.StartStyle(d.Id)));
+
+        // Nur für die Kachel angesehen: ändert nichts an der Auswahl
+        Assert.Equal(100, c.ForStart("recpille").Size);
+        Assert.Equal("recfarbe", c.StartLook.Design);
+
+        c.PickStart("recpille");
+        c.StartBoxOpacity = 80;
+        c = ToastConfig.Parse(c.Serialize());
+        Assert.Equal((0.3, 100.0, true), (c.StartLook.X, c.StartLook.Size, c.StartLogo));
+        c.PickStart("recfarbe");
+        Assert.Equal(own, c.StartStyle("recfarbe"));
+        Assert.Equal(80, c.StartStyle("recpille").BoxOpacity);
+    }
+
+    /// <summary>Alte Datei, in der die Werte noch für alle galten: Sie bleiben, nur die zwei in Spielfarben fangen mit voller Deckkraft an.</summary>
+    [Theory]
+    [InlineData("recfarbe")]
+    [InlineData("recpille")]
+    public void Start_OldFile_KeepsValues_GameColorsOpaque(string chosen)
+    {
+        var c = ToastConfig.Parse($"startdesign={chosen}\nstartgroesse=130\nstartdeckkraft=70\nstartkastendeckkraft=40");
+        foreach (var d in ToastDesigns.Start)
+        {
+            var s = c.StartStyle(d.Id);
+            Assert.Equal(ToastDesigns.UsesGameColors(d.Id) ? (130.0, 100.0, -1.0) : (130, 70, 40), (s.Size, s.Opacity, s.BoxOpacity));
+        }
+
+        // Danach selbst durchsichtig gestellt: bleibt so
+        c.PickStart("recgleiten");
+        c.StartBoxOpacity = 50;
+        Assert.Equal(0.5, ToastConfig.Parse(c.Serialize()).StartBox().BoxOpacity);
+    }
+
+    [Theory]
+    [InlineData("kaputt")]
+    [InlineData("x|NaN||9999|rot|blau|-5|?|1|1")]
+    public void Start_BrokenStyle_IsHarmless(string text)
+    {
+        var c = ToastConfig.Parse("startdesign=recneon\nstartstil.recpille=" + text).ForStart("recpille");
+        Assert.Equal(("recpille", 3.4, 100.0, 1.0, 100.0, "auto"), (c.Design, c.Duration, c.Size, c.Tempo, c.Opacity, c.Color));
+        Assert.Equal(ToastBox.Default, c.StartBox());
+    }
+
     [Fact]
     public void Start_NeverSet_StartsWhereClipIs()
     {
