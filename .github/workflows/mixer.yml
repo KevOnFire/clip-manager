@@ -4,7 +4,7 @@ name: Mixer-Test
 on:
   push:
     branches: ['claude/**']
-    paths: ['src/ClippyMini/ClipSound.cs', 'src/ClippyMini/mixer-testen.ps1', 'src/ClippyRekorder/Mixer.cs', 'src/ClippyRekorder/Scene.cs', '.github/workflows/mixer.yml']
+    paths: ['src/ClippyMini/ClipSound.cs', 'src/ClippyMini/mixer-testen.ps1', 'src/ClippyRekorder/MixerEntry.cs', '.github/workflows/mixer.yml']
   workflow_dispatch:
 
 permissions:

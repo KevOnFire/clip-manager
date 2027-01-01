@@ -99,6 +99,7 @@ internal sealed class Engine
         try
         {
             ObsCore.Start(Language.ObsLocale);
+            MixerEntry.Hide();
             ObsCore.SetAudio(_settings);
             _size = VideoSize.For(_settings, Screen.SizeOf(_settings.Monitor), EncoderChoice.IsH264(_settings.Encoder));
             ObsCore.SetVideo(_size, _settings, IdleFps, 1);
@@ -453,6 +454,10 @@ internal sealed class Engine
         _lastTick = now;
         _ticks++;
         VstGuard.Settle();
+        if (_ticks % 5 == 0)
+        {
+            MixerEntry.Hide();
+        }
 
         if (_trimAt > 0 && now > _trimAt)
         {

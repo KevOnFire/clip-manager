@@ -30,7 +30,12 @@ public static class Mixer
     interface IMMDeviceCollection { void GetCount(out int count); void Item(int index, out IMMDevice device); }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IMMDevice { void Activate(ref Guid iid, int context, IntPtr param, [MarshalAs(UnmanagedType.IUnknown)] out object result); }
+    interface IMMDevice
+    {
+        void Activate(ref Guid iid, int context, IntPtr param, [MarshalAs(UnmanagedType.IUnknown)] out object result);
+        void OpenPropertyStore(int access, out IntPtr store);
+        void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    }
 
     [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioSessionManager2 { void A(); void B(); void GetSessionEnumerator(out IAudioSessionEnumerator sessions); }
@@ -56,9 +61,9 @@ public static class Mixer
         [PreserveSig] int IsSystemSoundsSession();
     }
 
-    public class Entry { public string Flow, State, Program, Name; public int Process; public bool System; public Guid Group; }
+    public class Entry { public string Device, Flow, State, Program, Name; public int Process; public bool System; public Guid Group; }
 
-    public static List<Entry> List()
+    public static List<Entry> List(string regroup = "")
     {
         var found = new List<Entry>();
         var devices = (IMMDeviceEnumerator)new DeviceEnumerator();
@@ -69,6 +74,7 @@ public static class Mixer
             for (var i = 0; i < count; i++)
             {
                 all.Item(i, out var device);
+                device.GetId(out var deviceId);
                 var iid = typeof(IAudioSessionManager2).GUID;
                 device.Activate(ref iid, 23, IntPtr.Zero, out var manager);
                 ((IAudioSessionManager2)manager).GetSessionEnumerator(out var sessions);
@@ -82,8 +88,15 @@ public static class Mixer
                     session.GetProcessId(out var process);
                     var program = "?";
                     try { program = System.Diagnostics.Process.GetProcessById(process).ProcessName; } catch { }
+                    if (regroup.Length > 0 && Array.IndexOf(regroup.Split(','), program) >= 0)
+                    {
+                        group = new Guid("6a1b0c52-9c0e-4f0e-8a57-3c1d2f7b9e10");
+                        session.SetGroupingParam(ref group, IntPtr.Zero);
+                    }
+
                     found.Add(new Entry
                     {
+                        Device = deviceId.Substring(deviceId.Length - 7, 6),
                         Flow = flow == 0 ? "Ausgabe" : "Aufnahme", State = state == 0 ? "ruht" : state == 1 ? "aktiv" : "vorbei",
                         Program = program, Name = name, Process = process, System = session.IsSystemSoundsSession() == 0, Group = group,
                     });
@@ -114,7 +127,18 @@ function Stand([string] $was) {
 }
 function Zeige([string] $wann) {
     Notiz "== $wann"
-    foreach ($e in [Mixer]::List()) { Notiz "       $($e.Flow) $($e.State) $($e.Program) ($($e.Process)) Name='$($e.Name)' System=$($e.System) Gruppe=$($e.Group)" }
+    foreach ($e in [Mixer]::List()) { Notiz "       $($e.Flow) $($e.Device) $($e.State) $($e.Program) ($($e.Process)) Name='$($e.Name)' System=$($e.System) Gruppe=$($e.Group)" }
+}
+# Was in den Fenstern von Windows wirklich steht
+function Fenster([string] $wann) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    Start-Process sndvol.exe; Start-Process 'ms-settings:apps-volume'; Start-Sleep 8
+    foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) {
+        if ($w.Current.Name -notmatch 'Volume Mixer|Settings|Lautst') { continue }
+        $namen = $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique
+        Notiz "== $wann, Fenster '$($w.Current.Name)': $($namen -join ' | ')"
+    }
+    Stop-Process -Name sndvol, SystemSettings -Force -ErrorAction SilentlyContinue
 }
 function Foto([string] $name) { & "$ff/ffmpeg.exe" -v error -y -f gdigrab -i desktop -frames:v 1 "$Out/$name.png" }
 function Einstellungen([object[]] $mehr = @()) {
@@ -170,17 +194,34 @@ Zeige '10 s nach dem Clip'
 $clippy = Start-Process "$Programm/ClipManager.exe" -PassThru
 Start-Sleep 15
 Zeige 'Clippy offen'
-Start-Process sndvol.exe; Start-Sleep 4; Foto 'mixer-alt'
-Start-Process 'ms-settings:apps-volume'; Start-Sleep 8; Foto 'mixer-neu'
+Fenster 'Clippy offen'
+[void] [Mixer]::List('spiel,Discord')
+Zeige 'Spiel und Discord in derselben Gruppe'
+Fenster 'Spiel und Discord in derselben Gruppe'
 Stop-Process -Id $clippy.Id -Force
 Beenden
 Zeige 'Aufnahme beendet'
 
 Einstellungen @(@{ key = 'pc'; name = 'Lautsprecher'; obsId = 'wasapi_output_capture'; settings = @{ device_id = 'default' }; mixers = 1 })
 Start-Process "$Programm/ClippyMini.exe"
-Start-Sleep 15
+Start-Sleep 12
 Zeige 'Aufnahme mit „Lautsprecher“ als Quelle'
 Beenden
+
+# Discord auf einem anderen Gerät als dem Standard
+Stop-Process -Id $discord.Id -Force
+$geraete = @(Get-PnpDevice -Class AudioEndpoint -Status OK | ForEach-Object FriendlyName)
+Notiz "Geräte: $($geraete -join ' | ')"
+foreach ($name in $geraete) {
+    $env:SDL_AUDIO_DEVICE_NAME = $name
+    $discord = Start-Process "$Out/Steam/steamapps/common/Discord/Discord.exe" -PassThru -ArgumentList $ton
+    Start-Sleep 2
+    Start-Process "$Programm/ClippyMini.exe"
+    Start-Sleep 8
+    Zeige "Discord auf $name"
+    Beenden
+    Stop-Process -Id $discord.Id -Force -ErrorAction SilentlyContinue
+}
 Stop-Process -Id $spiel.Id, $discord.Id -Force -ErrorAction SilentlyContinue
 Copy-Item "$env:LOCALAPPDATA/ClipManager/aufnahme/protokoll*.txt" $Out -ErrorAction SilentlyContinue
 exit $fehler
