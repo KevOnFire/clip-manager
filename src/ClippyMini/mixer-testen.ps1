@@ -64,9 +64,11 @@ public static class Mixer
     [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ISimpleAudioVolume { void Set(float level, IntPtr context); void Get(out float level); void SetMute(int mute, IntPtr context); void GetMute(out int mute); }
 
-    public class Entry { public float Volume; public string Device, Flow, State, Program, Name; public int Process; public bool System; public Guid Group; }
+    public class Entry { public float Volume; public bool Muted; public string Device, Flow, State, Program, Name; public int Process; public bool System; public Guid Group; }
 
     static float Level(object session) { ((ISimpleAudioVolume)session).Get(out var level); return level; }
+
+    static bool IsMuted(object session) { ((ISimpleAudioVolume)session).GetMute(out var mute); return mute != 0; }
 
     public static void Mute(int process, bool mute) { Wanted = process; WantedMute = mute ? 1 : 0; List(); Wanted = 0; }
 
@@ -100,7 +102,7 @@ public static class Mixer
                     if (Wanted != 0 && process == Wanted) ((ISimpleAudioVolume)session).SetMute(WantedMute, IntPtr.Zero);
                     found.Add(new Entry
                     {
-                        Volume = Level(session), Device = deviceId.Substring(deviceId.Length - 7, 6),
+                        Volume = Level(session), Muted = IsMuted(session), Device = deviceId.Substring(deviceId.Length - 7, 6),
                         Flow = flow == 0 ? "Ausgabe" : "Aufnahme", State = state == 0 ? "ruht" : state == 1 ? "aktiv" : "vorbei",
                         Program = program, Name = name, Process = process, System = session.IsSystemSoundsSession() == 0, Group = group,
                     });
@@ -131,7 +133,7 @@ function Stand([string] $was) {
 }
 function Zeige([string] $wann) {
     Notiz "== $wann"
-    foreach ($e in [Mixer]::List()) { Notiz "       $($e.Flow) $($e.Device) $($e.State) $($e.Program) ($($e.Process)) Name='$($e.Name)' System=$($e.System) Laut=$($e.Volume)" }
+    foreach ($e in [Mixer]::List()) { Notiz "       $($e.Flow) $($e.Device) $($e.State) $($e.Program) ($($e.Process)) Name='$($e.Name)' System=$($e.System) Laut=$($e.Volume) Stumm=$($e.Muted)" }
 }
 # Was von Clippy wirklich in den beiden Mixern von Windows steht
 function Eintraege {
@@ -209,10 +211,17 @@ Pruefe ($da.Count -eq 0) "Nichts von Clippy in den Mixern, solange Clippy selbst
 Pruefe ([bool]([Mixer]::List() | Where-Object { $_.Program -eq 'ClippyRekorder' -and $_.Flow -eq 'Aufnahme' -and $_.State -eq 'aktiv' })) 'Das Mikro wird dabei aufgenommen'
 Stop-Process -Id $clippy.Id -Force
 
-# Wer die Aufnahme im Mixer stumm gestellt hat, muss den Regler wiederfinden
-[Mixer]::Mute((Get-Process ClippyRekorder).Id, $true)
-Start-Sleep 2
+# Wer die Aufnahme früher im Mixer stumm gestellt hat (da stand sie noch drin), muss den Regler wiederfinden
 Beenden
+$env:CLIPPY_TEST_MIXER = '1'
+Start-Process "$Programm/ClippyMini.exe"
+Start-Sleep 10
+[Mixer]::Mute((Get-Process ClippyRekorder).Id, $true)
+Zeige 'Wie früher, stumm gestellt'
+$da = Eintraege
+Pruefe ($da -contains 'Settings: Clippy Aufnahme' -and $da -contains 'Volume: Clippy Aufnahme') "Gegenprobe: ohne Verstecken steht sie in beiden ($($da -join ', '))"
+Beenden
+$env:CLIPPY_TEST_MIXER = ''
 Start-Process "$Programm/ClippyMini.exe"
 Start-Sleep 10
 Zeige 'Vorher stumm gestellt'

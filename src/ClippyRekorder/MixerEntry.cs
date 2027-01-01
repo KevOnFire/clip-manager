@@ -25,7 +25,8 @@ internal static unsafe partial class MixerEntry
     /// <summary>Vor dem Anlegen der Tonquellen und ab und zu, falls der Lautsprecher gewechselt hat.</summary>
     public static void Hide(IReadOnlyList<AudioSource> sources)
     {
-        if (!OperatingSystem.IsWindows())
+        // Der Test braucht auch die Aufnahme, wie sie vorher war
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("CLIPPY_TEST_MIXER") == "1")
         {
             return;
         }
