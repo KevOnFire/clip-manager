@@ -12,7 +12,7 @@ namespace ClippyMini;
 /// „Mikro ist still“) und zeigt dann kurz die Einblendung. Nimmt Clippy ohne OBS auf, startet es die Aufnahme (<see cref="Recorder"/>). Dazwischen schläft es (0 % CPU, nur nach der eigenen Aufnahme schaut
 /// es alle 30 Sekunden), alles fürs Zeichnen wird erst dann geladen
 /// und danach wieder weggeworfen.
-/// Aufruf: ohne alles = starten, <c>--beenden</c> = das laufende beenden (Update, Installer), <c>--einmal</c> = nur für einen
+/// Aufruf: ohne alles = starten, <c>--ton</c> = nur den Clip-Ton spielen (siehe <see cref="ClipSound"/>), <c>--beenden</c> = das laufende beenden (Update, Installer), <c>--einmal</c> = nur für einen
 /// Test aus den Einstellungen, danach geht es wieder zu (Einblendung ist noch ausgeschaltet).
 /// </summary>
 internal static unsafe class Program

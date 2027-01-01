@@ -128,7 +128,12 @@ internal static unsafe partial class MixerEntry
                 client, 0, DisplayHide, 1_000_000, 0, format, 0));
             if (!IsUntouched(client))
             {
+                // Windows vergisst „versteckt“ erst, wenn der Eintrag ganz weg ist
                 Left.Add(id);
+                Log.Write("Im Lautstärkemixer leiser oder stumm gestellt, der Eintrag bleibt deshalb sichtbar");
+                Release(client);
+                client = 0;
+                Thread.Sleep(1000);
                 return;
             }
 
