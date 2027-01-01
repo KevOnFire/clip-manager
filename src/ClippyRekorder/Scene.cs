@@ -50,6 +50,11 @@ internal sealed class Scene : IDisposable
     private readonly Peek _probePeek = new();
     private const long ProbeFor = 6000;
 
+    /// <summary>Spielaufnahme hinter dem Bildschirm, siehe <see cref="DirectGuard"/>. 0 = wird nicht gebraucht.</summary>
+    private nint _direct, _directItem;
+    private readonly DirectGuard _directGuard = new();
+    private readonly Peek _directPeek = new();
+
     public Scene(Settings settings, VideoSize size)
     {
         _size = size;
@@ -194,6 +199,8 @@ internal sealed class Scene : IDisposable
         _gameGuard.Forget();
         _gamePeek.Forget();
         DropGameWindow();
+        _directGuard.Forget();
+        DropDirect();
         if (Game != 0)
         {
             Update(Game, GameOptions(settings));
@@ -208,18 +215,17 @@ internal sealed class Scene : IDisposable
     private static string Encode(string text) => text.Replace("#", "#22").Replace(":", "#3A");
 
     /// <summary>Hat OBS gerade wirklich das Bild vom Spiel?</summary>
-    public bool IsGameHooked
-    {
-        get
-        {
-            var hooked = false;
-            if (Game != 0)
-            {
-                Obs.Call(Obs.obs_source_get_proc_handler(Game), "get_hooked", (ref Obs.CallData data) => hooked = Obs.AnswerBool(ref data, "hooked"));
-            }
+    public bool IsGameHooked => IsHooked(Game);
 
-            return hooked;
+    private static bool IsHooked(nint source)
+    {
+        var hooked = false;
+        if (source != 0)
+        {
+            Obs.Call(Obs.obs_source_get_proc_handler(source), "get_hooked", (ref Obs.CallData data) => hooked = Obs.AnswerBool(ref data, "hooked"));
         }
+
+        return hooked;
     }
 
     /// <summary>
@@ -231,6 +237,15 @@ internal sealed class Scene : IDisposable
         if (Game != 0 && _window.Length > 0 && OperatingSystem.IsWindows())
         {
             CheckGame(settings, now);
+        }
+
+        var direct = Game == 0 && _monitorGuard is not null && OperatingSystem.IsWindows() && FillsScreen();
+        if (_direct != 0 && CheckDirect(direct, now))
+        {
+            _monitorGuard!.Forget();
+            _monitorPeek.Forget();
+            DropProbe();
+            return;
         }
 
         if (_monitorGuard is null || !_monitorShown || !recording)
@@ -249,6 +264,13 @@ internal sealed class Scene : IDisposable
         }
 
         var black = _monitorPeek.IsBlack(_monitor);
+        if (direct && _directGuard.Start(black, _monitorGuard.Method == MonitorGuard.Wgc))
+        {
+            Log.Write("Im Vollbild kommt das Bild direkt vom Spiel, sonst fehlt dort der Mauszeiger");
+            StartDirect(settings);
+            return;
+        }
+
         var tried = _monitorGuard.IsTrying;
         var restart = _monitorGuard.Look(black, now, black == true && ScreenLook.ShowsMonitor(Text(_monitorOptions["monitor_id"])));
         s_dxgiWorks |= _monitorGuard.DxgiWorks;
@@ -268,6 +290,64 @@ internal sealed class Scene : IDisposable
         }
 
         Probe(now);
+    }
+
+    /// <summary>Ein Spiel, das <see cref="DirectGuard"/> braucht, füllt gerade den Monitor, der aufgenommen wird.</summary>
+    private bool FillsScreen()
+    {
+        if (_game is not { } game || !DirectGuard.Fits(game.WindowClass, game.Exe))
+        {
+            return false;
+        }
+
+        _gameSeen = GameFinder.VisibleWindow(game, _gameSeen);
+        var (all, content) = (Screen.AreaOf(Text(_monitorOptions["monitor_id"])), Screen.ContentOf(_gameSeen));
+        return _gameSeen != 0 && content.Width > 0 && Math.Abs(all.Left - content.Left) <= 2 && Math.Abs(all.Top - content.Top) <= 2
+            && Math.Abs(all.Right - content.Right) <= 2 && Math.Abs(all.Bottom - content.Bottom) <= 2;
+    }
+
+    private void StartDirect(Settings settings)
+    {
+        var options = GameOptions(settings);
+        options["capture_audio"] = false; // Der Ton kommt schon vom Programm, siehe RenewSound
+        options["capture_cursor"] = _monitorOptions["capture_cursor"]?.DeepClone() ?? true;
+        _direct = Create(Platform.GameCapture, Tr("Spiel", "Game"), options);
+        Obs.obs_source_set_audio_mixers(_direct, 0);
+        _directItem = Add(_direct, _size);
+        Obs.obs_sceneitem_set_order_position(_directItem, 0);
+    }
+
+    /// <returns>Das Bild kommt vom Spiel oder gleich, um den Bildschirm muss sich gerade niemand kümmern.</returns>
+    private bool CheckDirect(bool front, long now)
+    {
+        var covered = _directGuard.Covers;
+        var hooked = IsHooked(_direct);
+        var black = front && hooked ? _directPeek.IsBlack(_direct) : null;
+        if (!_directGuard.Look(front, hooked, black, black == true && SeesGame(), now))
+        {
+            Log.Write("Direkt vom Spiel kommt kein Bild, also doch der Bildschirm");
+            DropDirect();
+            return false;
+        }
+
+        if (_directGuard.Covers && !covered)
+        {
+            Log.Write("Das Bild kommt jetzt direkt vom Spiel");
+        }
+
+        return front;
+    }
+
+    private void DropDirect()
+    {
+        if (_direct != 0)
+        {
+            _directPeek.Forget();
+            Obs.obs_sceneitem_remove(_directItem);
+            Obs.obs_source_release(_direct);
+            (_direct, _directItem) = (0, 0);
+            WaitUntilGone();
+        }
     }
 
     /// <summary>
@@ -298,6 +378,11 @@ internal sealed class Scene : IDisposable
             Obs.obs_sceneitem_remove(_monitorItem);
             Obs.obs_source_release(_monitor);
             (_monitor, _monitorItem, _probe, _probeItem) = (_probe, _probeItem, 0, 0);
+            if (_directItem != 0)
+            {
+                Obs.obs_sceneitem_set_order_position(_directItem, 0); // Der neue Bildschirm lag bis eben ganz hinten
+            }
+
             _monitorOptions["method"] = MonitorGuard.Dxgi;
             _monitorGuard!.Probed(true, now);
             _monitorPeek.Forget();
@@ -487,6 +572,7 @@ internal sealed class Scene : IDisposable
     /// <summary>Ist das Spiel im Bild, muss der Bildschirm darunter nicht auch noch aufgenommen werden.</summary>
     public void ShowMonitor(bool show)
     {
+        show &= !_directGuard.Covers;
         if (_monitorItem != 0 && _monitorShown != show)
         {
             _monitorShown = show;
@@ -517,6 +603,8 @@ internal sealed class Scene : IDisposable
         Obs.obs_set_output_source(0, 0);
         DropGameWindow();
         DropProbe();
+        DropDirect();
+        _directPeek.Dispose();
         _probePeek.Dispose();
         _monitorPeek.Dispose();
         _gamePeek.Dispose();

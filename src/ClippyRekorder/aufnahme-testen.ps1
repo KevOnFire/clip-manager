@@ -333,6 +333,22 @@ $datei = Get-ChildItem $clips -Filter 'Mein Testspiel*.mp4' | Sort-Object LastWr
 if ($datei) { PruefeClip $datei 'Bildschirm mit Spiel' 8 }
 $spiel.Kill()
 Start-Sleep 2
+# Minecraft im Vollbild ist über DXGI schwarz, und über Windows Graphics Capture fehlt dort der Mauszeiger (Kev 01.01.2027).
+# Nachgestellt: "javaw.exe" füllt den Bildschirm, ist erst schwarz und dann bunt. Den Mauszeiger selbst zeigt nur ein echter PC
+Copy-Item $ff "$Out/java" -Recurse
+Rename-Item "$Out/java/ffplay.exe" javaw.exe
+$java = Start-Process "$Out/java/javaw.exe" -PassThru -ArgumentList '-fs -an -f lavfi -i "color=black:size=1280x720:rate=60:duration=14[a];testsrc2=size=1280x720:rate=60[b];[a][b]concat"'
+Start-Sleep 2; NachVorne $java
+Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Das Bild kommt jetzt direkt vom Spiel' } 20) 'Minecraft im Vollbild: Das Bild kommt direkt vom Spiel'
+Start-Sleep 22
+$vorher = @(Get-ChildItem $clips -Filter '*.mp4').Count
+[void] (Frage @{ cmd = 'clip' })
+[void] (Warte { @(Get-ChildItem $clips -Filter '*.mp4').Count -gt $vorher } 15); Start-Sleep 1
+$datei = Get-ChildItem $clips -Filter '*.mp4' | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($datei) { PruefeClip $datei 'Minecraft im Vollbild' 8; Remove-Item $datei }
+Pruefe ((Get-Content $protokoll -Raw) -notmatch 'Versuch mit Windows Graphics Capture') 'Und zwar ohne Windows Graphics Capture'
+$java.Kill()
+Start-Sleep 3
 $schwarz = Start-Process "$Out/browser/firefox.exe" -PassThru -ArgumentList '-fs -an -f lavfi -i color=black:size=1280x720:rate=30'
 Pruefe (Warte { (Get-Content $protokoll -Raw) -match 'Der Bildschirm ist schwarz, Versuch mit Windows Graphics Capture' } 45) 'Schwarzer Bildschirm wird bemerkt'
 $schwarz.Kill()

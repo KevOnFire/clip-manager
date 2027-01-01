@@ -195,3 +195,83 @@ internal sealed class GameGuard
         return true;
     }
 }
+
+/// <summary>
+/// Spiele wie Minecraft (<see cref="Fits"/>) sieht DXGI im Vollbild nur schwarz, und mit Windows Graphics Capture verschwindet dort der
+/// echte Mauszeiger (Kev, 01.01.2027, bei OBS seit Jahren bekannt). Solange so ein Spiel den Bildschirm füllt, kommt das Bild deshalb
+/// direkt vom Spiel. Die Spielaufnahme liegt dafür hinter dem Bildschirm, der nur ausgeblendet wird: So bleibt sie auch beim Raustabben dran.
+/// </summary>
+internal sealed class DirectGuard
+{
+    /// <summary>Länger soll das Bild nicht fehlen. Die Spielaufnahme hängt sonst nach ein bis zwei Sekunden am Spiel.</summary>
+    public const long HookWithin = 6000;
+
+    private readonly Blackout _black = new(long.MaxValue);
+    private long _waitSince = -1;
+    private bool _failed;
+
+    /// <summary>Die Spielaufnahme wird gebraucht.</summary>
+    public bool IsActive { get; private set; }
+
+    /// <summary>Ihr Bild ist dran, der Bildschirm davor kann weg.</summary>
+    public bool Covers { get; private set; }
+
+    /// <summary>
+    /// Bewusst nur diese: In andere Spiele soll beim ganzen Bildschirm nichts hinein (Anti-Cheat). GLFW und LWJGL sind die Fenster von
+    /// Minecraft und anderen Spielen mit OpenGL.
+    /// </summary>
+    public static bool Fits(string windowClass, string exe) => windowClass.StartsWith("GLFW", StringComparison.Ordinal)
+        || windowClass.StartsWith("LWJGL", StringComparison.Ordinal) || exe.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase)
+        || exe.Equals("java.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Anderes Spiel oder keins mehr.</summary>
+    public void Forget()
+    {
+        _black.Reset();
+        (_waitSince, _failed, IsActive, Covers) = (-1, false, false, false);
+    }
+
+    /// <summary>Das Spiel füllt den Bildschirm. Reicht dessen Aufnahme nicht?</summary>
+    /// <param name="black">Sie ist schwarz.</param>
+    /// <param name="wgc">Sie läuft über WGC, also ohne Mauszeiger im Spiel.</param>
+    /// <returns>Die Spielaufnahme jetzt anlegen.</returns>
+    public bool Start(bool? black, bool wgc)
+    {
+        if (IsActive || _failed || black != true && !wgc)
+        {
+            return false;
+        }
+
+        return IsActive = true;
+    }
+
+    /// <summary>Etwa jede Sekunde, solange <see cref="IsActive"/>.</summary>
+    /// <param name="front">Das Spiel füllt gerade den Bildschirm.</param>
+    /// <param name="hooked">Die Spielaufnahme hängt am Spiel.</param>
+    /// <param name="black">Ihr Bild ist schwarz, null = weiß man gerade nicht.</param>
+    /// <param name="seen">Auf dem echten Bildschirm ist etwas zu sehen. Zählt nur, wenn es schwarz ist.</param>
+    /// <returns>false = es klappt bei diesem Spiel nicht, die Spielaufnahme kann wieder weg.</returns>
+    public bool Look(bool front, bool hooked, bool? black, bool seen, long now)
+    {
+        Covers = front && hooked;
+        if (!front)
+        {
+            _black.Reset();
+            _waitSince = -1;
+            return true;
+        }
+
+        _waitSince = hooked ? -1 : _waitSince < 0 ? now : _waitSince;
+        if (black == false)
+        {
+            _black.Reset();
+        }
+
+        if (_waitSince >= 0 && now - _waitSince >= HookWithin || hooked && black == true && _black.Look(seen, now))
+        {
+            (_failed, IsActive, Covers) = (true, false, false);
+        }
+
+        return IsActive;
+    }
+}
