@@ -165,4 +165,56 @@ public class PictureGuardTests
         Assert.False(guard.Look(true, false, 31000));
         Assert.False(guard.UsesWindow);
     }
+
+    [Theory]
+    [InlineData("GLFW30", "javaw.exe", true)]
+    [InlineData("LWJGL", "Minecraft.exe", true)]
+    [InlineData("SDL_app", "javaw.exe", true)]
+    [InlineData("UnrealWindow", "VALORANT-Win64-Shipping.exe", false)]
+    public void Direct_OnlyForGamesLikeMinecraft(string windowClass, string exe, bool expected) =>
+        Assert.Equal(expected, DirectGuard.Fits(windowClass, exe));
+
+    [Fact]
+    public void Direct_CoversTheScreenOnlyWhileTheGameFillsIt()
+    {
+        var guard = new DirectGuard();
+        Assert.False(guard.Start(null, wgc: false));
+        Assert.False(guard.Start(false, wgc: false));
+        Assert.True(guard.Start(true, wgc: false));
+        Assert.False(guard.Start(true, wgc: false));
+        Assert.True(guard.Look(true, hooked: false, null, seen: false, 1000));
+        Assert.False(guard.Covers);
+        Assert.True(guard.Look(true, hooked: true, false, seen: false, 2000));
+        Assert.True(guard.Covers);
+
+        // Rausgetabbt, auch lange: der Bildschirm ist wieder dran, die Spielaufnahme bleibt bereit
+        Assert.True(guard.Look(false, hooked: false, null, seen: false, 3000));
+        Assert.False(guard.Covers);
+        Assert.True(guard.Look(false, hooked: false, null, seen: false, 90000));
+        Assert.True(guard.Look(true, hooked: false, null, seen: false, 91000));
+        Assert.True(guard.Look(true, hooked: true, false, seen: false, 92000));
+        Assert.True(guard.Covers);
+    }
+
+    [Fact]
+    public void Direct_ReplacesWgcEvenWithAPicture() => Assert.True(new DirectGuard().Start(false, wgc: true));
+
+    [Fact]
+    public void Direct_GivesUpUntilTheNextGame()
+    {
+        var guard = new DirectGuard();
+        guard.Start(true, wgc: false);
+        Assert.True(guard.Look(true, hooked: false, null, seen: false, 0));
+        Assert.False(guard.Look(true, hooked: false, null, seen: false, DirectGuard.HookWithin));
+        Assert.False(guard.Covers);
+        Assert.False(guard.Start(true, wgc: true));
+        guard.Forget();
+        Assert.True(guard.Start(true, wgc: false));
+
+        // Ladebildschirm: wirklich schwarz. Erst wenn auf dem Bildschirm etwas zu sehen ist, liegt es an der Spielaufnahme
+        Assert.True(guard.Look(true, hooked: true, true, seen: false, 1000));
+        Assert.True(guard.Look(true, hooked: true, true, seen: false, 60000));
+        Assert.True(guard.Look(true, hooked: true, true, seen: true, 61000));
+        Assert.False(guard.Look(true, hooked: true, true, seen: true, 65000));
+    }
 }
