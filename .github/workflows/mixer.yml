@@ -1,0 +1,63 @@
+# Was von Clippy im Lautstärkemixer von Windows steht. Die Server von GitHub haben keine Tongeräte, deshalb kommt hier ein gedachter Lautsprecher dazu.
+name: Mixer-Test
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['src/ClippyMini/ClipSound.cs', 'src/ClippyMini/mixer-testen.ps1', 'src/ClippyRekorder/Mixer.cs', 'src/ClippyRekorder/Scene.cs', '.github/workflows/mixer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mixer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      OBS_ZIP_ORDNER: ${{ github.workspace }}/obs-zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: obs-zip
+          key: obs-${{ hashFiles('src/ClippyRekorder/obs-kern-holen.ps1') }}
+          restore-keys: obs-
+
+      # v1.0.6: installiert VB-CABLE (Prüfsumme steht dort im Skript)
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Bauen
+        shell: pwsh
+        run: |
+          foreach ($p in 'ClippyMini', 'ClippyRekorder') {
+            dotnet publish "src/$p/$p.csproj" -c Release -o ($p -eq 'ClippyMini' ? 'publish' : 'publish/rekorder')
+            if ($LASTEXITCODE -ne 0) { throw "$p konnte nicht gebaut werden" }
+          }
+          dotnet publish src/ClipManager/ClipManager.csproj -c Release -r win-x64 --self-contained true -o publish
+          if ($LASTEXITCODE -ne 0) { throw 'ClipManager konnte nicht gebaut werden' }
+          ./src/ClippyRekorder/obs-kern-holen.ps1 -Ziel publish/rekorder
+          $bin = ./.github/ffmpeg-holen.ps1 -Ziel ffmpeg-tmp
+          New-Item -ItemType Directory publish/ffmpeg | Out-Null
+          Copy-Item "$bin/*" publish/ffmpeg
+
+      - name: Mixer testen
+        shell: pwsh
+        timeout-minutes: 10
+        run: pwsh -File src/ClippyMini/mixer-testen.ps1 -Programm publish -Out mixer-test
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mixer-Test
+          path: |
+            mixer-test/*.txt
+            mixer-test/*.png
+          retention-days: 7
