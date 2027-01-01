@@ -229,6 +229,6 @@ $da = Eintraege
 Pruefe ($da -contains 'Settings: Clippy Aufnahme') "Stumm gestellt: Eintrag bleibt ($($da -join ', '))"
 Beenden
 Stop-Process -Id $spiel.Id, $discord.Id -Force -ErrorAction SilentlyContinue
-Get-Content "$env:LOCALAPPDATA/ClipManager/aufnahme/protokoll.txt" -Tail 40 | Write-Host
+Get-Content "$env:LOCALAPPDATA/ClipManager/aufnahme/protokoll.txt" | Select-String 'Lautstärkemixer|WASAPI' | Write-Host
 Copy-Item "$env:LOCALAPPDATA/ClipManager/aufnahme/protokoll*.txt" $Out -ErrorAction SilentlyContinue
 exit $fehler

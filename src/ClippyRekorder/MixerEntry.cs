@@ -126,7 +126,15 @@ internal static unsafe partial class MixerEntry
             Check(((delegate* unmanaged<nint, nint*, int>)Method(client, 8))(client, &format));
             Check(((delegate* unmanaged<nint, int, uint, long, long, nint, nint, int>)Method(client, 3))(
                 client, 0, DisplayHide, 1_000_000, 0, format, 0));
-            if (!IsUntouched(client))
+            // Den gemerkten Regler setzt Windows manchmal erst kurz danach
+            var untouched = IsUntouched(client);
+            for (var i = 0; i < 5 && untouched; i++)
+            {
+                Thread.Sleep(100);
+                untouched = IsUntouched(client);
+            }
+
+            if (!untouched)
             {
                 // Windows vergisst „versteckt“ erst, wenn der Eintrag ganz weg ist
                 Left.Add(id);
