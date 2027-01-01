@@ -12,7 +12,7 @@ namespace ClippyMini;
 /// „Mikro ist still“) und zeigt dann kurz die Einblendung. Nimmt Clippy ohne OBS auf, startet es die Aufnahme (<see cref="Recorder"/>). Dazwischen schläft es (0 % CPU, nur nach der eigenen Aufnahme schaut
 /// es alle 30 Sekunden), alles fürs Zeichnen wird erst dann geladen
 /// und danach wieder weggeworfen.
-/// Aufruf: ohne alles = starten, <c>--beenden</c> = das laufende beenden (Update, Installer), <c>--einmal</c> = nur für einen
+/// Aufruf: ohne alles = starten, <c>--ton</c> = nur den Clip-Ton spielen (siehe <see cref="ClipSound"/>), <c>--beenden</c> = das laufende beenden (Update, Installer), <c>--einmal</c> = nur für einen
 /// Test aus den Einstellungen, danach geht es wieder zu (Einblendung ist noch ausgeschaltet).
 /// </summary>
 internal static unsafe class Program
@@ -46,7 +46,7 @@ internal static unsafe class Program
     private static long _lastClip, _lastStart;
     private static string _lastGame = "";
     private static ToastGraphics? _graphics;
-    private static ToastImage? _wolf, _shot;
+    private static ToastImage? _wolf, _shot, _logo;
     private static ClipPicture? _picture;
 
     /// <summary>Angekommen, aber noch nicht dran. Clip und Mikro können sich gleichzeitig melden.</summary>
@@ -61,7 +61,13 @@ internal static unsafe class Program
     {
         try
         {
-            Translation.Use(ToastConfig.Load(ToastConfig.DefaultPath).Language);
+            var config = ToastConfig.Load(ToastConfig.DefaultPath);
+            if (args.Contains("--ton"))
+            {
+                return ClipSound.Play(config);
+            }
+
+            Translation.Use(config.Language);
             return args.Contains("--beenden") ? StopRunning() : Run(args.Contains("--einmal"));
         }
         catch (Exception ex)
@@ -164,6 +170,7 @@ internal static unsafe class Program
             Recorder.Stop();
         }
 
+        ClipSound.Stop();
         TrayMenu.Current?.Dispose();
         Next.Clear();
         _nextStart = null;
@@ -295,7 +302,7 @@ internal static unsafe class Program
             _lastClip = now;
             if (!twice && signal.FromRecorder)
             {
-                ClipSound.Play(config.ClipSound, config.ClipSoundVolume);
+                ClipSound.Start(config);
             }
 
             if (twice || config.Paused || !config.Enabled)
@@ -317,7 +324,7 @@ internal static unsafe class Program
     }
 
     /// <summary>Einblendung starten. Eine laufende und das Mikro-Symbol machen Platz, sie sitzen an derselben Stelle.</summary>
-    private static void Play(ToastConfig config, string sub, string title, string clip = "")
+    private static void Play(ToastConfig config, string sub, string title, string clip = "", bool start = false, bool sample = false)
     {
         EndToast(trim: false);
         HideSymbol();
@@ -327,6 +334,13 @@ internal static unsafe class Program
             _wolf = LoadWolf();
             var (a, b) = config.Colors();
             var scene = new ToastScene(a, b, config.DisplayText, sub, _wolf, null, "", 0, 0);
+            if (start && (config.StartLogo || ToastDesigns.UsesGameColors(config.Design)))
+            {
+                _logo = GameLogo.Load(sub, title);
+                // Beim Test soll man auch ohne bekanntes Icon sehen, wo es sitzt
+                scene = scene with { Logo = _logo ?? (sample ? _wolf : null) };
+            }
+
             foreach (var monitor in Monitors.Pick(config.Monitor, title))
             {
                 Popups.Add(new Popup(config, monitor, scene));
@@ -374,7 +388,7 @@ internal static unsafe class Program
         }
 
         Next.Clear();
-        Play(config.ForStart(), signal.Game.Length > 0 ? signal.Game : Tr("Dein Spiel", "Your game"), signal.Title);
+        Play(config.ForStart(), signal.Game.Length > 0 ? signal.Game : Tr("Dein Spiel", "Your game"), signal.Title, start: true, sample: test);
     }
 
     // ---------- Eigene Aufnahme ----------
@@ -647,6 +661,8 @@ internal static unsafe class Program
         _shot = null;
         _wolf?.Dispose();
         _wolf = null;
+        _logo?.Dispose();
+        _logo = null;
         _graphics.Dispose();
         _graphics = null;
         if (trim)
@@ -663,7 +679,7 @@ internal static unsafe class Program
                 var config = ToastConfig.Load(ToastConfig.DefaultPath);
                 if (config.StartEnabled && !config.Paused)
                 {
-                    Play(config.ForStart(), start.Game, start.Title);
+                    Play(config.ForStart(), start.Game, start.Title, start: true);
                     return;
                 }
             }

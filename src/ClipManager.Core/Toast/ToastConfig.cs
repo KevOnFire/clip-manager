@@ -8,6 +8,25 @@ public sealed record ToastLook(string Design, double X, double Y, double Margin,
     double Duration, double Size, double Tempo, double Opacity, string Color);
 
 /// <summary>
+/// Was sich jedes Design von „Recording: Spiel“ für sich merkt (Kev, 01.01.2027). Platz, Monitor und das Wort davor gelten für alle.
+/// </summary>
+public sealed record ToastStartStyle(double Duration = 3.4, double Size = 100, double Tempo = 1, double Opacity = 100,
+    string Color = ToastConfig.AutoColor, string BoxColor = ToastConfig.AutoColor, double BoxOpacity = -1,
+    string TextColor = ToastConfig.AutoColor, bool Dot = true, bool Logo = true)
+{
+    public string Write() => string.Create(CultureInfo.InvariantCulture,
+        $"{Duration:0.####}|{Size:0.####}|{Tempo:0.####}|{Opacity:0.####}|{Color}|{BoxColor}|{BoxOpacity:0.####}|{TextColor}|{(Dot ? 1 : 0)}|{(Logo ? 1 : 0)}");
+
+    /// <returns>null = nicht zu lesen. Auf erlaubte Werte achtet <see cref="ToastConfig.Clamped"/>, sobald das Design gewählt ist.</returns>
+    public static ToastStartStyle? Read(string text)
+    {
+        var p = text.Split('|');
+        double Num(int i) => double.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN;
+        return p.Length < 10 ? null : new(Num(0), Num(1), Num(2), Num(3), p[4], p[5], Num(6), p[7], p[8] == "1", p[9] == "1");
+    }
+}
+
+/// <summary>
 /// Einstellungen der Clip-Einblendung (kleine Animation auf dem Monitor, wenn OBS einen Clip gespeichert hat).
 /// Liegt als eigene kleine Textdatei <c>%AppData%\ClipManager\einblendung.txt</c> (Zeilen <c>schluessel=wert</c>), weil
 /// zwei Programme sie benutzen: Clippy (Einstellungen) und das Mini-Programm im Tray (<c>ClippyMini.exe</c>), das ohne
@@ -81,11 +100,32 @@ public sealed class ToastConfig
     /// <summary>Aufnahme-Punkt vor dem Text.</summary>
     public bool StartDot { get; set; } = true;
 
+    /// <summary>Logo des Spiels vor dem Namen.</summary>
+    public bool StartLogo { get; set; } = true;
+
     public ToastBox StartBox() => new(
         TryHex(StartBoxColor, out var box) ? box : null, StartBoxOpacity < 0 ? null : StartBoxOpacity / 100,
         TryHex(StartTextColor, out var text) ? text : null, StartDot);
 
     public ToastLook StartLook { get; set; } = new(ToastDesigns.Start[0].Id, 1, 0, 32, MonitorGame, 3.4, 100, 1, 100, AutoColor);
+
+    /// <summary>Werte der Designs, die gerade nicht gewählt sind. Die des gewählten stehen in <see cref="StartLook"/> und den Feldern darüber.</summary>
+    private Dictionary<string, ToastStartStyle> _startStyles = [];
+
+    public ToastStartStyle StartStyle(string design) => design != StartLook.Design
+        ? _startStyles.GetValueOrDefault(design) ?? new ToastStartStyle()
+        : new(StartLook.Duration, StartLook.Size, StartLook.Tempo, StartLook.Opacity, StartLook.Color,
+            StartBoxColor, StartBoxOpacity, StartTextColor, StartDot, StartLogo);
+
+    /// <summary>Anderes Design für „Recording: Spiel“ wählen: Das bisherige behält seine Werte, das neue bringt seine eigenen mit.</summary>
+    public void PickStart(string design)
+    {
+        var s = StartStyle(design);
+        // Neue Liste, denn Kopien (Clamped) teilen sich die alte
+        _startStyles = new(_startStyles) { [StartLook.Design] = StartStyle(StartLook.Design) };
+        StartLook = StartLook with { Design = design, Duration = s.Duration, Size = s.Size, Tempo = s.Tempo, Opacity = s.Opacity, Color = s.Color };
+        (StartBoxColor, StartBoxOpacity, StartTextColor, StartDot, StartLogo) = (s.BoxColor, s.BoxOpacity, s.TextColor, s.Dot, s.Logo);
+    }
 
     /// <summary>Clippy nimmt selbst auf (ohne OBS). Das Mini-Programm startet die Aufnahme und passt auf sie auf.</summary>
     public bool Recording { get; set; }
@@ -235,6 +275,14 @@ public sealed class ToastConfig
         return c;
     }
 
+    /// <summary>Wie <see cref="ForStart()"/>, aber für ein anderes Design mit dessen eigenen Werten (Kacheln in den Einstellungen).</summary>
+    public ToastConfig ForStart(string design)
+    {
+        var c = (ToastConfig)MemberwiseClone();
+        c.PickStart(design);
+        return c.ForStart();
+    }
+
     public void SetStartLook(ToastConfig c) =>
         StartLook = new ToastLook(c.Design, c.X, c.Y, c.Margin, c.Monitor, c.Duration, c.Size, c.Tempo, c.Opacity, c.Color);
 
@@ -356,6 +404,12 @@ public sealed class ToastConfig
         Num("startkastendeckkraft", StartBoxOpacity);
         Add("startschrift", StartTextColor);
         Flag("startpunkt", StartDot);
+        Flag("startlogo", StartLogo);
+        foreach (var d in ToastDesigns.Start)
+        {
+            Add(StartStyleKey + d.Id, StartStyle(d.Id).Write());
+        }
+
         Flag("aufnahme", Recording);
         Flag("aufnahmeadmin", RecordingAdmin);
         Add("clipton", ClipSound);
@@ -418,6 +472,7 @@ public sealed class ToastConfig
         c.StartBoxOpacity = Num("startkastendeckkraft", c.StartBoxOpacity);
         c.StartTextColor = Str("startschrift", c.StartTextColor);
         c.StartDot = Flag("startpunkt", c.StartDot);
+        c.StartLogo = Flag("startlogo", c.StartLogo);
         c.KnowsRecording = values.ContainsKey("aufnahme");
         c.Recording = Flag("aufnahme", c.Recording);
         c.RecordingAdmin = Flag("aufnahmeadmin", c.RecordingAdmin);
@@ -427,7 +482,31 @@ public sealed class ToastConfig
         c.StartLook = new ToastLook(Str("startdesign", s.Design), Num("startx", c.X), Num("starty", c.Y), Num("startrand", c.Margin),
             Str("startmonitor", c.Monitor), Num("startdauer", s.Duration), Num("startgroesse", c.Size), Num("starttempo", s.Tempo),
             Num("startdeckkraft", c.Opacity), Str("startfarbe", s.Color));
+        c = c.Clamped(); // erst jetzt sind es Werte, die auch für andere Designs taugen
+        c.ReadStartStyles(values);
         return c.Clamped();
+    }
+
+    private const string StartStyleKey = "startstil.";
+
+    private void ReadStartStyles(IReadOnlyDictionary<string, string> values)
+    {
+        // Früher galten die Werte für alle Designs. Die behalten sie, nur die in Spielfarben fangen mit voller Deckkraft an
+        var shared = values.Keys.Any(k => k.StartsWith(StartStyleKey, StringComparison.Ordinal)) ? null : StartStyle(StartLook.Design);
+        foreach (var d in ToastDesigns.Start)
+        {
+            var style = values.TryGetValue(StartStyleKey + d.Id, out var text) ? ToastStartStyle.Read(text.Trim()) : shared;
+            if (shared is not null && ToastDesigns.UsesGameColors(d.Id))
+            {
+                style = shared with { Opacity = 100, BoxOpacity = -1 };
+                if (d.Id == StartLook.Design)
+                {
+                    (StartLook, StartBoxOpacity) = (StartLook with { Opacity = 100 }, -1);
+                }
+            }
+
+            _startStyles[d.Id] = style ?? new ToastStartStyle();
+        }
     }
 
     /// <summary>Datei lesen. Fehlt sie oder bleibt sie gesperrt, gelten die Standardwerte.</summary>

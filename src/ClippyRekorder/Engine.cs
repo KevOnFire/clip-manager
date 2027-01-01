@@ -238,6 +238,7 @@ internal sealed class Engine
     private void ApplySound(Scene scene)
     {
         VstGuard.Forget(_settings);
+        MixerEntry.Hide(_settings.Sources);
         scene.SetSound(_settings);
         ConnectSound(scene);
     }
@@ -453,6 +454,10 @@ internal sealed class Engine
         _lastTick = now;
         _ticks++;
         VstGuard.Settle();
+        if (_ticks % 5 == 0)
+        {
+            MixerEntry.Hide(_settings.Sources);
+        }
 
         if (_trimAt > 0 && now > _trimAt)
         {

@@ -134,6 +134,7 @@ internal static unsafe class Win32
     [DllImport("kernel32.dll")] public static extern int SetWaitableTimer(IntPtr timer, long* due, int period, IntPtr routine, IntPtr arg, int resume);
     [DllImport("kernel32.dll")] public static extern int CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, int inherit, uint pid);
+    [DllImport("kernel32.dll")] public static extern int QueryFullProcessImageNameW(IntPtr process, uint flags, char* name, uint* length);
     [DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr handle, uint ms);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int CreateProcessW(string? app, char* line, IntPtr processAttributes,
@@ -157,6 +158,8 @@ internal static unsafe class Win32
 
     [DllImport("user32.dll")] public static extern int MessageBeep(uint type);
     [DllImport("user32.dll")] public static extern IntPtr CreateIconFromResourceEx(byte* data, uint bytes, int isIcon, uint version, int w, int h, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint PrivateExtractIconsW(string file, int index, int w, int h, IntPtr* icons, uint* ids, uint count, uint flags);
+    [DllImport("user32.dll")] public static extern int DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, uint step, IntPtr brush, uint flags);
     [DllImport("user32.dll")] public static extern int DestroyIcon(IntPtr icon);
     [DllImport("user32.dll")] public static extern ushort RegisterClassExW(WndClassEx* wc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateWindowExW(uint exStyle, string className, string? title, uint style,
@@ -206,4 +209,5 @@ internal static unsafe class Win32
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, BitmapInfoHeader* info, uint usage, void** bits, IntPtr section, uint offset);
     [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
     [DllImport("gdi32.dll")] public static extern int DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] public static extern int GdiFlush();
 }

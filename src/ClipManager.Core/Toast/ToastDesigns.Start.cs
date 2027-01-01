@@ -3,7 +3,7 @@ namespace ClipManager.Core.Toast;
 /// <summary>
 /// Designs für „Recording: Spiel“ (Kev, 22.12.2026: 1, 2, 3, 7, 8 und 15 aus https://claude.ai/artifact/BgqcQ8dJqHzS1p14xdAYcY).
 /// Übertragen aus <c>rec.js</c>/<c>rec2.js</c> der Vorschau. <see cref="ToastScene.Text"/> = „Recording“, <see cref="ToastScene.Sub"/> = Spiel.
-/// Die zehn vom 23.12.2026 stehen in <c>ToastDesigns.Start2.cs</c>.
+/// Die zehn vom 23.12.2026 stehen in <c>ToastDesigns.Start2.cs</c>, die zwei in Spielfarben in <c>ToastDesigns.Start3.cs</c>.
 /// Kasten, Schriftfarbe und Punkt sind einstellbar (<see cref="ToastBox"/>). Die Kästen sind so breit wie der Text.
 /// </summary>
 public static partial class ToastDesigns
@@ -23,6 +23,10 @@ public static partial class ToastDesigns
         new("recpille", Tr("Punkt klappt auf", "Dot unfolds"), Tr("Erst nur der Punkt, dann zieht er sich zur Pille auf und am Ende wieder zu.",
             "Just the dot at first, then it stretches into a pill and closes again at the end."), 410, 60, true, true, false, 0, 0, PulseEnd, 0.75, 60, RecPill),
         new("reclasche", Tr("Seiten-Lasche", "Side tab"), Tr("Schiebt sich vom Bildschirmrand rein.", "Slides in from the edge of the screen."), 410, 60, true, true, true, 0, 0, PulseEnd, 0.35, 60, RecTab),
+        new("recgleiten", Tr("Gleitet rein", "Glides in"), Tr("Banner in den Farben des Spiels: schnell da, bremst ganz weich ab.",
+            "Banner in the game's colors: in fast, slows down softly."), 410, 60, true, true, true, 0, 0, PulseEnd, 0.38, 60, RecGlide),
+        new("recfarbe", Tr("Farbe zuerst", "Color first"), Tr("Ein Streifen in der Spielfarbe schießt vor, das Banner zieht hinterher.",
+            "A streak in the game's color shoots ahead, the banner follows."), 422, 60, true, true, true, 0, 0, PulseEnd, 0.38, 60, RecColorFirst),
         new("recwolf", Tr("Mini-Wolf", "Mini wolf"), Tr("Clippy ploppt rein und sagt, was er aufnimmt.", "Clippy pops in and says what it's recording."), 480, 112, true, true, false, 0, 0, PulseEnd, 0.25, 60, RecWolf),
         new("recglitch", "Glitch", Tr("Zuckt ins Bild wie eine alte Kassette, dann steht der Name da.",
             "Twitches into view like an old tape, then the name appears."), 430, 70, true, true, false, 40, 0, 1.8, 0.3, 30, RecGlitch),
@@ -53,8 +57,22 @@ public static partial class ToastDesigns
     /// <summary>Deckkraft des Kastens, die das Design selbst vorsieht (0…1).</summary>
     public static double StartBoxOpacity(string design) => design switch
     {
-        "recwolf" or "recmodul" or "recfinale" => 1,
+        "recwolf" or "recmodul" or "recfinale" or "recgleiten" or "recfarbe" => 1,
         "recneon" or "recpille" or "reclasche" => 0.94,
+        _ => 0,
+    };
+
+    /// <summary>Kantenlänge des Spiel-Logos in diesem Design, passend zur Schrift. 0 = das Design zeigt keins.</summary>
+    public static double StartLogoSide(string design) => design switch
+    {
+        "recmodul" => 21,
+        "recpille" or "reclasche" or "recwolf" => 25,
+        "recgleiten" or "recfarbe" => 26,
+        "recneon" => 26,
+        "recglitch" or "recring" or "reckante" or "rectippen" or "recwechsel" => 30,
+        "reclinie" or "recstaub" or "reclicht" => 34,
+        "reckontur" => 38,
+        "recsturm" or "recfinale" => 46,
         _ => 0,
     };
 
@@ -64,9 +82,14 @@ public static partial class ToastDesigns
 
     /// <summary>Farbe und Deckkraft des Kastens, dazu eine Schriftfarbe, die man darauf lesen kann.</summary>
     /// <param name="Loose">Kasten so durchsichtig, dass die Schrift einen eigenen Schatten braucht.</param>
-    private readonly record struct RecLook(uint Fill, double Opacity, uint Text, bool Loose, bool Dot)
+    /// <param name="Logo">Logo des Spiels, steht vor dem Namen. null = keins da oder ausgeschaltet.</param>
+    /// <param name="Side">So groß ist das Logo.</param>
+    private readonly record struct RecLook(uint Fill, double Opacity, uint Text, bool Loose, bool Dot, ToastImage? Logo, double Side)
     {
         public uint Paint => Fade(Fill, Opacity);
+
+        /// <summary>So weit rückt der Name wegen des Logos nach rechts.</summary>
+        public double Gap => Logo is null ? 0 : Side * 1.3;
     }
 
     private static RecLook Look(ToastScene s, string design, uint fill = RecDark)
@@ -75,7 +98,8 @@ public static partial class ToastDesigns
         var opacity = s.Box.BoxOpacity ?? StartBoxOpacity(design);
         var loose = opacity < 0.5;
         var bright = (0.299 * (color >> 16 & 255) + 0.587 * (color >> 8 & 255) + 0.114 * (color & 255)) / 255;
-        return new RecLook(color, opacity, s.Box.TextColor ?? (!loose && bright > 0.58 ? RecInk : White), loose, s.Box.Dot);
+        return new RecLook(color, opacity, s.Box.TextColor ?? (!loose && bright > 0.58 ? RecInk : White), loose, s.Box.Dot,
+            s.Sub.Length > 0 ? s.Logo : null, StartLogoSide(design));
     }
 
     private static void RecBody(ToastCanvas c, RecLook look, ToastPath path, double blur, uint shadow, double y)
@@ -90,25 +114,56 @@ public static partial class ToastDesigns
         c.NoShadow();
     }
 
-    /// <summary>Breite von „Recording: Spiel“, höchstens <paramref name="max"/>.</summary>
-    private static double LineWidth(ToastCanvas c, ToastScene s, double size, double max) =>
-        Math.Min(max, c.TextWidth(s.Text + ": ", size, 500) + c.TextWidth(s.Sub, size, 700) + 1);
+    /// <summary>Logo des Spiels, linker Rand auf x, senkrecht mittig auf y. Ohne Kasten dahinter mit weichem Schatten wie die Schrift.</summary>
+    private static void Logo(ToastCanvas c, RecLook look, double x, double y)
+    {
+        if (look.Logo is null)
+        {
+            return;
+        }
+
+        if (look.Loose)
+        {
+            c.Shadow(9, 0xD0000000, 1);
+        }
+
+        c.Image(look.Logo, x + look.Side / 2, y, look.Side);
+        c.NoShadow();
+    }
+
+    private static string Before(ToastScene s) => s.Text.Length > 0 ? s.Text + ": " : "";
+
+    /// <summary>Breite von „Recording: Spiel“ samt Logo, höchstens <paramref name="max"/>.</summary>
+    private static double LineWidth(ToastCanvas c, ToastScene s, RecLook look, double size, double max) =>
+        Math.Min(max, c.TextWidth(Before(s), size, 500) + look.Gap + c.TextWidth(s.Sub, size, 700) + 1);
 
     private static void Line(ToastCanvas c, ToastScene s, RecLook look, double x, double y, double size, double max, uint? color = null)
     {
+        max -= look.Gap;
         // Zu lang: erst beides gleich verkleinern, dann abschneiden. Ein langes eigenes Wort lässt dem Spiel mindestens 40 % der Zeile
-        var (word, game) = (c.TextWidth(s.Text + ": ", size, 500), c.TextWidth(s.Sub, size, 700));
+        var (word, game) = (c.TextWidth(Before(s), size, 500), c.TextWidth(s.Sub, size, 700));
         var fit = Math.Clamp((max - 1) / Math.Max(1, word + game), 0.7, 1);
-        (size, word, game) = (size * fit, word * fit, game * fit);
+        if (fit < 1)
+        {
+            // Neu messen: Schrift wird nicht in jeder Größe genau gleich breit
+            size *= fit;
+            (word, game) = (c.TextWidth(Before(s), size, 500), c.TextWidth(s.Sub, size, 700));
+        }
+
         word = Math.Min(word, Math.Max(max * 0.6, max - 1 - game));
         var ink = color ?? look.Text;
+        if (color is null)
+        {
+            Logo(c, look, x + word, y);
+        }
+
         if (look.Loose && color is null)
         {
             c.Shadow(7, 0xF2000000, 1);
         }
 
-        c.Text(s.Text + ": ", x, y, size, 500, color ?? Fade(ink, 0.8), maxWidth: word + 2);
-        c.Text(s.Sub, x + word, y, size, 700, ink, maxWidth: max - word + 2);
+        c.Text(Before(s), x, y, size, 500, color ?? Fade(ink, 0.8), maxWidth: word + 4);
+        c.Text(s.Sub, x + word + look.Gap, y, size, 700, ink, maxWidth: max - word + 4);
         c.NoShadow();
     }
 
@@ -141,7 +196,7 @@ public static partial class ToastDesigns
     {
         var look = Look(s, "recneon");
         var text = look.Dot ? 54 : 25;
-        var line = LineWidth(c, s, 20, 420 - text - 21);
+        var line = LineWidth(c, s, look, 20, 420 - text - 21);
         var w = line + text + 21;
         var x = (420 - w) * s.AlignX;
         var e = Envelope(t, d, 0.45, 0.35);
@@ -165,7 +220,7 @@ public static partial class ToastDesigns
     {
         var look = Look(s, "recpille");
         var text = look.Dot ? 46 : 22;
-        var line = LineWidth(c, s, 19, 410 - text - 22);
+        var line = LineWidth(c, s, look, 19, 410 - text - 22);
         var open = Math.Min(Ease(Part(t, 0.42, 0.45)), 1 - Ease(Part(t, d - 0.75, 0.4)));
         var w = Mix(48, line + text + 22, open);
         var x = (410 - w) * s.AlignX;
@@ -191,7 +246,7 @@ public static partial class ToastDesigns
     {
         var look = Look(s, "reclasche");
         var pad = look.Dot ? 48 : 22;
-        var line = LineWidth(c, s, 18, 410 - pad - 28);
+        var line = LineWidth(c, s, look, 18, 410 - pad - 28);
         var w = line + pad + 28;
         var k = Math.Min(Bounce(Part(t, 0, 0.45), 1.1), 1 - EaseIn(Part(t, d - 0.35, 0.35)));
         var (right, middle) = (s.SideX > 0, s.SideX == 0);
@@ -222,7 +277,7 @@ public static partial class ToastDesigns
     {
         var look = Look(s, "recwolf", White);
         var pad = look.Dot ? 43 : 21;
-        var line = LineWidth(c, s, 18, 376 - pad - 16);
+        var line = LineWidth(c, s, look, 18, 376 - pad - 16);
         var w = line + pad + 16;
         var x = (480 - w - 104) * s.AlignX;
         var stay = 1 - EaseIn(Part(t, d - 0.25, 0.25));
@@ -267,7 +322,7 @@ public static partial class ToastDesigns
     {
         var look = Look(s, "recglitch");
         var pad = look.Dot ? 40 : 14;
-        var line = LineWidth(c, s, 24, 420 - pad - 14);
+        var line = LineWidth(c, s, look, 24, 420 - pad - 14);
         var w = line + pad + 14;
         var x = (430 - w) * s.AlignX;
         var near = Math.Max(Math.Max(1 - Part(t, 0.05, 0.5), Part(t, d - 0.3, 0.3)), t is > 1.6 and < 1.8 ? 0.4 : 0);
@@ -401,7 +456,11 @@ public static partial class ToastDesigns
             c.Alpha *= Part(t, 0.98, 0.2);
             // Hinter der Anzeige liegt die helle Konsole, nicht das Spiel
             var ink = s.Box.TextColor ?? (look.Loose ? RecInk : look.Text);
-            Line(c, s, look with { Text = ink, Loose = false }, left + 8, 122, 15.5, 240 - left - 15);
+            const double size = 15.5;
+            var room = 240 - left - 15;
+            // Wenig Platz: Mit Logo lieber den Namen ganz zeigen und „Recording“ weglassen, die Lampe leuchtet ja schon
+            var tight = look.Logo is not null && (LineWidth(c, s, look, size, 1000) - look.Gap) * 0.7 > room - look.Gap;
+            Line(c, tight ? s with { Text = "" } : s, look with { Text = ink, Loose = false }, left + 8, 122, size, room);
         }
     }
 }

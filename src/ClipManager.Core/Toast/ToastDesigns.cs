@@ -17,6 +17,12 @@ public sealed record ToastScene(uint A, uint B, string Text, string Sub, ToastIm
     /// <summary>Gerade sichtbares Bild eines eigenen GIFs.</summary>
     public ToastImage? Frame { get; init; }
 
+    /// <summary>Logo des Spiels (nur „Recording: Spiel“), null = keins da.</summary>
+    public ToastImage? Logo { get; init; }
+
+    /// <summary>Hintergrund aus dem Icon des Spiels, nur für Designs mit <see cref="ToastDesigns.UsesGameColors"/>.</summary>
+    public ToastGameColors? Colors { get; init; }
+
     /// <summary>Genaue Lage 0 (links) … 1 (rechts): Daran richten sich Kästen aus, die so breit sind wie ihr Text.</summary>
     public double AlignX { get; init; } = 0.5;
 

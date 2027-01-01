@@ -199,10 +199,11 @@ public partial class ToastEdgeTests
         var back = ToastConfig.Parse(new ToastConfig
         {
             StartEnabled = true, StartText = "Läuft", StartLook = look,
-            StartBoxColor = "#000000", StartBoxOpacity = 40, StartTextColor = "#FFD257", StartDot = false,
+            StartBoxColor = "#000000", StartBoxOpacity = 40, StartTextColor = "#FFD257", StartDot = false, StartLogo = false,
         }.Serialize());
         Assert.Equal((true, "Läuft", look), (back.StartEnabled, back.StartText, back.StartLook));
         Assert.Equal(new ToastBox(0xFF000000, 0.4, 0xFFFFD257, false), back.StartBox());
+        Assert.False(back.StartLogo);
         Assert.True(back.Active && !back.Enabled && !back.MicEnabled);
     }
 
@@ -224,6 +225,63 @@ public partial class ToastEdgeTests
             (c.X, c.Size, c.Duration, c.Design, c.Color, c.Text, c.MicDesign, c.MicX));
         Assert.Equal(new ToastLook("recpille", 0.5, 1, 10, "DISPLAY2", 6, 200, 1.5, 70, "#112233"), c.StartLook);
         Assert.Equal(0xFF112233, c.ForStart().Colors().A);
+    }
+
+    /// <summary>Was man an einem Design ändert, lässt die anderen in Ruhe. Nur Platz und Monitor gelten für alle (Kev, 01.01.2027).</summary>
+    [Fact]
+    public void Start_EachDesign_HasOwnStyle()
+    {
+        var c = ToastConfig.Parse("start=1");
+        c.PickStart("recfarbe");
+        Assert.Equal(new ToastStartStyle(), c.StartStyle("recfarbe"));
+        c.StartLook = c.StartLook with { X = 0.3, Size = 150, Opacity = 60, Color = "#112233" };
+        (c.StartBoxOpacity, c.StartDot, c.StartLogo) = (30, false, false);
+        var own = c.StartStyle("recfarbe");
+
+        c = ToastConfig.Parse(c.Serialize());
+        Assert.Equal(own, c.StartStyle("recfarbe"));
+        Assert.All(ToastDesigns.Start.Where(d => d.Id != "recfarbe"), d => Assert.Equal(new ToastStartStyle(), c.StartStyle(d.Id)));
+
+        // Nur für die Kachel angesehen: ändert nichts an der Auswahl
+        Assert.Equal(100, c.ForStart("recpille").Size);
+        Assert.Equal("recfarbe", c.StartLook.Design);
+
+        c.PickStart("recpille");
+        c.StartBoxOpacity = 80;
+        c = ToastConfig.Parse(c.Serialize());
+        Assert.Equal((0.3, 100.0, true), (c.StartLook.X, c.StartLook.Size, c.StartLogo));
+        c.PickStart("recfarbe");
+        Assert.Equal(own, c.StartStyle("recfarbe"));
+        Assert.Equal(80, c.StartStyle("recpille").BoxOpacity);
+    }
+
+    /// <summary>Alte Datei, in der die Werte noch für alle galten: Sie bleiben, nur die zwei in Spielfarben fangen mit voller Deckkraft an.</summary>
+    [Theory]
+    [InlineData("recfarbe")]
+    [InlineData("recpille")]
+    public void Start_OldFile_KeepsValues_GameColorsOpaque(string chosen)
+    {
+        var c = ToastConfig.Parse($"startdesign={chosen}\nstartgroesse=130\nstartdeckkraft=70\nstartkastendeckkraft=40");
+        foreach (var d in ToastDesigns.Start)
+        {
+            var s = c.StartStyle(d.Id);
+            Assert.Equal(ToastDesigns.UsesGameColors(d.Id) ? (130.0, 100.0, -1.0) : (130, 70, 40), (s.Size, s.Opacity, s.BoxOpacity));
+        }
+
+        // Danach selbst durchsichtig gestellt: bleibt so
+        c.PickStart("recgleiten");
+        c.StartBoxOpacity = 50;
+        Assert.Equal(0.5, ToastConfig.Parse(c.Serialize()).StartBox().BoxOpacity);
+    }
+
+    [Theory]
+    [InlineData("kaputt")]
+    [InlineData("x|NaN||9999|rot|blau|-5|?|1|1")]
+    public void Start_BrokenStyle_IsHarmless(string text)
+    {
+        var c = ToastConfig.Parse("startdesign=recneon\nstartstil.recpille=" + text).ForStart("recpille");
+        Assert.Equal(("recpille", 3.4, 100.0, 1.0, 100.0, "auto"), (c.Design, c.Duration, c.Size, c.Tempo, c.Opacity, c.Color));
+        Assert.Equal(ToastBox.Default, c.StartBox());
     }
 
     [Fact]
@@ -265,7 +323,7 @@ public partial class ToastEdgeTests
     public void Start_Designs_AreTheOnesKevPicked_AndNowhereElse()
     {
         Assert.Equal([
-            "recneon", "recpille", "reclasche", "recwolf", "recglitch", "recmodul",
+            "recneon", "recpille", "reclasche", "recgleiten", "recfarbe", "recwolf", "recglitch", "recmodul",
             "reclinie", "recring", "reckante", "rectippen", "recwechsel", "reckontur", "recstaub", "reclicht", "recsturm", "recfinale",
         ], ToastDesigns.Start.Select(d => d.Id));
         Assert.DoesNotContain(ToastDesigns.All.Concat(ToastDesigns.Mic), d => d.Id.StartsWith("rec", StringComparison.Ordinal));
@@ -341,7 +399,7 @@ public partial class ToastEdgeTests
         foreach (var box in new[] { "", "startkastendeckkraft=0\nstartpunkt=0", "startkasten=#FFFFFF\nstartkastendeckkraft=50" })
         foreach (var game in new[] { "Rust", "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
         {
-            var config = ToastConfig.Parse($"startdesign={d.Id}\n{box}").ForStart();
+            var config = ToastConfig.Parse($"startdesign={d.Id}\n{box}\n{OwnStyles}").ForStart();
             var (a, b) = config.Colors();
             using var r = new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd),
                 new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0));
@@ -371,11 +429,11 @@ public partial class ToastEdgeTests
         return pixels;
     }
 
-    private static ToastRenderer StartRenderer(ToastDesign d, string extra, string game = RedDead)
+    private static ToastRenderer StartRenderer(ToastDesign d, string extra, string game = RedDead, ToastImage? logo = null)
     {
-        var config = ToastConfig.Parse($"startdesign={d.Id}\n{extra}").ForStart();
+        var config = ToastConfig.Parse($"startdesign={d.Id}\n{extra}\n{OwnStyles}").ForStart();
         var (a, b) = config.Colors();
-        return new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd), new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0));
+        return new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd), new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0) { Logo = logo });
     }
 
     /// <summary>Genau die Sekunde <paramref name="t"/> zeichnen, auch wenn das Programm dort das stehende Bild behält.</summary>
@@ -544,11 +602,12 @@ public partial class ToastEdgeTests
 
         const double duration = 4, frame = 1 / 60.0;
         using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
         var jumps = new List<string>();
         foreach (var d in ToastDesigns.Start.Where(d => d.StillFrom < duration))
         foreach (var game in new[] { "Rust", "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
         {
-            using var r = StartRenderer(d, $"startdauer={duration}", game);
+            using var r = StartRenderer(d, $"startdauer={duration}", game, logo);
             var end = duration - d.StillTail;
             var still = Moving(r, d.StillFrom);
             foreach (var t in new[] { d.StillFrom + 0.02, (d.StillFrom + end) / 2, end })
@@ -592,11 +651,12 @@ public partial class ToastEdgeTests
         const string look = "startkasten=#000000\nstartkastendeckkraft=100\nstartschrift=#FFFFFF\n";
         static bool White(byte[] p, int i, int from) => p[i * 4] > from && p[i * 4 + 1] > from && p[i * 4 + 2] > from;
         using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
         foreach (var d in ToastDesigns.Start)
         foreach (var game in new[] { "Rust", RedDead, "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
         {
-            using var brief = StartRenderer(d, look + $"startdauer={ToastDesigns.StartShortest}", game);
-            using var calm = StartRenderer(d, look + "startdauer=8", game);
+            using var brief = StartRenderer(d, look + $"startdauer={ToastDesigns.StartShortest}", game, logo);
+            using var calm = StartRenderer(d, look + "startdauer=8", game, logo);
             // Zwei Zeitpunkte, damit der ablaufende Ring nicht mitzählt
             var (early, late) = (Moving(calm, 2.4), Moving(calm, 6.5));
             var name = Enumerable.Range(0, early.Length / 4).Where(i => White(early, i, 235) && White(late, i, 235)).ToList();
@@ -609,6 +669,149 @@ public partial class ToastEdgeTests
             Assert.True(best > 0.9, $"{d.Id} {game}: höchstens {best:P0} vom Namen zu sehen");
         }
     }
+
+    private static ToastImage GreenLogo() =>
+        new(Enumerable.Range(0, 32 * 32).SelectMany(_ => new byte[] { 0, 255, 0, 255 }).ToArray(), 32, 32);
+
+    /// <summary>
+    /// Logo vor dem Namen: ganz zu sehen, quadratisch, links vom Namen, auch bei viel zu langen Namen, und am Ende wieder weg.
+    /// Ausgeschaltet oder ohne Bild sieht alles aus wie ohne Logo.
+    /// </summary>
+    [Fact]
+    public void Start_Logo_StandsInFrontOfTheName()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
+        foreach (var d in ToastDesigns.Start)
+        foreach (var x in new[] { 0, 1 })
+        foreach (var game in new[] { "Rust", "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
+        {
+            var where = $"{d.Id} {x} {game}";
+            var look = $"startx={x}\nstartkasten=#000000\nstartkastendeckkraft=100\nstartschrift=#0000FF";
+            using var with = StartRenderer(d, look, game, logo);
+            using var without = StartRenderer(d, look, game);
+            using var off = StartRenderer(d, look + "\nstartlogo=0", game, logo);
+            var (p, plain) = (Moving(with, 2.2), Moving(without, 2.2));
+            Assert.Equal(plain, Moving(off, 2.2));
+
+            List<(int X, int Y)> Find(byte[] pixels, Func<byte, byte, byte, bool> match) => Enumerable.Range(0, pixels.Length / 4)
+                .Where(i => match(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2])).Select(i => (i % with.Canvas.Width, i / with.Canvas.Width)).ToList();
+            var green = Find(p, (b, g, r) => b < 60 && g > 200 && r < 60);
+            Assert.True(green.Count > 0, $"{where}: Logo fehlt");
+            Assert.Empty(Find(plain, (b, g, r) => b < 60 && g > 200 && r < 60));
+            var side = ToastDesigns.StartLogoSide(d.Id) * with.Layout.Scale;
+            var (left, right) = (green.Min(q => q.X), green.Max(q => q.X));
+            Assert.InRange(right - left + 1, side - 3, side + 2);
+            Assert.InRange(green.Max(q => q.Y) - green.Min(q => q.Y) + 1, side - 3, side + 2);
+
+            // Blaue Schrift auf Höhe der Logo-Mitte: der Name fängt gleich rechts daneben an
+            var middle = (green.Min(q => q.Y) + green.Max(q => q.Y)) / 2;
+            var name = Find(p, (b, g, r) => b > 200 && g < 60 && r < 60).Where(q => q.X > right && Math.Abs(q.Y - middle) < side / 3).ToList();
+            Assert.True(name.Count > 0 && name.Min(q => q.X) - right < side * 0.6, $"{where}: Name steht nicht neben dem Logo");
+            Assert.True(name.Max(q => q.X) < with.Layout.Box.Right - with.Layout.Window.X, $"{where}: Name ragt raus");
+            Assert.Empty(Find(Moving(with, with.Seconds), (b, g, r) => g > 60 && b < g / 2 && r < g / 2));
+        }
+    }
+
+    // ---------- Hintergrund in den Farben des Spiels ----------
+
+    /// <summary>Icon aus einer linken und einer rechten Farbe (0xAARRGGBB), vormultipliziert wie aus der Zeichenfläche.</summary>
+    private static byte[] Icon(uint left, uint right) => Enumerable.Range(0, 32 * 32).SelectMany(i =>
+    {
+        var c = i % 32 < 16 ? left : right;
+        var a = c >> 24;
+        return new[] { (byte)((c & 255) * a / 255), (byte)((c >> 8 & 255) * a / 255), (byte)((c >> 16 & 255) * a / 255), (byte)a };
+    }).ToArray();
+
+    private static (int B, int G, int R) At(byte[] p, double x, double y)
+    {
+        var i = ((int)(y * ToastGameColors.Height) * ToastGameColors.Width + (int)(x * ToastGameColors.Width)) * 4;
+        return (p[i], p[i + 1], p[i + 2]);
+    }
+
+    /// <summary>Egal welches Icon: überall deckend, nie so hell, dass man weiße Schrift nicht mehr liest, und nie ein schwarzes Loch.</summary>
+    [Theory]
+    [InlineData(0xFFFFFFFF, 0xFFFFFFFF)]
+    [InlineData(0xFF000000, 0xFF000000)]
+    [InlineData(0xFFFFFF00, 0xFF00FFFF)]
+    [InlineData(0x00000000, 0xFF00FF00)]
+    [InlineData(0x00000000, 0x00000000)]
+    public void GameColors_AlwaysReadable(uint left, uint right)
+    {
+        var (p, bright) = ToastGameColors.Compute(Icon(left, right), 32);
+        Assert.Equal(0xFFu, bright >> 24);
+        for (var y = 0; y < ToastGameColors.Height; y++)
+        for (var x = 0; x < ToastGameColors.Width; x++)
+        {
+            var i = (y * ToastGameColors.Width + x) * 4;
+            var light = (0.114 * p[i] + 0.587 * p[i + 1] + 0.299 * p[i + 2]) / 255;
+            Assert.Equal(255, p[i + 3]);
+            // Ganz oben kommt noch der Lichtrand dazu
+            Assert.InRange(light, 0.1, ToastGameColors.Brightest + 0.1);
+        }
+    }
+
+    [Fact]
+    public void GameColors_KeepTheColorsOfTheIcon_WhereTheyWere()
+    {
+        var (p, _) = ToastGameColors.Compute(Icon(0xFFE01020, 0xFF1040E0), 32);
+        var (left, right) = (At(p, 0.1, 0.5), At(p, 0.9, 0.5));
+        Assert.True(left.R > 3 * left.B && right.B > 3 * right.R, $"{left} {right}");
+        // Weicher Übergang: von Punkt zu Punkt nur kleine Schritte
+        Assert.All(Enumerable.Range(1, ToastGameColors.Width - 1), x =>
+        {
+            var (a, b) = (At(p, (x - 0.5) / ToastGameColors.Width, 0.5), At(p, (x + 0.5) / ToastGameColors.Width, 0.5));
+            Assert.InRange(Math.Abs(a.R - b.R) + Math.Abs(a.B - b.B), 0, 24);
+        });
+
+        // Durchsichtiges zählt nicht mit, auch dort steht die Farbe vom Rest
+        var (half, bright) = ToastGameColors.Compute(Icon(0x00000000, 0xFF10C040), 32);
+        Assert.True(At(half, 0.05, 0.5) is var q && q.G > 2 * q.R && q.G > 2 * q.B, $"{q}");
+        Assert.True((bright >> 8 & 255) > 200 && (bright >> 16 & 255) < 80, $"{bright:X}");
+    }
+
+    /// <summary>Banner in Spielfarbe, auch wenn das Logo vor dem Namen aus ist. Eigene Kastenfarbe geht vor, ohne Icon bleibt es dunkel.</summary>
+    [Fact]
+    public void Start_GameColors_FillTheBanner()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var graphics = new ToastGraphics();
+        using var logo = GreenLogo();
+        static int Green(byte[] p) => Enumerable.Range(0, p.Length / 4).Count(i => p[i * 4 + 1] > 80 && p[i * 4] < 60 && p[i * 4 + 2] < 60);
+        foreach (var d in ToastDesigns.Start.Where(d => ToastDesigns.UsesGameColors(d.Id)))
+        foreach (var x in new[] { "0", "0.5", "1" })
+        {
+            int Count(string extra, ToastImage? icon)
+            {
+                using var r = StartRenderer(d, $"startx={x}\nstartlogo=0\n{extra}", RedDead, icon);
+                return Green(Moving(r, 2.3));
+            }
+
+            Assert.True(Count("", logo) > 8000, $"{d.Id} {x}: {Count("", logo)}");
+            Assert.Equal(0, Count("", null));
+            Assert.Equal(0, Count("startkasten=#000000", logo));
+        }
+    }
+
+    [Fact]
+    public void Start_Logo_IsOnByDefault_AndEveryDesignHasRoom()
+    {
+        Assert.True(ToastConfig.Parse("start=1").StartLogo);
+        Assert.False(ToastConfig.Parse("startlogo=0").StartLogo);
+        Assert.All(ToastDesigns.Start, d => Assert.InRange(ToastDesigns.StartLogoSide(d.Id), 15, d.Height * 0.6));
+    }
+
+    /// <summary>Kennzeichnet eine Datei, in der schon jedes Design eigene Werte hat. Sonst fingen die zwei in Spielfarben mit voller Deckkraft an.</summary>
+    private const string OwnStyles = "startstil.recneon=";
 
     /// <summary>Kasten und Punkt aus den Einstellungen kommen bei jedem Design an.</summary>
     [Fact]
