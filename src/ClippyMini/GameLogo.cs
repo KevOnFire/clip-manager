@@ -6,7 +6,7 @@ namespace ClippyMini;
 
 /// <summary>
 /// Logo des Spiels für „Recording: Spiel“: das Icon, das Clippy für die Bibliothek gemerkt hat (auch ein selbst gewähltes),
-/// sonst das aus der exe des Spiels. Gesucht wird hier nichts, und ins Internet geht auch nichts.
+/// sonst das aus der exe des Spiels, sonst das von seinem Fenster (Minecraft läuft in Java). Gesucht wird hier nichts, und ins Internet geht auch nichts.
 /// </summary>
 internal static unsafe class GameLogo
 {
@@ -39,15 +39,60 @@ internal static unsafe class GameLogo
 
         try
         {
-            return ProgramOf(Monitors.FindGame(title)) is { } exe && !Hosts.Contains(Path.GetFileNameWithoutExtension(exe), StringComparer.OrdinalIgnoreCase)
+            var window = WindowOf(game, title);
+            return (ProgramOf(window) is { } exe && !Hosts.Contains(Path.GetFileNameWithoutExtension(exe), StringComparer.OrdinalIgnoreCase)
                 ? FromProgram(exe)
-                : null;
+                : null) ?? FromWindow(window);
         }
         catch (Exception ex)
         {
             Log.Write("Spiel-Logo aus der exe: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Fenster des Spiels. Minecraft ändert seinen Titel beim Laden und beim Betreten einer Welt, dann zählt das vorderste Fenster,
+    /// wenn es mit dem Namen des Spiels anfängt.
+    /// </summary>
+    private static IntPtr WindowOf(string game, string title)
+    {
+        var window = Monitors.FindGame(title);
+        if (window != IntPtr.Zero || game.Length == 0)
+        {
+            return window;
+        }
+
+        var front = GetForegroundWindow();
+        var text = stackalloc char[256];
+        var length = front == IntPtr.Zero ? 0 : GetWindowTextW(front, text, 256);
+        return new string(text, 0, length).StartsWith(game, StringComparison.OrdinalIgnoreCase) ? front : IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Icon, das das Spiel seinem Fenster gegeben hat (wie in der Taskleiste). Bewusst nicht das der Fensterklasse: Das ist bei Java nur
+    /// das allgemeine von Windows. Das Icon gehört dem Spiel, also nicht wegräumen.
+    /// </summary>
+    private static ToastImage? FromWindow(IntPtr window)
+    {
+        IntPtr icon = IntPtr.Zero;
+        // WM_GETICON, groß. Höchstens 0,2 s warten, falls das Spiel gerade lädt und nicht antwortet
+        if (window == IntPtr.Zero || SendMessageTimeoutW(window, 0x7F, 1, IntPtr.Zero, 2, 200, &icon) == IntPtr.Zero || icon == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        IconInfo info;
+        if (GetIconInfo(icon, &info) == 0)
+        {
+            return null;
+        }
+
+        var bitmap = new Bitmap();
+        var known = info.Color != IntPtr.Zero && GetObjectW(info.Color, sizeof(Bitmap), &bitmap) != 0;
+        DeleteObject(info.Color);
+        DeleteObject(info.Mask);
+        return ToImage(icon, known ? Math.Clamp(bitmap.Width, 16, Big) : 32);
     }
 
     /// <summary>Programm, zu dem das Fenster gehört. Fragt nur Windows und fasst das Spiel nicht an.</summary>
