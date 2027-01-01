@@ -222,6 +222,10 @@ $da = Eintraege
 Pruefe ($da -contains 'Settings: Clippy Aufnahme' -and $da -contains 'Volume: Clippy Aufnahme') "Gegenprobe: ohne Verstecken steht sie in beiden ($($da -join ', '))"
 Beenden
 $env:CLIPPY_TEST_MIXER = ''
+# Der erste Start bemerkt es, ab dem zweiten gilt es
+Start-Process "$Programm/ClippyMini.exe"
+Start-Sleep 8
+Beenden
 Start-Process "$Programm/ClippyMini.exe"
 Start-Sleep 10
 Zeige 'Vorher stumm gestellt'

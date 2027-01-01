@@ -32,6 +32,9 @@ internal static class Files
 
     public static string LogFolder => Own;
 
+    /// <summary>Geräte, bei denen die Aufnahme im Lautstärkemixer stehen bleibt, siehe <see cref="MixerEntry"/>.</summary>
+    public static string MixerVisible { get; } = Path.Combine(Own, "mixer-sichtbar.txt");
+
     public static string Program { get; } = AppContext.BaseDirectory;
 
     /// <summary>

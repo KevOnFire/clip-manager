@@ -17,8 +17,6 @@ internal static unsafe partial class MixerEntry
     /// <summary>Gerät → offener Zugang (IAudioClient).</summary>
     private static readonly Dictionary<string, nint> Open = [];
 
-    /// <summary>Hier hat jemand im Mixer leiser oder stumm gestellt. Dann muss der Eintrag bleiben, sonst käme man nicht mehr an den Regler.</summary>
-    private static readonly HashSet<string> Left = [];
     private static nint _devices;
     private static bool _told;
 
@@ -90,7 +88,7 @@ internal static unsafe partial class MixerEntry
     private static void HideOn(string id)
     {
         nint device;
-        if (Open.ContainsKey(id) || Left.Contains(id))
+        if (Open.ContainsKey(id))
         {
             return;
         }
@@ -112,7 +110,7 @@ internal static unsafe partial class MixerEntry
             Check(((delegate* unmanaged<nint, nint*, int>)Method(device, 5))(device, &text));
             var id = Marshal.PtrToStringUni(text) ?? "";
             Marshal.FreeCoTaskMem(text);
-            if (Open.ContainsKey(id) || Left.Contains(id))
+            if (Open.ContainsKey(id))
             {
                 return;
             }
@@ -124,8 +122,9 @@ internal static unsafe partial class MixerEntry
             }
 
             Check(((delegate* unmanaged<nint, nint*, int>)Method(client, 8))(client, &format));
+            var visible = Visible().Contains(id);
             Check(((delegate* unmanaged<nint, int, uint, long, long, nint, nint, int>)Method(client, 3))(
-                client, 0, DisplayHide, 1_000_000, 0, format, 0));
+                client, 0, visible ? 0 : DisplayHide, 1_000_000, 0, format, 0));
             // Den gemerkten Regler setzt Windows manchmal erst kurz danach
             var untouched = IsUntouched(client);
             for (var i = 0; i < 5 && untouched; i++)
@@ -134,15 +133,9 @@ internal static unsafe partial class MixerEntry
                 untouched = IsUntouched(client);
             }
 
-            if (!untouched)
+            if (untouched == visible)
             {
-                // Windows vergisst „versteckt“ erst, wenn der Eintrag ganz weg ist
-                Left.Add(id);
-                Log.Write("Im Lautstärkemixer leiser oder stumm gestellt, der Eintrag bleibt deshalb sichtbar");
-                Release(client);
-                client = 0;
-                Thread.Sleep(1000);
-                return;
+                Remember(id, !untouched);
             }
 
             Open[id] = client;
@@ -153,6 +146,38 @@ internal static unsafe partial class MixerEntry
             Marshal.FreeCoTaskMem(format);
             Release(client);
             Release(device);
+        }
+    }
+
+    /// <summary>
+    /// Geräte, bei denen jemand die Aufnahme im Mixer leiser oder stumm gestellt hat. Da muss der Eintrag bleiben, sonst käme man nicht mehr
+    /// an den Regler. Ob er zu sehen ist, steht für Windows aber schon fest, bevor sich der Regler lesen lässt: Es gilt ab dem nächsten Start.
+    /// </summary>
+    private static string[] Visible()
+    {
+        try
+        {
+            return File.Exists(Files.MixerVisible) ? File.ReadAllLines(Files.MixerVisible) : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private static void Remember(string id, bool visible)
+    {
+        Log.Write(visible ? "Im Lautstärkemixer leiser oder stumm gestellt, ab dem nächsten Start ist der Eintrag wieder zu sehen"
+            : "Im Lautstärkemixer wieder normal laut, ab dem nächsten Start ist der Eintrag weg");
+        try
+        {
+            var others = Visible().Where(line => line != id);
+            Directory.CreateDirectory(Files.LogFolder);
+            File.WriteAllLines(Files.MixerVisible, visible ? others.Append(id) : others);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Write("Das ließ sich nicht merken: " + ex.Message);
         }
     }
 
