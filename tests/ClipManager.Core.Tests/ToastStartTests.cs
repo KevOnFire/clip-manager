@@ -399,7 +399,7 @@ public partial class ToastEdgeTests
         foreach (var box in new[] { "", "startkastendeckkraft=0\nstartpunkt=0", "startkasten=#FFFFFF\nstartkastendeckkraft=50" })
         foreach (var game in new[] { "Rust", "Warhammer 40.000: Space Marine 2 – Ultimate Edition" })
         {
-            var config = ToastConfig.Parse($"startdesign={d.Id}\n{box}").ForStart();
+            var config = ToastConfig.Parse($"startdesign={d.Id}\n{box}\n{OwnStyles}").ForStart();
             var (a, b) = config.Colors();
             using var r = new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd),
                 new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0));
@@ -431,7 +431,7 @@ public partial class ToastEdgeTests
 
     private static ToastRenderer StartRenderer(ToastDesign d, string extra, string game = RedDead, ToastImage? logo = null)
     {
-        var config = ToastConfig.Parse($"startdesign={d.Id}\n{extra}").ForStart();
+        var config = ToastConfig.Parse($"startdesign={d.Id}\n{extra}\n{OwnStyles}").ForStart();
         var (a, b) = config.Colors();
         return new ToastRenderer(config, ToastLayout.Compute(config, d, FullHd), new ToastScene(a, b, config.DisplayText, game, null, null, "", 0, 0) { Logo = logo });
     }
@@ -809,6 +809,9 @@ public partial class ToastEdgeTests
         Assert.False(ToastConfig.Parse("startlogo=0").StartLogo);
         Assert.All(ToastDesigns.Start, d => Assert.InRange(ToastDesigns.StartLogoSide(d.Id), 15, d.Height * 0.6));
     }
+
+    /// <summary>Kennzeichnet eine Datei, in der schon jedes Design eigene Werte hat. Sonst fingen die zwei in Spielfarben mit voller Deckkraft an.</summary>
+    private const string OwnStyles = "startstil.recneon=";
 
     /// <summary>Kasten und Punkt aus den Einstellungen kommen bei jedem Design an.</summary>
     [Fact]
