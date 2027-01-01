@@ -68,6 +68,10 @@ public static class Mixer
 
     static float Level(object session) { ((ISimpleAudioVolume)session).Get(out var level); return level; }
 
+    public static void Mute(int process, bool mute) { Wanted = process; WantedMute = mute ? 1 : 0; List(); Wanted = 0; }
+
+    static int Wanted, WantedMute;
+
     public static List<Entry> List()
     {
         var found = new List<Entry>();
@@ -93,6 +97,7 @@ public static class Mixer
                     session.GetProcessId(out var process);
                     var program = "?";
                     try { program = System.Diagnostics.Process.GetProcessById(process).ProcessName; } catch { }
+                    if (Wanted != 0 && process == Wanted) ((ISimpleAudioVolume)session).SetMute(WantedMute, IntPtr.Zero);
                     found.Add(new Entry
                     {
                         Volume = Level(session), Device = deviceId.Substring(deviceId.Length - 7, 6),
@@ -128,19 +133,24 @@ function Zeige([string] $wann) {
     Notiz "== $wann"
     foreach ($e in [Mixer]::List()) { Notiz "       $($e.Flow) $($e.Device) $($e.State) $($e.Program) ($($e.Process)) Name='$($e.Name)' System=$($e.System) Laut=$($e.Volume)" }
 }
-# Was in den Fenstern von Windows wirklich steht
-function Fenster([string] $wann) {
+# Was von Clippy wirklich in den beiden Mixern von Windows steht
+function Eintraege {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     Start-Process sndvol.exe; Start-Process 'ms-settings:apps-volume'; Start-Sleep 8
-    foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) {
-        if ($w.Current.Name -notmatch 'Volume Mixer|Settings|Lautst') { continue }
-        $namen = $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name } | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName.Substring(12)):$($_.Current.Name)" }
-        Notiz "== $wann, Fenster '$($w.Current.Name)': $($namen -join ' | ')"
+    $alle = [Windows.Automation.Condition]::TrueCondition
+    $gefunden = @(); $offen = 0
+    foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $alle)) {
+        $fenster = $w.Current.Name
+        if ($fenster -notmatch '^(Volume Mixer|Settings)') { continue }
+        $namen = @($w.FindAll('Descendants', $alle) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique)
+        if ($namen -contains 'System Sounds') { $offen++ }
+        $gefunden += $namen | Where-Object { $_ -in 'Clippy', 'Clippy Aufnahme', 'Clippy Einblendung' } | ForEach-Object { "$($fenster.Split(' ')[0]): $_" }
     }
     Stop-Process -Name sndvol, SystemSettings -Force -ErrorAction SilentlyContinue
+    Pruefe ($offen -eq 2) "Beide Mixer-Fenster gelesen ($offen)"
+    return , $gefunden
 }
-function Foto([string] $name) { & "$ff/ffmpeg.exe" -v error -y -f gdigrab -i desktop -frames:v 1 "$Out/$name.png" }
-function Einstellungen([object[]] $mehr = @()) {
+function Einstellungen {
     New-Item -ItemType Directory -Force $daten, "$Out/Clips" | Out-Null
     @{
         video = @{ source = 'monitor'; fpsNum = 30 }
@@ -149,7 +159,7 @@ function Einstellungen([object[]] $mehr = @()) {
         sources = @(
             @{ key = 'spiel'; name = 'Spiel'; obsId = ''; mixers = 3 }
             @{ key = 'mikro'; name = 'Mikro'; obsId = 'wasapi_input_capture'; settings = @{ device_id = 'default' }; mixers = 5 }
-            @{ key = 'discord'; name = 'Discord'; obsId = 'wasapi_process_output_capture'; settings = @{ window = 'x:SDL_app:Discord.exe'; priority = 2 }; mixers = 9 }) + $mehr
+            @{ key = 'discord'; name = 'Discord'; obsId = 'wasapi_process_output_capture'; settings = @{ window = 'x:SDL_app:Discord.exe'; priority = 2 }; mixers = 9 })
         clip = @{ seconds = 10; folder = "$Out/Clips"; nameByGame = $true }
         hotkeys = @{ clip = @{ key = 'OBS_KEY_F9' } }
     } | ConvertTo-Json -Depth 9 | Set-Content "$daten/aufnahme.json" -Encoding utf8NoBOM
@@ -188,33 +198,28 @@ Zeige "Mit Spiel ($(Stand 'game'))"
 Clip
 Start-Sleep -Milliseconds 1500
 Zeige 'Während des Clip-Tons'
-Start-Sleep 10
-Zeige '10 s nach dem Clip'
+Pruefe ([bool]([Mixer]::List() | Where-Object { $_.Program -eq 'ClippyMini' -and $_.State -eq 'aktiv' })) 'Clip-Ton ist zu hören'
+Start-Sleep 6
+Pruefe (-not ([Mixer]::List() | Where-Object Program -EQ 'ClippyMini')) 'Danach steht das Tray-Programm nicht mehr im Mixer'
+Pruefe (@(Get-Process ClippyMini).Count -eq 1) 'Und der kurze Aufruf für den Ton ist wieder zu'
 $clippy = Start-Process "$Programm/ClipManager.exe" -PassThru
-Start-Sleep 15
-Zeige 'Clippy offen'
-Fenster 'Clippy offen'
+Start-Sleep 8
+$da = Eintraege
+Pruefe ($da.Count -eq 0) "Nichts von Clippy in den Mixern, solange Clippy selbst keinen Ton macht ($($da -join ', '))"
+Pruefe ([bool]([Mixer]::List() | Where-Object { $_.Program -eq 'ClippyRekorder' -and $_.Flow -eq 'Aufnahme' -and $_.State -eq 'aktiv' })) 'Das Mikro wird dabei aufgenommen'
 Stop-Process -Id $clippy.Id -Force
-Beenden
-Zeige 'Aufnahme beendet'
 
-Einstellungen @(@{ key = 'pc'; name = 'Lautsprecher'; obsId = 'wasapi_output_capture'; settings = @{ device_id = 'default' }; mixers = 1 })
+# Wer die Aufnahme im Mixer stumm gestellt hat, muss den Regler wiederfinden
+[Mixer]::Mute((Get-Process ClippyRekorder).Id, $true)
+Start-Sleep 2
+Beenden
 Start-Process "$Programm/ClippyMini.exe"
-Start-Sleep 12
-Zeige 'Aufnahme mit „Lautsprecher“ als Quelle'
+Start-Sleep 10
+Zeige 'Vorher stumm gestellt'
+$da = Eintraege
+Pruefe ($da -contains 'Settings: Clippy Aufnahme') "Stumm gestellt: Eintrag bleibt ($($da -join ', '))"
 Beenden
-
-foreach ($ohne in 'mikro', 'discord') {
-    Einstellungen
-    $e = Get-Content "$daten/aufnahme.json" -Raw | ConvertFrom-Json
-    $e.sources = @($e.sources | Where-Object { $_.key -notin $ohne, 'spiel' })
-    $e | ConvertTo-Json -Depth 9 | Set-Content "$daten/aufnahme.json" -Encoding utf8NoBOM
-    Start-Process "$Programm/ClippyMini.exe"
-    Start-Sleep 8
-    Zeige "Ohne $ohne und spiel"
-    Fenster "Ohne $ohne und spiel"
-    Beenden
-}
 Stop-Process -Id $spiel.Id, $discord.Id -Force -ErrorAction SilentlyContinue
+Get-Content "$env:LOCALAPPDATA/ClipManager/aufnahme/protokoll.txt" -Tail 40 | Write-Host
 Copy-Item "$env:LOCALAPPDATA/ClipManager/aufnahme/protokoll*.txt" $Out -ErrorAction SilentlyContinue
 exit $fehler

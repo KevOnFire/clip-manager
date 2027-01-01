@@ -6,20 +6,24 @@ namespace ClippyRekorder;
 /// Hält die Aufnahme aus dem Lautstärkemixer von Windows heraus. Wer den Ton eines anderen Programms aufnimmt, steht dort wie jemand, der
 /// selbst Ton macht, obwohl von hier nie etwas zu hören ist. Windows versteckt den Eintrag nur, wenn das schon beim allerersten Ton-Zugriff
 /// des Vorgangs auf das Gerät gesagt wird. Deshalb öffnet die Aufnahme vor OBS selbst einen Zugang, der nie etwas abspielt, und behält ihn:
-/// Alles, was OBS danach öffnet, gehört zum selben Eintrag.
+/// Alles, was OBS danach öffnet, gehört zum selben Eintrag. Das alte Mixer-Fenster zeigt nur Lautsprecher, die Windows-Einstellungen auch
+/// Programme, die das Mikro benutzen, deshalb dasselbe für jedes eingestellte Mikro.
 /// </summary>
 internal static unsafe partial class MixerEntry
 {
-    private const int Console = 0, Communications = 2;
+    private const int Output = 0, Input = 1, Console = 0, Communications = 2;
     private const uint DisplayHide = 0x20000000;
 
     /// <summary>Gerät → offener Zugang (IAudioClient).</summary>
     private static readonly Dictionary<string, nint> Open = [];
+
+    /// <summary>Hier hat jemand im Mixer leiser oder stumm gestellt. Dann muss der Eintrag bleiben, sonst käme man nicht mehr an den Regler.</summary>
+    private static readonly HashSet<string> Left = [];
     private static nint _devices;
     private static bool _told;
 
     /// <summary>Vor dem Anlegen der Tonquellen und ab und zu, falls der Lautsprecher gewechselt hat.</summary>
-    public static void Hide()
+    public static void Hide(IReadOnlyList<AudioSource> sources)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -42,8 +46,26 @@ internal static unsafe partial class MixerEntry
                     new Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), out _devices));
             }
 
-            HideOn(Console);
-            HideOn(Communications);
+            // Der Ton einzelner Programme hängt immer am Standard-Lautsprecher
+            HideOnDefault(Output, Console);
+            foreach (var source in sources)
+            {
+                var flow = source.ObsId switch { "wasapi_input_capture" => Input, "wasapi_output_capture" => Output, _ => -1 };
+                if (flow < 0)
+                {
+                    continue;
+                }
+
+                // Wie OBS: „Standard“ ist bei Mikros das für Gespräche
+                if (source.Settings["device_id"]?.ToString() is { Length: > 0 } id && id != "default")
+                {
+                    HideOn(id);
+                }
+                else
+                {
+                    HideOnDefault(flow, flow == Input ? Communications : Console);
+                }
+            }
         }
         catch (COMException ex)
         {
@@ -55,31 +77,60 @@ internal static unsafe partial class MixerEntry
         }
     }
 
-    private static void HideOn(int role)
+    private static void HideOnDefault(int flow, int role)
     {
-        nint device, client = 0, text, format = 0;
-        // Kein Lautsprecher da
-        if (((delegate* unmanaged<nint, int, int, nint*, int>)Method(_devices, 4))(_devices, 0, role, &device) < 0)
+        nint device;
+        if (((delegate* unmanaged<nint, int, int, nint*, int>)Method(_devices, 4))(_devices, flow, role, &device) >= 0)
+        {
+            HideOn(device);
+        }
+    }
+
+    private static void HideOn(string id)
+    {
+        nint device;
+        if (Open.ContainsKey(id) || Left.Contains(id))
         {
             return;
         }
 
+        fixed (char* name = id)
+        {
+            if (((delegate* unmanaged<nint, char*, nint*, int>)Method(_devices, 5))(_devices, name, &device) >= 0)
+            {
+                HideOn(device);
+            }
+        }
+    }
+
+    private static void HideOn(nint device)
+    {
+        nint client = 0, text, format = 0;
         try
         {
             Check(((delegate* unmanaged<nint, nint*, int>)Method(device, 5))(device, &text));
             var id = Marshal.PtrToStringUni(text) ?? "";
             Marshal.FreeCoTaskMem(text);
-            if (Open.ContainsKey(id))
+            if (Open.ContainsKey(id) || Left.Contains(id))
             {
                 return;
             }
 
             var audioClient = new Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
-            Check(((delegate* unmanaged<nint, Guid*, uint, nint, nint*, int>)Method(device, 3))(device, &audioClient, 1, 0, &client));
+            if (((delegate* unmanaged<nint, Guid*, uint, nint, nint*, int>)Method(device, 3))(device, &audioClient, 1, 0, &client) < 0)
+            {
+                return; // Gerät ist gerade nicht angeschlossen
+            }
+
             Check(((delegate* unmanaged<nint, nint*, int>)Method(client, 8))(client, &format));
             Check(((delegate* unmanaged<nint, int, uint, long, long, nint, nint, int>)Method(client, 3))(
                 client, 0, DisplayHide, 1_000_000, 0, format, 0));
-            FullVolume(client);
+            if (!IsUntouched(client))
+            {
+                Left.Add(id);
+                return;
+            }
+
             Open[id] = client;
             client = 0;
         }
@@ -91,17 +142,21 @@ internal static unsafe partial class MixerEntry
         }
     }
 
-    /// <summary>Wer den Regler früher heruntergezogen hat, käme sonst nicht mehr an ihn heran.</summary>
-    private static void FullVolume(nint client)
+    /// <summary>Regler ganz oben und nicht stumm.</summary>
+    private static bool IsUntouched(nint client)
     {
         nint volume;
+        float level = 1;
+        var muted = 0;
         var iid = new Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8");
         if (((delegate* unmanaged<nint, Guid*, nint*, int>)Method(client, 14))(client, &iid, &volume) >= 0)
         {
-            _ = ((delegate* unmanaged<nint, float, nint, int>)Method(volume, 3))(volume, 1, 0);
-            _ = ((delegate* unmanaged<nint, int, nint, int>)Method(volume, 5))(volume, 0, 0);
+            _ = ((delegate* unmanaged<nint, float*, int>)Method(volume, 4))(volume, &level);
+            _ = ((delegate* unmanaged<nint, int*, int>)Method(volume, 6))(volume, &muted);
             Release(volume);
         }
+
+        return level > 0.99f && muted == 0;
     }
 
     private static bool IsAlive(nint client)
