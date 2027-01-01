@@ -146,6 +146,35 @@ public class GameIconTests
     }
 
     [Fact]
+    public void Store_WindowIcon_IsTheLastChoice()
+    {
+        using var dir = new TempDir();
+        var store = new GameIconStore(Path.Combine(dir.Path, "icons"));
+        store.SaveWindow("minecraft", [1]);
+        store.SaveWindow("minecraft", [2]);
+        Assert.Equal([2], File.ReadAllBytes(store.Find("minecraft")!));
+
+        store.SaveFound("minecraft", [3]);
+        Assert.Equal([3], File.ReadAllBytes(store.Find("minecraft")!));
+        store.Forget("minecraft");
+        Assert.Null(store.Find("minecraft"));
+    }
+
+    [Fact]
+    public void Png_IsAValidFile()
+    {
+        // Ein Punkt (Blau 1, Grün 2, Rot 3, Deckkraft 4). Prüfsumme des Kopfs für 1×1 mit Deckkraft steht so in jeder PNG dieser Art
+        var png = ClipManager.Core.Toast.PngFile.Encode([1, 2, 3, 4], 1, 1);
+        Assert.Equal("89504E470D0A1A0A0000000D49484452000000010000000108060000001F15C489", Convert.ToHexString(png[..33]));
+        Assert.Equal("0000000049454E44AE426082", Convert.ToHexString(png[^12..]));
+        var length = png[36];
+        using var zip = new System.IO.Compression.ZLibStream(new MemoryStream(png, 41, length), System.IO.Compression.CompressionMode.Decompress);
+        using var raw = new MemoryStream();
+        zip.CopyTo(raw);
+        Assert.Equal([0, 3, 2, 1, 4], raw.ToArray());
+    }
+
+    [Fact]
     public void Store_IconForOneClip_DoesNotTouchTheGame()
     {
         using var dir = new TempDir();

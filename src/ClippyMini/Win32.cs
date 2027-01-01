@@ -200,6 +200,7 @@ internal static unsafe class Win32
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern int SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int AllowSetForegroundWindow(int pid);
+    [DllImport("user32.dll")] public static extern int IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int ShowWindow(IntPtr hwnd, int cmd);

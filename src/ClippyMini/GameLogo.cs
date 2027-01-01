@@ -13,7 +13,39 @@ internal static unsafe class GameLogo
     private const int Big = 256, Small = 48;
 
     /// <summary>In diesen Programmen laufen viele verschiedene Spiele, ihr Icon sagt nichts über das Spiel.</summary>
-    private static readonly string[] Hosts = ["ApplicationFrameHost", "java", "javaw"];
+    private static readonly string[] Hosts = ["ApplicationFrameHost", "java", "javaw", "dwm"]; // dwm zeigt ein Ersatz-Fenster, solange ein Spiel nicht antwortet
+
+    private static bool IsJava(string? exe) => Path.GetFileNameWithoutExtension(exe) is { } name
+        && (name.Equals("javaw", StringComparison.OrdinalIgnoreCase) || name.Equals("java", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Ob es für das Spiel schon ein Bild gibt oder bewusst keins geben soll.</summary>
+    public static bool IsKnown(string game)
+    {
+        var (store, key) = (new GameIconStore(GameIconStore.DefaultFolder), GameIconStore.KeyOf(game));
+        return store.IsLetterOnly(key) || store.Find(key) is not null;
+    }
+
+    /// <summary>
+    /// Fenster eines Spiels in Java (Minecraft), sonst null. Nur das Fenster hat dort das Logo, und mit Mods kommt es oft erst,
+    /// wenn das Spiel schon eine Weile lädt.
+    /// </summary>
+    public static IntPtr JavaWindow(string game, string title)
+    {
+        var window = WindowOf(game, title);
+        return IsJava(ProgramOf(window)) ? window : IntPtr.Zero;
+    }
+
+    /// <summary>Icon des Fensters für das nächste Mal merken. Falsch, solange das Fenster keins hat oder nicht antwortet.</summary>
+    public static bool Remember(string game, IntPtr window)
+    {
+        if (FromWindow(window) is not { } icon)
+        {
+            return false;
+        }
+
+        new GameIconStore(GameIconStore.DefaultFolder).SaveWindow(GameIconStore.KeyOf(game), PngFile.Encode(icon.Pixels, icon.Size, icon.Size));
+        return true;
+    }
 
     /// <param name="title">Titel vom Fenster des Spiels, leer = unbekannt.</param>
     public static ToastImage? Load(string game, string title)
@@ -42,7 +74,7 @@ internal static unsafe class GameLogo
             var window = WindowOf(game, title);
             return (ProgramOf(window) is { } exe && !Hosts.Contains(Path.GetFileNameWithoutExtension(exe), StringComparer.OrdinalIgnoreCase)
                 ? FromProgram(exe)
-                : null) ?? FromWindow(window);
+                : null) ?? ToImage(FromWindow(window));
         }
         catch (Exception ex)
         {
@@ -53,7 +85,7 @@ internal static unsafe class GameLogo
 
     /// <summary>
     /// Fenster des Spiels. Minecraft ändert seinen Titel beim Laden und beim Betreten einer Welt, dann zählt das vorderste Fenster,
-    /// wenn es mit dem Namen des Spiels anfängt.
+    /// wenn es mit dem Namen des Spiels anfängt. Mod-Pakete geben dem Fenster auch ganz eigene Titel, dann reicht bei Minecraft, dass es Java ist.
     /// </summary>
     private static IntPtr WindowOf(string game, string title)
     {
@@ -66,14 +98,17 @@ internal static unsafe class GameLogo
         var front = GetForegroundWindow();
         var text = stackalloc char[256];
         var length = front == IntPtr.Zero ? 0 : GetWindowTextW(front, text, 256);
-        return new string(text, 0, length).StartsWith(game, StringComparison.OrdinalIgnoreCase) ? front : IntPtr.Zero;
+        return new string(text, 0, length).StartsWith(game, StringComparison.OrdinalIgnoreCase)
+            || (game.Equals("Minecraft", StringComparison.OrdinalIgnoreCase) && IsJava(ProgramOf(front)))
+            ? front
+            : IntPtr.Zero;
     }
 
     /// <summary>
     /// Icon, das das Spiel seinem Fenster gegeben hat (wie in der Taskleiste). Bewusst nicht das der Fensterklasse: Das ist bei Java nur
     /// das allgemeine von Windows. Das Icon gehört dem Spiel, also nicht wegräumen.
     /// </summary>
-    private static ToastImage? FromWindow(IntPtr window)
+    private static (byte[] Pixels, int Size)? FromWindow(IntPtr window)
     {
         IntPtr icon = IntPtr.Zero;
         // WM_GETICON, groß. Höchstens 0,2 s warten, falls das Spiel gerade lädt und nicht antwortet
@@ -92,7 +127,7 @@ internal static unsafe class GameLogo
         var known = info.Color != IntPtr.Zero && GetObjectW(info.Color, sizeof(Bitmap), &bitmap) != 0;
         DeleteObject(info.Color);
         DeleteObject(info.Mask);
-        return ToImage(icon, known ? Math.Clamp(bitmap.Width, 16, Big) : 32);
+        return Draw(icon, known ? Math.Clamp(bitmap.Width, 16, Big) : 32);
     }
 
     /// <summary>Programm, zu dem das Fenster gehört. Fragt nur Windows und fasst das Spiel nicht an.</summary>
@@ -129,7 +164,7 @@ internal static unsafe class GameLogo
         try
         {
             // Dasselbe Bild für beide Größen: Ein großes gibt es nicht, Windows hätte es nur grob vergrößert
-            return small != IntPtr.Zero && bigId == smallId ? ToImage(small, Small) : ToImage(big, Big);
+            return small != IntPtr.Zero && bigId == smallId ? ToImage(Draw(small, Small)) : ToImage(Draw(big, Big));
         }
         finally
         {
@@ -149,11 +184,14 @@ internal static unsafe class GameLogo
         return count == 1 ? (icon, id) : (IntPtr.Zero, 0);
     }
 
+    private static ToastImage? ToImage((byte[] Pixels, int Size)? icon) =>
+        icon is var (pixels, size) ? new ToastImage(pixels, size, size) : null;
+
     /// <summary>
     /// Icon auf Schwarz und auf Weiß zeichnen: Aus dem Unterschied ergibt sich, wie durchsichtig jeder Punkt ist. Das geht mit
     /// neuen Icons genauso wie mit alten, die nur eine Maske haben.
     /// </summary>
-    private static ToastImage? ToImage(IntPtr icon, int size)
+    private static (byte[] Pixels, int Size)? Draw(IntPtr icon, int size)
     {
         var info = new BitmapInfoHeader { Size = 40, Width = size, Height = -size, Planes = 1, BitCount = 32 };
         void* bits;
@@ -191,6 +229,6 @@ internal static unsafe class GameLogo
             black[i + 3] = (byte)alpha;
         }
 
-        return new ToastImage(black, size, size);
+        return (black, size);
     }
 }
