@@ -198,6 +198,92 @@ foreach ($design in $starts) {
     $p.Refresh()
     Notiz ("       {0}: {1:0} ms Prozessor für 2,4 s" -f $design, ($p.TotalProcessorTime.TotalMilliseconds - $cpu))
 }
+# Minecraft läuft in Java, das Logo hat dort nur das Fenster. Der zweite Titel stimmt nicht mehr, wie nach dem Betreten einer Welt
+$javaDatei = Join-Path $env:TEMP 'Testfenster.java'
+Set-Content $javaDatei @'
+import java.awt.*; import java.awt.image.BufferedImage; import javax.swing.*;
+public class Testfenster {
+    public static void main(String[] a) {
+        var bild = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        var g = bild.createGraphics(); g.setColor(new Color(255, 0, 255)); g.fillRect(0, 0, 32, 32);
+        SwingUtilities.invokeLater(() -> {
+            var f = new JFrame("Minecraft* 1.21.4 - Einzelspieler");
+            f.setIconImage(bild); f.setBounds(100, 600, 400, 200); f.setVisible(true);
+        });
+    }
+}
+'@ -Encoding ascii
+$javaw = if ($env:JAVA_HOME_17_X64) { Join-Path $env:JAVA_HOME_17_X64 'bin/javaw.exe' } else { (Get-Command javaw).Source }
+$java = Start-Process $javaw -ArgumentList "`"$javaDatei`"" -PassThru
+$da = [IntPtr]::Zero
+for ($i = 0; $i -lt 100 -and $da -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $da = [Mini]::FindWindowW([NullString]::Value, 'Minecraft* 1.21.4 - Einzelspieler') }
+Pruefe ($da -ne [IntPtr]::Zero) 'Java-Fenster ist da'
+Start-Sleep 1
+Set-Content $datei "an=0`nstart=1`nstartdesign=reclasche`nstartdauer=2.4" -Encoding utf8NoBOM
+$icons = Join-Path $env:LOCALAPPDATA 'ClipManager\Spiel-Icons'
+function Magenta($bild) {
+    $punkte = 0
+    for ($y = 0; $y -lt $h; $y++) { for ($x = 0; $x -lt $w; $x++) { $c = $bild.GetPixel($x, $y); if ($c.R -gt 230 -and $c.G -lt 40 -and $c.B -gt 230) { $punkte++ } } }
+    return $punkte
+}
+foreach ($titel in 'Minecraft* 1.21.4 - Einzelspieler', 'Minecraft* 1.21.4') {
+    Remove-Item (Join-Path $icons 'g-minecraft.*') -ErrorAction SilentlyContinue
+    [void] [Mini]::SetForegroundWindow($da)
+    Start-Sleep 3
+    [void] [Mini]::Melden("event=start`ngame=Minecraft`ntitle=$titel`n")
+    Start-Sleep -Milliseconds 1300
+    $punkte = Magenta (Foto "minecraft-$($titel.Length)" $w $h)
+    Pruefe ($punkte -gt 300) "Logo vom Java-Fenster steht in der Einblendung, Titel '$titel' ($punkte Punkte)"
+}
+$java | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep 3
+
+# Mit Mods: eigener Titel, das Logo kommt erst nach ein paar Sekunden ("spaet"). Beim nächsten Start antwortet das Fenster
+# beim Laden gar nicht ("haengt"), dann zählt das gemerkte Logo. Java gibt jedem Fenster gleich ein Icon, deshalb ein kleines eigenes javaw.exe
+$modOrdner = Join-Path $env:TEMP 'modpack'
+New-Item -ItemType Directory -Force $modOrdner | Out-Null
+Set-Content (Join-Path $modOrdner 'Fenster.cs') @'
+using System; using System.Drawing; using System.Threading; using System.Windows.Forms;
+static class Fenster {
+    [STAThread] static void Main(string[] a) {
+        var f = new Form { Text = "Mein Modpack", ShowIcon = false, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(100, 600, 400, 200) };
+        var t = new System.Windows.Forms.Timer { Interval = a[0] == "spaet" ? 8000 : 1500 };
+        t.Tick += delegate {
+            t.Stop();
+            if (a[0] == "haengt") { Thread.Sleep(20000); return; }
+            var b = new Bitmap(32, 32); using (var g = Graphics.FromImage(b)) g.Clear(Color.Magenta);
+            f.Icon = Icon.FromHandle(b.GetHicon()); f.ShowIcon = true;
+        };
+        t.Start(); Application.Run(f);
+    }
+}
+'@ -Encoding ascii
+$modExe = Join-Path $modOrdner 'javaw.exe'
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$modExe" (Join-Path $modOrdner 'Fenster.cs') | Out-Host
+Remove-Item (Join-Path $icons 'g-minecraft.*') -ErrorAction SilentlyContinue
+foreach ($art in 'spaet', 'haengt') {
+    $mod = Start-Process $modExe -ArgumentList $art -PassThru
+    Start-Sleep 1
+    [void] [Mini]::SetForegroundWindow([Mini]::FindWindowW([NullString]::Value, 'Mein Modpack'))
+    Start-Sleep 1
+    [void] [Mini]::Melden("event=start`ngame=Minecraft`ntitle=Minecraft* 1.21.4`n")
+    $uhr = [System.Diagnostics.Stopwatch]::StartNew()
+    Start-Sleep -Milliseconds 1300
+    $bild = Foto "modpack-$art" $w $h
+    if ($art -eq 'spaet') {
+        Pruefe (-not (Anders $bild)) 'Ohne Logo wartet die Einblendung noch'
+        while ((Magenta $bild) -le 300 -and $uhr.Elapsed.TotalSeconds -lt 14) { Start-Sleep -Milliseconds 300; $bild = Foto "modpack-$art" $w $h }
+        $sek = $uhr.Elapsed.TotalSeconds
+        Pruefe ((Magenta $bild) -gt 300) ("Logo kommt später, sobald das Fenster eins hat ({0:0.0} s)" -f $sek)
+    } else {
+        Pruefe ((Magenta $bild) -gt 300) 'Fenster antwortet nicht: gemerktes Logo kommt sofort'
+    }
+    $mod | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep 4
+}
+Remove-Item (Join-Path $icons 'g-minecraft.*') -ErrorAction SilentlyContinue
+[void] [Mini]::SetForegroundWindow($fenster)
+
 Einstellen 'neon'
 [void] [Mini]::Melden("event=start`ngame=Anderes Spiel`ntitle=Testspiel`n")
 Start-Sleep -Milliseconds 900

@@ -18,7 +18,7 @@ namespace ClippyMini;
 internal static unsafe class Program
 {
     private const uint MsgTray = WmApp + 1, MsgShow = WmApp + 2, MsgPicture = WmApp + 3, MsgRecorder = WmApp + 4;
-    private const nuint TimerTray = 1, TimerOnce = 3, TimerMic = 4, TimerRecorder = 5, TimerAlive = 6, TimerWatch = 7;
+    private const nuint TimerTray = 1, TimerOnce = 3, TimerMic = 4, TimerRecorder = 5, TimerAlive = 6, TimerWatch = 7, TimerLogo = 8;
     private const int CmdOpen = 1, CmdTest = 2, CmdShow = 3, CmdAutostart = 4, CmdQuit = 5, CmdClip = 6, CmdPause = 7;
 
     /// <summary>So lange wartet das Design „Vorschaubild“ höchstens auf sein Bild, bevor es losgeht.</summary>
@@ -39,6 +39,21 @@ internal static unsafe class Program
 
     /// <summary>„Recording: Spiel“ wartet, bis die laufende Einblendung fertig ist. Bleibt auch nach einem Clip dazwischen, denn das Skript meldet es nur einmal.</summary>
     private static ToastSignal? _nextStart;
+
+    /// <summary>
+    /// Spiel in Java, dessen Logo erst noch kommen kann: Mit Mods hat das Fenster beim Start manchmal noch keins oder antwortet nicht.
+    /// Die Einblendung wartet kurz darauf (<see cref="_logoWaits"/>), danach wird es fürs nächste Mal gemerkt.
+    /// </summary>
+    private static ToastSignal? _logoGame;
+    private static IntPtr _logoWindow;
+    private static long _logoSince;
+    private static bool _logoWaits;
+
+    /// <summary>So lange wartet „Recording: Minecraft“ höchstens auf das Logo, und so lange wird danach noch nachgesehen.</summary>
+    private const long LogoWait = 15000, LogoWatch = 600000;
+
+    /// <summary>So lange darf das Fenster beim Laden durch ein neues ersetzt werden.</summary>
+    private const long LogoNewWindow = 180000;
     private static readonly Stopwatch Clock = new();
     private static IntPtr _window, _icon, _recordIcon, _pauseIcon, _frameTimer;
     private static uint _taskbarCreated;
@@ -378,8 +393,93 @@ internal static unsafe class Program
             {
                 return;
             }
+
+            if (WatchLogo(config.ForStart(), signal))
+            {
+                return;
+            }
         }
 
+        ShowStart(config, signal, test);
+    }
+
+    /// <summary>Nach dem Logo eines Java-Spiels sehen. Wahr = die Einblendung kommt erst, wenn es da ist (<see cref="LookForLogo"/>).</summary>
+    private static bool WatchLogo(ToastConfig config, ToastSignal signal)
+    {
+        KillTimer(_window, TimerLogo);
+        _logoGame = null;
+        if (!config.StartLogo && !ToastDesigns.UsesGameColors(config.Design))
+        {
+            return false;
+        }
+
+        try
+        {
+            _logoWindow = GameLogo.JavaWindow(signal.Game, signal.Title);
+            if (_logoWindow == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            _logoWaits = !GameLogo.Remember(signal.Game, _logoWindow) && !GameLogo.IsKnown(signal.Game);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Spiel-Logo vom Fenster: " + ex.Message);
+            return false;
+        }
+
+        (_logoGame, _logoSince) = (signal, Environment.TickCount64);
+        SetTimer(_window, TimerLogo, _logoWaits ? 500u : 10000u, IntPtr.Zero);
+        return _logoWaits;
+    }
+
+    private static void LookForLogo()
+    {
+        if (_logoGame is not { } signal)
+        {
+            KillTimer(_window, TimerLogo);
+            return;
+        }
+
+        var age = Environment.TickCount64 - _logoSince;
+        var (found, gone) = (false, false);
+        try
+        {
+            // Manche Mod-Lader machen beim Laden ein neues Fenster auf
+            if (IsWindow(_logoWindow) == 0)
+            {
+                _logoWindow = age > LogoNewWindow ? IntPtr.Zero : GameLogo.JavaWindow(signal.Game, signal.Title);
+            }
+
+            gone = _logoWindow == IntPtr.Zero;
+            found = !gone && GameLogo.Remember(signal.Game, _logoWindow);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Spiel-Logo vom Fenster: " + ex.Message);
+            gone = true;
+        }
+
+        if (_logoWaits && (found || age > LogoWait))
+        {
+            _logoWaits = false;
+            SetTimer(_window, TimerLogo, 10000, IntPtr.Zero);
+            var config = ToastConfig.Load(ToastConfig.DefaultPath);
+            if (config.StartEnabled && !config.Paused)
+            {
+                ShowStart(config, signal, test: false);
+            }
+        }
+        else if (!_logoWaits && (age > LogoWatch || (gone && age > LogoNewWindow)))
+        {
+            KillTimer(_window, TimerLogo);
+            _logoGame = null;
+        }
+    }
+
+    private static void ShowStart(ToastConfig config, ToastSignal signal, bool test)
+    {
         if (Popups.Count > 0 && !test)
         {
             // Läuft gerade etwas anderes, kommt es gleich danach
@@ -956,6 +1056,9 @@ internal static unsafe class Program
                     return 0;
                 case MsgRecorder:
                     RetryRecorder(Recorder.Ended());
+                    return 0;
+                case WmTimer when (nuint)w == TimerLogo:
+                    LookForLogo();
                     return 0;
                 case WmTimer when (nuint)w == TimerRecorder:
                     KillTimer(_window, TimerRecorder);

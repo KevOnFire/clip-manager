@@ -92,6 +92,22 @@ internal static unsafe class Win32
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct IconInfo
+    {
+        public int IsIcon;
+        public uint X, Y;
+        public IntPtr Mask, Color;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Bitmap
+    {
+        public int Type, Width, Height, WidthBytes;
+        public ushort Planes, BitsPixel;
+        public IntPtr Bits;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct BitmapInfoHeader
     {
         public uint Size;
@@ -178,9 +194,13 @@ internal static unsafe class Win32
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? className, string? title);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, uint* pid);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern int GetWindowTextW(IntPtr hwnd, char* text, int max);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, IntPtr* result);
+    [DllImport("user32.dll")] public static extern int GetIconInfo(IntPtr icon, IconInfo* info);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern int SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int AllowSetForegroundWindow(int pid);
+    [DllImport("user32.dll")] public static extern int IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int ShowWindow(IntPtr hwnd, int cmd);
@@ -210,4 +230,5 @@ internal static unsafe class Win32
     [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
     [DllImport("gdi32.dll")] public static extern int DeleteObject(IntPtr obj);
     [DllImport("gdi32.dll")] public static extern int GdiFlush();
+    [DllImport("gdi32.dll")] public static extern int GetObjectW(IntPtr obj, int size, void* data);
 }

@@ -4,7 +4,8 @@ namespace ClipManager.Core.Library;
 
 /// <summary>
 /// Gemerkte Spiel-Icons als Dateien (<c>%LocalAppData%\ClipManager\Spiel-Icons</c>), eine pro Spiel-Schlüssel
-/// (<see cref="KeyOf"/>): selbst gewähltes Bild (<c>.eigen</c>) geht vor dem gefundenen (<c>.bild</c>).
+/// (<see cref="KeyOf"/>): selbst gewähltes Bild (<c>.eigen</c>) geht vor dem gefundenen (<c>.bild</c>),
+/// das vor dem vom Fenster des Spiels (<c>.fenster</c>, merkt sich das Mini-Programm bei Minecraft).
 /// <c>.buchstabe</c> = bewusst nur der Anfangsbuchstabe, es wird nicht gesucht.
 /// Das Mini-Programm liest hier das Logo für „Recording: Spiel“, die Datei wird dort mit eingebaut und benutzt deshalb nichts anderes aus Core.
 /// <c>.nichts</c> = schon gesucht, nichts gefunden (nach <see cref="RetryAfter"/> wird nochmal gesucht).
@@ -26,7 +27,7 @@ public sealed class GameIconStore(string folder)
     /// <summary>Bilddatei des Spiels, oder null.</summary>
     public string? Find(string key) => IsLetterOnly(key)
         ? null
-        : new[] { PathOf(key, "eigen"), PathOf(key, "bild") }.FirstOrDefault(File.Exists);
+        : new[] { PathOf(key, "eigen"), PathOf(key, "bild"), PathOf(key, "fenster") }.FirstOrDefault(File.Exists);
 
     /// <summary>Vor Kurzem gesucht und nichts gefunden.</summary>
     public bool IsMissing(string key, DateTime nowUtc)
@@ -39,6 +40,16 @@ public sealed class GameIconStore(string folder)
     {
         Write(PathOf(key, "bild"), image);
         File.Delete(PathOf(key, "nichts"));
+    }
+
+    /// <summary>Icon vom Fenster des Spiels merken. Schreibt nur, wenn es sich geändert hat.</summary>
+    public void SaveWindow(string key, byte[] image)
+    {
+        var path = PathOf(key, "fenster");
+        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(image))
+        {
+            Write(path, image);
+        }
     }
 
     public void SaveCustom(string key, byte[] image)
@@ -70,7 +81,7 @@ public sealed class GameIconStore(string folder)
             return;
         }
 
-        foreach (var kind in new[] { "eigen", "bild", "nichts", "buchstabe" })
+        foreach (var kind in new[] { "eigen", "bild", "fenster", "nichts", "buchstabe" })
         {
             File.Delete(PathOf(key, kind));
         }
